@@ -91,6 +91,49 @@ function linkStates() {
   for (const l of Object.values(links)) l.state = l.done >= l.total ? "done" : active ? "running" : l.fail ? "failed" : (l.img || l.rev) ? "partial" : "todo";
   return { run, active, links };
 }
+// The non-empty, non-comment lines of a text file (a link list); [] when it cannot be read.
+const textLines = (f) => { try { return readFileSync(f, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith("#")); } catch { return []; } };
+// The links the ACTIVE image run of this session (Bắt đầu / Chạy tiếp) works on. The run keeps its own copy (its folder's urls.input.txt, else agent-items.json);
+// until it has written one, every link queued when it started (Codex: the queue read at start; agent: the queue now, as its prepare reads it). While a run goes ONLY
+// these links stay locked (the window's rows, queueSave / draftSave / import / review guards below); every other link of the queue can be added, edited or removed.
+// flow = the run drives Google Flow (flow-pace reads this session's Chrome profile and browser engine on every prompt).
+function activeRunLinks() {
+  let dir = "", start = null, kind = "", flow = false;
+  if (run.proc) { kind = "codex"; dir = run.resultFolder || ""; start = run.links || []; }
+  else if (agent.isActive()) {
+    const st = agent.status();
+    if (st.mode === "scan" || st.mode === "reviews") return { active: false, run: "", kind: "", flow: false, links: [] };
+    kind = "agent"; dir = st.run_id ? runDirOf(String(st.run_id)) : ""; flow = st.label_ai !== "antigravity";
+  } else return { active: false, run: "", kind: "", flow: false, links: [] };
+  let links = dir ? textLines(join(dir, "urls.input.txt")) : [];
+  if (!links.length && dir) { try { const j = JSON.parse(readFileSync(join(dir, "agent-items.json"), "utf8").replace(/^\uFEFF/, "")); links = (Array.isArray(j) ? j : j.items || []).map((x) => String((x && x.url) || "").trim()).filter(Boolean); } catch {} }
+  if (!links.length) links = start && start.length ? start : textLines(join(workspace, "urls.txt"));
+  return { active: true, run: dir ? basename(dir) : "", kind, flow, links: [...new Set(links)] };
+}
+const FLOW_LIVE_WHY = "Đang chạy — lượt đang chạy đọc lựa chọn này ở mỗi lần gửi Flow (nhịp gửi theo Chrome profile): dừng lượt chạy hoặc chờ xong rồi đổi.";
+const RUN_LINK_WHY = "Sản phẩm này đang được lượt chạy dùng: chờ lượt chạy xong hoặc bấm Dừng rồi sửa.";
+// Guards of the window's queue / review calls (POST /api/rpc) while a run goes: only the part that touches the active run is refused or kept; the rest goes through.
+// Returns { error } (409), or { args, warning } to forward.
+function guardRpc(cmd, args) {
+  if (!["queueSave", "draftSave", "reviewDecide", "reviewExportAll"].includes(cmd)) return { args };
+  const act = activeRunLinks();
+  if (!act.active) return { args };
+  const mine = new Set(act.links.map(normLink));
+  if (cmd === "draftSave") return mine.has(normLink(args && args.url)) ? { error: RUN_LINK_WHY } : { args };
+  if (cmd === "queueSave") {
+    // A link of the active run that is still queued is never removed mid-run: it is kept (appended back) and the window is told; every other change is saved.
+    const inFile = textLines(join(workspace, "urls.txt"));
+    const given = Array.isArray(args && args.urls) ? args.urls.map((u) => String(u || "")) : [], have = new Set(given.map(normLink));
+    const keep = [...new Set(inFile.filter((u) => mine.has(normLink(u)) && !have.has(normLink(u))))];
+    if (!keep.length) return { args };
+    return { args: { ...args, urls: [...given, ...keep] }, warning: `Đã giữ lại ${keep.length} link đang được lượt chạy dùng: chỉ xóa được khi lượt chạy xong hoặc đã dừng.` };
+  }
+  // Duyệt & xuất file: the run that is still going is reviewed and exported once it has finished; every other run stays usable.
+  if (!act.run) return { args };
+  const batches = cmd === "reviewDecide" ? [args && args.batch] : Array.isArray(args && args.batches) ? args.batches : [args && args.batches];
+  if (batches.some((b) => b && basename(String(b).replace(/[\\/]+$/, "")) === act.run)) return { error: "Lượt " + act.run + " đang chạy: duyệt và xuất file khi lượt chạy xong." };
+  return { args };
+}
 // Items the context workers have not made yet (the marker flow-brief reads: CONTEXT_PENDING). Rewritten every tick (the CLI ignores a marker older than 2 minutes); [] once they are done.
 const CTX_FIRST_GROUP = 3;
 function markCtxPending(j) { try { const ids = j.ctxDone ? [] : jobIds(j.run).filter((id) => !hasCtx(j.run, id) && !hasImg(j.run, id)); writeFileSync(join(runDirOf(j.run), "ctx-pending.json"), JSON.stringify(ids)); } catch { /* best effort */ } }
@@ -432,6 +475,8 @@ async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
   const stamp = Date.now();
   Object.assign(run, { events: [], index: 0, stopped: false, exitCode: null, resultFolder: "", done: false,
     logFile: join(logs, `image-batch-mac-${stamp}.log`), errFile: join(logs, `image-batch-mac-${stamp}.err.log`) });
+  // the links this run starts with (the batch reads the same queue): locked in the window until it writes its own urls.input.txt
+  run.links = textLines(join(workspace, "urls.txt"));
   const args = ["-ThrottleLimit", String(threads)];
   // Tạo ảnh: Codex only here (Claude (Flow) runs through /api/agent/*).
   // Viết review: Codex, the Antigravity CLI or the Claude CLI, for every text step.
@@ -808,7 +853,9 @@ async function handle(req, res) {
   }
   if (path === "/api/rpc" && req.method === "POST") {
     const { cmd, args } = JSON.parse((await body(req)).toString("utf8"));
-    try { return send(res, 200, { result: await rpc(cmd, args) }); }
+    const g = guardRpc(cmd, args);
+    if (g.error) return send(res, 409, { error: g.error });
+    try { return send(res, 200, { result: await rpc(cmd, g.args), ...(g.warning ? { warning: g.warning } : {}) }); }
     catch (e) { return send(res, 400, { error: e.message }); }
   }
   if (path === "/api/upload" && req.method === "POST") {
@@ -833,6 +880,14 @@ async function handle(req, res) {
   if (path === "/api/sync" && req.method === "GET") return send(res, 200, await syncState());
   if (path === "/api/import" && req.method === "POST") {
     const { text = "", folder = "" } = JSON.parse((await body(req)).toString("utf8") || "{}");
+    // During a run a table may attach images to any link except the ones the active run works on.
+    const act = activeRunLinks();
+    if (act.active) {
+      const mine = new Set(act.links.map(normLink));
+      const parsed = await rpc("importParse", { text: String(text), folder: String(folder) }).catch(() => null);
+      const hit = (parsed ? (Array.isArray(parsed.links) ? parsed.links : parsed.links ? [parsed.links] : []) : []).filter((u) => mine.has(normLink(u)));
+      if (hit.length) return send(res, 409, { error: `${hit.length} link trong bảng đang được lượt chạy dùng (${hit.slice(0, 2).join(", ")}${hit.length > 2 ? ", …" : ""}). Bỏ các dòng đó rồi nhập lại, hoặc chờ lượt chạy xong.` });
+    }
     return (await startImport(String(text), String(folder))) ? send(res, 200, { ok: true }) : send(res, 409, { error: "Đang có một lượt nhập." });
   }
   if (path === "/api/import" && req.method === "GET") {
@@ -883,6 +938,11 @@ async function handle(req, res) {
     }
     if (req.method === "POST") {
       const given = JSON.parse((await body(req)).toString("utf8") || "{}");
+      // Trình duyệt is read on every Flow prompt (flow-pace): a run that drives Flow keeps it until it ends; every other setting only reaches the next run.
+      if ((given.browserEngine !== undefined || given.devtoolsConnect !== undefined) && activeRunLinks().flow) {
+        const cur = readBrowserEngine(workspace, sharedWs);
+        if ((given.browserEngine !== undefined && given.browserEngine !== cur.engine) || (given.devtoolsConnect !== undefined && given.devtoolsConnect !== cur.connect)) return send(res, 409, { error: FLOW_LIVE_WHY });
+      }
       readSeededJson(file, seedFile, {}); // make sure the seeded copy exists before the update
       let engineChanged = false;
       const saved = updateJsonLocked(file, (cur) => {
@@ -1110,6 +1170,8 @@ async function handle(req, res) {
   // Duyệt: a readable label for every run folder (newest first is the caller's job)
   // Per queue link: how far the newest agent run of this window got (images, reviews, finished), for the link list on the main screen.
   if (path === "/api/runs/links" && req.method === "GET") return send(res, 200, linkStates());
+  // The links (and run folder) of the image run going now: the window locks only those rows, Duyệt only that run, Cấu hình only what the run reads live.
+  if (path === "/api/run/active-links" && req.method === "GET") return send(res, 200, activeRunLinks());
   if (path === "/api/runs/labels" && req.method === "GET") {
     const out = {};
     try { for (const e of readdirSync(join(workspace, "output"), { withFileTypes: true })) if (e.isDirectory()) out[e.name] = runInfo(e.name); } catch {}
@@ -1167,6 +1229,7 @@ async function handle(req, res) {
       return send(res, 200, { ok: true, profile: folder });
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
+  if (path === "/api/flow-browser" && req.method === "POST" && activeRunLinks().flow) return send(res, 409, { error: FLOW_LIVE_WHY });
   if (path === "/api/flow-browser" && req.method === "POST") { try { const b = JSON.parse((await body(req)).toString("utf8") || "{}"); const saved = saveFlowBrowser(workspace, b, sharedWs); alignFlowAccount(saved); return send(res, 200, saved); } catch (e) { return send(res, 400, { error: e.message }); } }
   // Everyday-Chrome (extension) mode: nothing to probe in the tool's own profile; the button opens Flow in the CHOSEN profile instead.
   // Browser engine DevTools on the own profile (Cấu hình, Trình duyệt) uses the tool's own Chrome whatever the profile picker says: probe / open THAT profile.
@@ -1197,6 +1260,8 @@ async function handle(req, res) {
     return;
   }
   if (path === "/api/update" && req.method === "POST") {
+    // Cập nhật rewrites the code and restarts this server: never under a running run (same rule as Tải lại).
+    if (run.proc || agent.isActive()) return send(res, 409, { error: "Đang chạy: Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng. Dừng hoặc chờ xong rồi cập nhật." });
     // Update the files, then start a fresh server on the new code; the page reloads itself.
     execFile(PWSH, psCommand(`. '${join(root, "core", "update.ps1").replace(/'/g, "''")}' -NoRun; Update-App '${root.replace(/'/g, "''")}'`), { cwd: root, env: toolEnv, timeout: 300000, windowsHide: true }, (err) => {
       if (err) return send(res, 500, { error: err.message });

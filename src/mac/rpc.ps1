@@ -130,10 +130,14 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             if (-not (Test-HttpUrl $url)) { throw 'Link sản phẩm không hợp lệ.' }
             if ($url -in @($A.others)) { throw 'Link này đã có trong danh sách.' }
             $entry = @((Read-ManualReferenceMap (Join-Path $A.root 'workspace/reference-inputs/references.json')).entries | Where-Object product_url -eq $url)
-            $map = Read-ManualReferenceMap $mapPath; $map.entries = @($map.entries | Where-Object product_url -ne $url)
-            New-Item -ItemType Directory -Path (Split-Path $mapPath -Parent) -Force | Out-Null
-            Write-FeedbackJson $mapPath $map
-            if ($entry.Count) { Copy-ManualEntry $root $url $entry[0] }
+            # Under the queue mutex, like queueSave: Thêm vào hàng chờ (queue-add) may write references.json meanwhile, also while a run goes.
+            [void](Use-QueueMutex $workspace.Root {
+                $map = Read-ManualReferenceMap $mapPath; $map.entries = @($map.entries | Where-Object product_url -ne $url)
+                New-Item -ItemType Directory -Path (Split-Path $mapPath -Parent) -Force | Out-Null
+                Write-FeedbackJson $mapPath $map
+                if ($entry.Count) { Copy-ManualEntry $root $url $entry[0] }
+                $true
+            })
             Remove-Item -LiteralPath $A.root -Recurse -Force -ErrorAction SilentlyContinue
             return (Get-EntryInfo $mapPath $url)
         }

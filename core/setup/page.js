@@ -386,5 +386,28 @@
   check();
 })();
 
-// Cấu hình stays open during a run; a changed setting only reaches the NEXT run.
-(function runNote() { const n = document.querySelector(".run-note"); if (!n) return; const tick = () => fetch("/api/agent/status", { cache: "no-store" }).then((r) => r.json()).then((st) => { n.hidden = !(st && st.active); }).catch(() => {}); tick(); setInterval(tick, 5000); })();
+// Cấu hình stays open during a run; a changed setting only reaches the NEXT run. The one exception: a run that drives Google Flow reads this window's
+// Chrome profile and Trình duyệt on every prompt (core/flow-pace.mjs keeps the pace per profile), so those two stay closed until it ends (the server refuses them too).
+// Product Review's server answers /api/run/active-links (Codex and agent runs); the other tools fall back to /api/agent/status and lock nothing.
+(function runNote() {
+  const n = document.querySelector(".run-note"); if (!n) return;
+  const BASE = "Đang có lượt chạy: thay đổi ở đây áp dụng cho lượt sau.", WHY = "Đang chạy — lượt đang chạy đọc lựa chọn này ở mỗi lần gửi Flow (nhịp gửi theo Chrome profile): dừng lượt chạy hoặc chờ xong rồi đổi.";
+  const lockLive = (on) => {
+    for (const box of [document.querySelector(".fb-profile"), document.querySelector(".bengine")]) {
+      if (!box) continue;
+      if (on && !box.disabled) { box._t0 = box.title || ""; box.disabled = true; box.title = WHY; }
+      else if (!on && box.disabled && box._t0 !== undefined) { box.disabled = false; box.title = box.selectedOptions[0]?.textContent || box._t0; delete box._t0; }
+    }
+  };
+  const tick = async () => {
+    const a = await fetch("/api/run/active-links", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (a && typeof a.active === "boolean") {
+      n.hidden = !a.active;
+      n.textContent = BASE + (a.flow ? " Chrome profile và Trình duyệt bị khóa: lượt đang chạy đọc chúng ở mỗi lần gửi Flow." : "");
+      return lockLive(!!a.flow);
+    }
+    const st = await fetch("/api/agent/status", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+    n.hidden = !(st && st.active); n.textContent = BASE;
+  };
+  tick(); setInterval(tick, 5000);
+})();

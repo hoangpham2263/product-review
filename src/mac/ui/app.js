@@ -11,6 +11,7 @@ const api = async (cmd, args = {}) => {
   const r = await fetch("/api/rpc", { method: "POST", body: JSON.stringify({ cmd, args }) });
   const body = await r.json();
   if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+  if (body.warning) appendLog(body.warning); // e.g. queueSave kept the links the active run works on
   return body.result;
 };
 // PowerShell unrolls one-item arrays; lists always come back as arrays here.
@@ -433,12 +434,13 @@ function paintLine(line) {
   return '<div>' + html + '</div>';
 }
 function setLog(lines) {
-  const list = (lines || []).filter(Boolean);
+  // ui.logSkip: the lines Xóa thông báo cleared during a Claude / Antigravity run (its log mirrors the run's last lines); only newer lines come back.
+  const list = (lines || []).filter((l) => l && !(ui.logSkip && ui.logSkip.has(l)));
   ui.txtLog.value = list.join("\n"); ui.txtLog.scrollTop = ui.txtLog.scrollHeight;
   ui.logView.innerHTML = list.filter((l) => !isNoise(l)).map(paintLine).join("");
   ui.logView.scrollTop = ui.logView.scrollHeight;
 }
-function clearLogs() { ui.txtLog.value = ""; ui.logView.innerHTML = ""; }
+function clearLogs() { ui.logSkip = null; ui.txtLog.value = ""; ui.logView.innerHTML = ""; }
 function appendLog(text) { if (text) { ui.txtLog.value += text + "\n"; ui.txtLog.scrollTop = ui.txtLog.scrollHeight; ui.logView.insertAdjacentHTML("beforeend", paintLine(text)); ui.logView.scrollTop = ui.logView.scrollHeight; } }
 function layoutLog(withResult) {
   const d = withResult ? 32 : 0;
@@ -515,6 +517,25 @@ async function refreshLinkStates() {
   }
 }
 setInterval(refreshLinkStates, 4000);
+// While a run goes ONLY the rows of the links it works on are locked (GET /api/run/active-links: the run's own copy of its links); every other row can be
+// opened, edited or removed. keys = null while a run goes and the list is not known yet: every row waits until it is.
+const runLinks = { keys: null, sig: "", run: "" };
+const ROW_WHY = "Đang chạy — sản phẩm này đang được lượt chạy dùng: chờ xong hoặc bấm Dừng để sửa / xóa.";
+const rowLocked = (row) => run.active && (!runLinks.keys || runLinks.keys.has(normLink(row.url)));
+async function refreshRunLinks() {
+  if (!run.active) return;
+  const res = await fetch("/api/run/active-links").catch(() => null);
+  // A server started before this page's code has no such route (404): it keeps the old full lock until the next Tải lại (it has no guards for the rest).
+  if (res && res.status === 404 && !runLinks.legacy) { runLinks.legacy = true; updateActionAvailability(); }
+  const r = res && res.ok ? await res.json().catch(() => null) : null;
+  if (!r || !run.active) return;
+  const keys = r.active ? new Set(list(r.links).map(normLink)) : null, sig = keys ? [...keys].sort().join("|") : "";
+  runLinks.run = r.active ? r.run || "" : "";
+  if (keys && sig === runLinks.sig && runLinks.keys) return;
+  runLinks.keys = keys; runLinks.sig = sig;
+  renderRows();
+}
+setInterval(() => { if (run.active && !document.hidden) refreshRunLinks(); }, 3000);
 function renderRows() {
   statusOf = new WeakMap();
   const width = Math.max(700, ui.flow.clientWidth - 40);
@@ -536,12 +557,15 @@ function renderRows() {
     Object.assign(url.style, { lineHeight: "20px", textOverflow: "ellipsis" });
     url.title = row.url.trim();
     card.append(at(label("#" + (i + 1), "muted"), 10, 19, 40, 22), url, status, pic, open, remove);
-    card.onclick = (e) => { if (!run.active && e.target !== remove) showProductDialog(row); };
-    remove.onclick = (e) => { e.stopPropagation(); if (run.active) return; state.rows.splice(state.rows.indexOf(row), 1); renderRows(); updateStatus(); persist(); };
+    // A link the running run works on keeps its row closed (its images and its place in the queue belong to that run); every other row stays usable.
+    if (rowLocked(row)) { open.disabled = remove.disabled = true; open.title = remove.title = card.title = ROW_WHY; }
+    card.onclick = (e) => { if (!rowLocked(row) && e.target !== remove) showProductDialog(row); };
+    remove.onclick = (e) => { e.stopPropagation(); if (rowLocked(row)) return; state.rows.splice(state.rows.indexOf(row), 1); renderRows(); updateStatus(); persist(); };
     // Drop images straight onto the row thumbnail.
     pic.addEventListener("dragover", (e) => e.preventDefault());
     pic.addEventListener("drop", async (e) => {
       e.preventDefault(); e.stopPropagation();
+      if (rowLocked(row)) return messageBox(ROW_WHY, "Đang chạy");
       try {
         const files = imageFiles(e.dataTransfer.files);
         if (!files.length) return;
@@ -873,7 +897,9 @@ function showScanDialog() {
   let timer = null, scan = null, startedAt = 0;
   const say = (text, color = "") => { status.style.color = color; status.textContent = text; };
   const clock = () => { const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
-  const setBusy = (on) => { start.disabled = on; stop.disabled = !on; siteBox.readOnly = maxBox.readOnly = on; projectBox.disabled = on; };
+  // Quét web uses the main runner (one run per window, the server refuses it during Bắt đầu): the button says so instead of failing on click.
+  const setBusy = (on) => { start.disabled = on || run.active; start.title = !on && run.active ? "Đang chạy — Quét web dùng bộ chạy chính (một lượt một lần): chờ lượt tạo ảnh xong hoặc bấm Dừng." : ""; stop.disabled = !on; siteBox.readOnly = maxBox.readOnly = on; projectBox.disabled = on; };
+  setBusy(false);
   // The link, "Tối đa" and the project picked last time come back (saved per window); a scan that is running shows its own link.
   let known = [];
   const rememberScan = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ scanSite: siteBox.value.trim(), scanMax: Number(maxBox.value) || 20, scanProject: projectBox.value }) }).catch(() => {});
@@ -1029,13 +1055,19 @@ function showProjectsDialog(pick = "") {
   const say = (text, color = "") => { status.style.color = color; status.textContent = text; };
   const clock = () => { const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const KIND = { scan: "Đang quét cập nhật", reviews: "Đang đọc số review trên các trang sản phẩm", queue: "Đang thêm sản phẩm vào hàng chờ (chọn ảnh bối cảnh cho từng sản phẩm)", prep: "Đang chuẩn bị trước ảnh bối cảnh cho các sản phẩm", index: "Đang gắn nhãn kho ảnh (AI xem ảnh ghép, mỗi ảnh một lần)" };
+  // Changing this window's project is refused while any run of it goes (POST /api/session/project: agent or light runner): the list and Bỏ chọn dự án say why.
+  const SWITCH_WHY = "Đang chạy — dừng lượt chạy trước khi đổi dự án.";
+  const switchLocked = () => (run.active && !!run.agent) || !!runningMain || !!runningLight || otherActive || otherLight;
+  let lastSwitchLock = null;
   const refreshButtons = () => {
+    if (switchLocked() !== lastSwitchLock) { lastSwitchLock = switchLocked(); renderList(); }
     const has = !!data, mainBusy = !!runningMain, lightBusy = !!runningLight;
     const WHY_MAIN = "Đang có lượt chạy khác trên bộ chạy chính (một lượt một lần, cùng trình duyệt): chờ xong hoặc bấm Dừng.", WHY_LIGHT = "Đang có lượt chạy nhẹ khác (hàng chờ / chuẩn bị / gắn nhãn / worker của lượt tạo ảnh): chờ xong hoặc bấm Dừng.";
     const tip = (b, why, extra = "") => { if (b._t0 === undefined) b._t0 = b.title || ""; b.title = b.disabled ? why : b._t0 + extra; };
     const sharing = " (đang chạy cùng một lượt khác: dùng chung hạn mức AI)";
-    scanBtn.disabled = mainBusy || otherActive || !has;
-    reviewsBtn.disabled = mainBusy || otherActive || !has || !data.rows.length;
+    // run.active: the main window's Bắt đầu (Codex too) holds the main runner; the server refuses scan / review count meanwhile
+    scanBtn.disabled = mainBusy || otherActive || run.active || !has;
+    reviewsBtn.disabled = mainBusy || otherActive || run.active || !has || !data.rows.length;
     tip(scanBtn, WHY_MAIN); tip(reviewsBtn, WHY_MAIN);
     // queue / prep need no browser: only another LIGHT run blocks them, never the main Bắt đầu run
     queueBtn.disabled = orderActive || (lightBusy && runningLight === "queue") || !has || !data.rows.length;
@@ -1073,6 +1105,8 @@ function showProjectsDialog(pick = "") {
 
   const renderList = () => {
     unpick.style.display = current && !lockedProject ? "" : "none";
+    const switchOff = switchLocked();
+    unpick.disabled = switchOff; unpick.title = switchOff ? SWITCH_WHY : "Cửa sổ này thôi làm dự án đang chọn (nhả khóa dự án); tiêu đề về mặc định.";
     listBox.replaceChildren(...(projects.length ? projects.map((p) => {
       const item = el("div", "", { style: { padding: "8px 10px", borderBottom: "1px solid var(--line)", cursor: "pointer" } });
       if (p.id === current) item.style.background = "var(--hover)";
@@ -1085,7 +1119,8 @@ function showProjectsDialog(pick = "") {
       );
       item.title = p.site;
       if (p.heldBy) { item.style.opacity = "0.55"; item.style.cursor = "default"; item.append(el("div", "label muted", { text: "Đang mở ở cửa sổ " + p.heldBy, style: oneLine({ position: "static", fontSize: "11px" }) })); }
-      item.onclick = () => { if (!p.heldBy) selectProject(p.id); };
+      if (!p.heldBy && switchOff && p.id !== current) { item.style.cursor = "default"; item.title = SWITCH_WHY + "\n" + p.site; }
+      item.onclick = () => { if (p.heldBy) return; if (p.id !== current && switchLocked()) return say(SWITCH_WHY, "var(--warn)"); selectProject(p.id); };
       return item;
     }) : [el("div", "label muted", { text: "Chưa có dự án. Bấm Thêm web mới để quét web đầu tiên.", style: { position: "static", padding: "10px", whiteSpace: "normal" } })]));
   };
@@ -1101,7 +1136,7 @@ function showProjectsDialog(pick = "") {
       const group = el("div", "", { text: r.collection, title: r.collection, style: oneLine({ color: "var(--muted)" }) });
       const used = el("div", "", { text: r.used ? "T" : "F", title: r.used ? "Đã dùng: bấm để đổi về F" : "Chưa dùng: bấm để đổi thành T", style: { cursor: "pointer", textAlign: "center", color: r.used ? "var(--ok)" : "var(--muted)", border: "1px solid var(--line)", borderRadius: "3px", lineHeight: "18px" } });
       used.onclick = async () => {
-        if (run.active) return say("Đang chạy tạo ảnh: bảng sản phẩm đang được lượt chạy dùng, chờ xong mới đổi T/F.", "var(--warn)");
+        // T/F works during a run too: the run marks its products under the same project lock (Set-ProjectUsed), so a change here is never lost or torn.
         try { await api("projectSetUsed", { id: current, url: r.url, used: !r.used }); r.used = !r.used; renderTable(); refreshButtons(); loadProjects(current, true); }
         catch (e) { say(e.message, "var(--error)"); }
       };
@@ -1666,7 +1701,12 @@ async function showReviewDialog() {
   const loadLabels = async () => { labels = (await fetch("/api/runs/labels").then((r) => r.json()).catch(() => ({}))).runs || {}; };
   const dayText = (day) => { if (!day) return "Không rõ ngày"; const d = new Date(day + "T00:00:00"), t = new Date(); t.setHours(0, 0, 0, 0); const diff = Math.round((t - d) / 86400000); return diff === 0 ? "Hôm nay" : diff === 1 ? "Hôm qua" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"); };
   let activeRun = "";
-  const loadActive = async () => { const st = await fetch("/api/agent/status").then((r) => r.json()).catch(() => null); activeRun = st && st.active && st.mode === "flow" ? String(st.run_id || "") : ""; };
+  // the run going now in this window (Codex or agent; /api/run/active-links), else the agent status as before
+  const loadActive = async () => {
+    const a = await fetch("/api/run/active-links").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (a && typeof a.active === "boolean") { activeRun = a.active ? String(a.run || "") : ""; return; }
+    const st = await fetch("/api/agent/status").then((r) => r.json()).catch(() => null); activeRun = st && st.active && st.mode === "flow" ? String(st.run_id || "") : "";
+  };
   const drawRuns = (all, keep) => {
     // A run with no picture has nothing to review or export: it is not listed. Newest first, grouped by day, each row named by its site / time / size (the raw id is the grey tail).
     runs = all.filter((x) => x.images > 0).map((x) => {
@@ -1793,28 +1833,39 @@ function showUpdateDialog() {
 // ----- run (Start-GuiBatch, timer ticks) -----
 const actionLocks = new Set();
 function updateActionAvailability() {
-  // While a run goes only what STARTS a run or WRITES the queue is closed (Bắt đầu, Chạy tiếp, Thêm sản phẩm, Nhập hàng loạt, Xóa tất cả, the list, Cập nhật); Dự án (its light jobs),
-  // Duyệt & xuất file, Mở kết quả, Báo lỗi, Xóa thông báo and Cấu hình stay usable. An open popup or a running action still closes everything, as before. Each closed control says why.
+  // While a run goes only what would break it stays closed: Bắt đầu / Chạy tiếp (a second run in this window), Cập nhật and Tải lại (they restart the app under the run)
+  // and the rows of the links the run works on (renderRows, rowLocked). Thêm sản phẩm, Nhập hàng loạt, Xóa tất cả (keeps the run's links), every other row, Dự án,
+  // Duyệt & xuất file (the other runs), Mở kết quả, Báo lỗi, Xóa thông báo and Cấu hình stay usable; the server refuses only the part that touches the run.
+  // An open popup or a running action still closes everything, as before. Each closed control says why.
   const runBusy = run.active, modal = actionLocks.size > 0 || stack.length > 0, busy = runBusy || modal;
-  const RUN_WHY = "Đang có lượt chạy trong cửa sổ này: chờ xong hoặc bấm Dừng.", MODAL_WHY = "Đang mở một cửa sổ khác: đóng nó trước.";
+  const RUN_WHY = "Đang chạy — mỗi cửa sổ chạy một lượt: chờ xong hoặc bấm Dừng.", MODAL_WHY = "Đang mở một cửa sổ khác: đóng nó trước.";
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
-  for (const b of [ui.btnRun, ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnUpdate]) setBtn(b, busy, runBusy ? RUN_WHY : MODAL_WHY);
-  for (const b of [ui.btnSetup, ui.btnLogs, ui.btnReview, ui.btnOut, ui.btnClearLog, ui.btnProjects]) setBtn(b, modal, MODAL_WHY);
+  setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
+  setBtn(ui.btnUpdate, busy, runBusy ? "Đang chạy — Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng: chờ xong hoặc bấm Dừng." : MODAL_WHY);
+  if (ui.btnReload && ui.btnReload.textContent !== "Đang tải…") setBtn(ui.btnReload, runBusy, "Đang chạy — Tải lại khởi động lại app, lượt đang chạy sẽ dừng: chờ xong hoặc bấm Dừng.");
+  for (const b of [ui.btnSetup, ui.btnLogs, ui.btnOut, ui.btnClearLog, ui.btnProjects]) setBtn(b, modal, MODAL_WHY);
+  // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
+  const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";
+  for (const b of [ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnReview]) setBtn(b, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
+  if (!modal && !legacy && runBusy) ui.btnClear.title = "Đang chạy: chỉ xóa các link không thuộc lượt đang chạy (link của lượt chạy được giữ lại).";
   // Claude (Flow) cannot start until its own Chrome is signed in to Google Flow.
   if (usesFlow(cfg.image) && !flowExtensionMode() && flowLogin.state !== "logged_in") setBtn(ui.btnRun, true, "Chưa đăng nhập Google Flow: mở Cấu hình để đăng nhập.");
   ui.btnStop.disabled = !run.active;
   // Chạy tiếp continues a Claude (Flow) run, so it is only offered when Tạo ảnh = Claude (Flow); with Codex, Bắt đầu already continues (finished links leave the queue).
   if (ui.btnResume) { ui.btnResume.disabled = busy || !ui.resumeRun || ui.btnRun.disabled || !isFlow(cfg.image); if (ui.btnResume._t0 === undefined) ui.btnResume._t0 = ui.btnResume.title || ""; ui.btnResume.title = busy ? (runBusy ? RUN_WHY : MODAL_WHY) : ui.btnResume._t0; }
-  ui.flow.style.pointerEvents = busy ? "none" : "";
-  ui.flow.title = runBusy ? "Danh sách link đang được lượt chạy dùng: chờ xong để sửa." : "";
+  ui.flow.style.pointerEvents = modal ? "none" : "";
 }
 function setActionBusy(reason, on) {
   if (on) actionLocks.add(reason); else actionLocks.delete(reason);
   updateActionAvailability();
 }
 function setRunning(on) {
+  const was = run.active;
   run.active = on;
+  runLinks.keys = null; runLinks.sig = ""; runLinks.run = "";
   updateActionAvailability();
+  if (was !== on) renderRows(); // rows lock (every one until the run's links are known) / unlock
+  if (on) refreshRunLinks();
 }
 function updateRunDisplay() {
   if (!run.active) return;
@@ -2139,7 +2190,17 @@ function wire() {
   ui.btnAdd.onclick = () => showProductDialog();
   ui.btnProjects.onclick = () => showProjectsDialog();
   ui.btnBulk.onclick = showBulkDialog;
-  ui.btnClear.onclick = () => { if (run.active) return; state.rows = []; renderRows(); updateStatus(); persist(); };
+  // Xóa tất cả: during a run only the links the run does not work on go; its own links stay (the server keeps them too) and the question says so.
+  ui.btnClear.onclick = async () => {
+    const keep = state.rows.filter(rowLocked);
+    if (keep.length) {
+      const drop = state.rows.length - keep.length;
+      if (!drop) return messageBox(`Cả ${keep.length} link trong danh sách đang được lượt chạy dùng: chờ xong hoặc bấm Dừng rồi xóa.`, "Xóa tất cả");
+      const answer = await messageBox(`Xóa ${drop} link không thuộc lượt đang chạy?\n\n${keep.length} link đang được lượt chạy dùng được giữ lại (xóa được khi lượt chạy xong hoặc đã dừng).`, "Xóa tất cả", ["Yes", "No"], { Yes: "Xóa", No: "Hủy" });
+      if (answer !== "Yes") return;
+    }
+    state.rows = state.rows.filter(rowLocked); renderRows(); updateStatus(); persist();
+  };
   // Báo lỗi: src/support-report.mjs runs in the background and keeps the report in workspace/reports; each step
   // shows on the button and in the log.
   ui.btnLogs.onclick = async () => {
@@ -2161,10 +2222,17 @@ function wire() {
       reset();
     }, 700);
   };
-  ui.btnClearLog.onclick = () => { if (!run.active) clearLogs(); if (!ui.resultBox.hidden) { ui.resultDismissed = ui.resultKey; hideResult(); } };
+  // Xóa thông báo works during a run too: a Claude / Antigravity run's log mirrors its last lines, so the lines cleared now stay hidden and only newer ones come back.
+  ui.btnClearLog.onclick = () => {
+    const shown = ui.txtLog.value.split("\n").filter(Boolean);
+    clearLogs();
+    if (run.active && run.agent) ui.logSkip = new Set(shown);
+    if (!ui.resultBox.hidden) { ui.resultDismissed = ui.resultKey; hideResult(); }
+  };
   // Kết quả = the Loox files Duyệt & xuất file made, one per export, named by time (workspace/exports). Each run keeps its own images in workspace/output/<run>.
   ui.btnOut.onclick = () => api("openPath", { path: state.exports });
-  ui.btnReview.onclick = async () => { if (!run.active) { await showReviewDialog(); updateReviewButton(); } };
+  // Duyệt & xuất file stays open during a run: only the run still going is closed in it (and on the server).
+  ui.btnReview.onclick = async () => { await showReviewDialog(); updateReviewButton(); };
   ui.btnSetup.onclick = showSetupDialog;
   ui.btnUpdate.onclick = () => (run.active ? messageBox("Đang xử lý sản phẩm. Chờ chạy xong rồi cập nhật.", "Cập nhật") : showUpdateDialog());
 
