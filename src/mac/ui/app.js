@@ -264,6 +264,10 @@ function buildMain() {
   // Sessions (several windows from one source, core/setup/session.mjs): the badge tells which window this is (number, session, Chrome profile)
   // and which Chrome tab group the next run will open, so a window can be matched to its tab group.
   ui.btnSessions = at(button("Các phiên"), null, 16, 100, 32, { right: 338, left: false });
+  // Inside the tab window (core/tabs/, the page is framed) the "+" of the tab bar opens and switches projects: one function, one place,
+  // so this button is hidden there. A page in its own window keeps it.
+  ui.inTabs = (() => { try { return window.self !== window.top; } catch { return true; } })();
+  if (ui.inTabs) ui.btnSessions.style.display = "none";
   // "Các phiên" panel, minimal: ONE labelled combo of projects (+ "Phiên mặc định") and ONE button that opens that project's own window, or focuses it
   // when it is already open. Closes on a click outside, Esc and right after a window is opened.
   ui.sessionsPanel = at(el("div", "card"), null, 52, 300, null, { right: 24, left: false });
@@ -1872,7 +1876,8 @@ function updateModelLine() {
   if (image === "codex" || cfg.reviewAi === "codex") parts.push(`Codex ${modelInfo.codex || "model mặc định"}`);
   if (cfg.reviewAi === "antigravity" && image !== "agent-agy" && image !== "agent-agy-flow") parts.push("Antigravity CLI");
   const warn = usesFlow(image) && !flowExtensionMode() && flowLogin.state === "logged_out" ? "  ·  ⚠ chưa đăng nhập Flow (mở Cấu hình)" : "";
-  ui.lblModel.textContent = `Review: ${cfg.reviewAi !== "auto" ? TEXT_NAMES[cfg.reviewAi] : flowRun ? IMAGE_NAMES[image] : "Codex"} · Ảnh: ${IMAGE_NAMES[image]} · Luồng ${cfg.threads} · ${parts.join("  |  ")}${warn}`;
+  const engine = modelInfo.claude?.browserEngine === "devtools" ? " · Trình duyệt: Chrome DevTools" : "";
+  ui.lblModel.textContent = `Review: ${cfg.reviewAi !== "auto" ? TEXT_NAMES[cfg.reviewAi] : flowRun ? IMAGE_NAMES[image] : "Codex"} · Ảnh: ${IMAGE_NAMES[image]} · Luồng ${cfg.threads} · ${parts.join("  |  ")}${engine}${warn}`;
   ui.lblModel.title = ui.lblModel.textContent + "\nBấm để đổi trong Cấu hình";
   ui.lblModel.style.color = warn ? "var(--warn)" : "var(--muted)";
 }
@@ -1958,7 +1963,9 @@ async function startBatch() {
 // ----- Claude (Google Flow): Claude Code drives Flow and writes the reviews (/api/agent/*); the images then wait in Duyệt -----
 const flowLogin = { state: "", checking: false };
 // Everyday-Chrome (extension) mode: the own profile is never probed, so the sign-in dot and "Kiểm tra lại" do not apply.
-const flowExtensionMode = () => !!ui.flowBrowserSaved && ui.flowBrowserSaved !== "own";
+// Browser engine Chrome DevTools (Cấu hình, Trình duyệt) on its default own profile drives the tool's own Chrome whatever the profile picker says.
+const devtoolsOwn = () => modelInfo.claude?.browserEngine === "devtools" && (modelInfo.claude.devtoolsConnect || "own") === "own";
+const flowExtensionMode = () => !devtoolsOwn() && !!ui.flowBrowserSaved && ui.flowBrowserSaved !== "own";
 // The chosen everyday-Chrome profile ({ folder, email, accounts, ... } from /api/flow-browser), or null in own-Chrome mode.
 const flowProfile = () => (flowExtensionMode() && ui.flowBrowserProfiles?.find((x) => x.folder === ui.flowBrowserSaved)) || null;
 // The Flow profile / account rule is shared with Cấu hình (core/setup/flow-check.js, window.FlowCheck): one source.

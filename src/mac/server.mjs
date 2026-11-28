@@ -11,11 +11,13 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { createConfigApi } from "../../core/setup/config-api.mjs";
-import { createAgentRunner, checkExtensionProfile, buildPrompt, newRunId, readFlowAccount, FEATURE, CLAUDE_MODEL_GROUPS, CLAUDE_DEFAULT_MODEL, isClaudeModel, CLAUDE_EFFORTS, AGENT_BACKENDS, AGENT_TASK_KEY, AGY_EFFORTS, isAgyModel, listAgyModels, readAgentSettings } from "../../core/setup/agent-run.mjs";
+import { createAgentRunner, checkExtensionProfile, buildPrompt, newRunId, readFlowAccount, FEATURE, CLAUDE_MODEL_GROUPS, CLAUDE_DEFAULT_MODEL, isClaudeModel, CLAUDE_EFFORTS, AGENT_BACKENDS, AGENT_TASK_KEY, AGY_EFFORTS, agyEffortOf, isAgyModel, listAgyModels, readAgentSettings } from "../../core/setup/agent-run.mjs";
+import { readBrowserEngine, BROWSER_ENGINES, isDevtoolsConnect, effectiveFlowBrowser, devtoolsNote } from "../../core/setup/browser-engine.mjs";
 import { readFlowBrowser, saveFlowBrowser, localChromeProfiles, tokenProfiles, saveExtensionToken, followFlowAccount } from "../../core/setup/flow-browser.mjs";
 import { currentSession, sessionLabel, sessionWorkspace, sharedWorkspace, registerSession, updateSession, unregisterSession, listSessions, lockHolder, releaseLocks, peekGroup, sessionTitle, profileLabelOf, projectBusyBy, setSessionProject, claimProjectFocus, readSeededJson, updateJsonLocked, SESSION_RE } from "../../core/setup/session.mjs";
 import { createFlowLogin, profileDirOf, profileGoogleAccounts, findChrome, flowOpenUrl, WINDOW_ARGS } from "../../core/setup/flow-login.mjs";
 import { PWSH, toolEnv, psFile, psCommand, killTree, appWindow, chooseFiles } from "../../core/platform.mjs";
+import { shellOrigin, shellBase, readTabsSettings, shellRunning, startHeadlessSession, focusInShell } from "../../core/tabs/shell-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
@@ -768,9 +770,9 @@ async function handle(req, res) {
       const busy = projectBusyBy(root, project, project);
       if (busy) return send(res, 409, { error: "Dự án " + project + " đang được phiên \"" + sessionLabel(busy.session) + "\" dùng. Chọn dự án khác hoặc đóng phiên đó trước." });
       touchRecent(project);
-      return send(res, 200, openSessionWindow(project, project));
+      return send(res, 200, await openSession(project, project));
     }
-    return send(res, 200, openSessionWindow(name));
+    return send(res, 200, await openSession(name));
   }
   if (path === "/api/project/counts" && req.method === "GET") { const id = String(url.searchParams.get("project") || ""); return send(res, projectExists(id) ? 200 : 400, projectExists(id) ? { project: id, ...projectCounts(id) } : { error: "Chọn một dự án có sẵn." }); }
   if (path === "/api/sessions/projects" && req.method === "GET") return send(res, 200, { projects: projectChoices(await liveSessions()) });
@@ -872,14 +874,17 @@ async function handle(req, res) {
       s2.threadsSaved = Number.isInteger(s2.threads) && s2.threads >= 1 && s2.threads <= 4;
       if (!s2.threadsSaved) s2.threads = 1;
       s2.codexThreads = s2.threadsSaved ? s2.threads : 2; // the Codex run always started 2 links at once until the person chose otherwise
-      if (s2.agyEffort && !AGY_EFFORTS.includes(s2.agyEffort)) delete s2.agyEffort; // e.g. the old "max"
+      if (s2.agyEffort) { const e = agyEffortOf(s2.agyEffort); if (e) s2.agyEffort = e; else delete s2.agyEffort; } // the old "max" reads as xhigh
       s2.agyModelGroups = await listAgyModels();
       s2.flowAccounts = flowAccountsFor(readFlowBrowser(workspace, sharedWs));
+      // Trình duyệt (browser engine of every browser step): playwright (default) | devtools; devtoolsConnect own (default) | auto | loopback url.
+      const be = readBrowserEngine(workspace, sharedWs); s2.browserEngine = be.engine; s2.devtoolsConnect = be.connect;
       return send(res, 200, s2);
     }
     if (req.method === "POST") {
       const given = JSON.parse((await body(req)).toString("utf8") || "{}");
       readSeededJson(file, seedFile, {}); // make sure the seeded copy exists before the update
+      let engineChanged = false;
       const saved = updateJsonLocked(file, (cur) => {
         if (Number.isInteger(given.threads) && given.threads >= 1 && given.threads <= 4) cur.threads = given.threads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend)) cur.textBackend = given.textBackend;
@@ -892,6 +897,8 @@ async function handle(req, res) {
         if (typeof given.agyModel === "string") { if (!given.agyModel) delete cur.agyModel; else if (isAgyModel(given.agyModel)) cur.agyModel = given.agyModel; }
         if (given.agyImages === "self" || given.agyImages === "flow") cur.agyImages = given.agyImages;
         if (typeof given.agyEffort === "string") { if (!given.agyEffort) delete cur.agyEffort; else if (AGY_EFFORTS.includes(given.agyEffort)) cur.agyEffort = given.agyEffort; }
+        if (BROWSER_ENGINES.includes(given.browserEngine)) { if ((cur.browserEngine || "playwright") !== given.browserEngine) engineChanged = true; cur.browserEngine = given.browserEngine; }
+        if (isDevtoolsConnect(given.devtoolsConnect)) { if ((cur.devtoolsConnect || "own") !== given.devtoolsConnect) engineChanged = true; cur.devtoolsConnect = given.devtoolsConnect; }
         if (typeof given.flowAccount === "string") { const v = given.flowAccount.trim(); if (!v) delete cur.flowAccount; else if (v.length <= 120 && /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(v)) cur.flowAccount = v; }
         // the two separate pairs of the Dự án popup: Thêm vào hàng chờ (count 1-200, scenes 1-4) and Chuẩn bị trước (count 0-500, 0 = all; scenes 1-4)
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
@@ -906,6 +913,8 @@ async function handle(req, res) {
         delete cur.runMode;
         return cur;
       }, {});
+      // Trình duyệt changed: the Flow account follows the Chrome the run will really drive (own profile for DevTools · Chrome riêng); re-read after aligning.
+      if (engineChanged) { try { alignFlowAccount(readFlowBrowser(workspace, sharedWs), { force: true }); return send(res, 200, readSeededJson(file, seedFile, {})); } catch {} }
       return send(res, 200, saved);
     }
   }
@@ -913,7 +922,7 @@ async function handle(req, res) {
   if (path === "/api/stop" && req.method === "POST") { stopRun(); return send(res, 200, { ok: true }); }
   // Agent mode: prompt (filled), start, status (short sanitized progress), stop.
   if (path === "/api/agent/prompt" && req.method === "GET") {
-    try { const runId = url.searchParams.get("run") || newRunId(); return send(res, 200, { run: runId, prompt: buildPrompt({ toolRoot: root, run: runId, workspace }) }); }
+    try { const runId = url.searchParams.get("run") || newRunId(); const eng = readBrowserEngine(workspace, sharedWs); return send(res, 200, { run: runId, prompt: (eng.engine === "devtools" ? devtoolsNote({ mode: "flow", connect: eng.connect }) : "") + buildPrompt({ toolRoot: root, run: runId, workspace }) }); }
     catch (e) { return send(res, 500, { error: e.message }); }
   }
   if (path === "/api/agent/run" && req.method === "POST") {
@@ -921,7 +930,9 @@ async function handle(req, res) {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     if (agent.isActive()) return send(res, 409, { error: "Đã có một lượt AI đang chạy." });
     // Antigravity makes the images itself: no Flow, no Chrome, so no Flow sign-in check.
-    const agentNow = readAgentSettings(workspace, sharedWs), login = (agentNow.backend === "antigravity" && agentNow.agyImages !== "flow") || readFlowBrowser(workspace, sharedWs).mode !== "own" ? { state: "logged_in" } : await flowLogin.status();
+    // Browser engine DevTools: on the own profile (default) the own-profile sign-in is checked like Chrome riêng; attached to a running Chrome nothing is probed.
+    const engNow = readBrowserEngine(workspace, sharedWs), ownChrome = ownChromeNow();
+    const agentNow = readAgentSettings(workspace, sharedWs), login = (agentNow.backend === "antigravity" && agentNow.agyImages !== "flow") || !ownChrome ? { state: "logged_in" } : await flowLogin.status();
     if (login.state !== "logged_in") return send(res, 409, { error: login.state === "logged_out" ? "Chưa đăng nhập Google Flow trong Chrome riêng: bấm Mở Chrome để đăng nhập, đăng nhập xong đóng cửa sổ đó rồi Kiểm tra lại." : "Chưa chạy được " + (agentNow.backend === "antigravity" ? "Antigravity" : "Claude") + ": " + login.detail });
     // given.run (Chạy tiếp): only an existing Claude run of this window (its folder is used as is).
     if (given.run && (!/^agent-[0-9a-z-]{6,60}$/i.test(String(given.run)) || !existsSync(join(workspace, "output", String(given.run), "agent-items.json")))) return send(res, 400, { error: "Không tìm thấy lượt để chạy tiếp." });
@@ -930,7 +941,7 @@ async function handle(req, res) {
     const reviewAiNow = reviewAiOf();
     if ((nThreads > 1 || reviewAiNow !== "auto") && !light.isActive()) {
       const bc = readFlowBrowser(workspace, sharedWs);
-      if (usesBrowser && bc.mode !== "own") { const chk = checkExtensionProfile(bc.profile, { account: readFlowAccount(workspace, sharedWs) }); if (!chk.ok) return send(res, 409, { error: chk.error }); }
+      if (usesBrowser && bc.mode !== "own" && engNow.engine !== "devtools") { const chk = checkExtensionProfile(bc.profile, { account: readFlowAccount(workspace, sharedWs) }); if (!chk.ok) return send(res, 409, { error: chk.error }); }
       const runId = given.run || newRunId();
       startImgJob(runId, nThreads, nowAgent.backend, nowAgent.backend === "antigravity" ? (nowAgent.agyImages === "flow" ? "antigravity-flow" : "antigravity") : "claude", reviewAiNow);
       return send(res, 200, { ok: true, run: runId, started: new Date().toISOString() });
@@ -1158,8 +1169,9 @@ async function handle(req, res) {
   }
   if (path === "/api/flow-browser" && req.method === "POST") { try { const b = JSON.parse((await body(req)).toString("utf8") || "{}"); const saved = saveFlowBrowser(workspace, b, sharedWs); alignFlowAccount(saved); return send(res, 200, saved); } catch (e) { return send(res, 400, { error: e.message }); } }
   // Everyday-Chrome (extension) mode: nothing to probe in the tool's own profile; the button opens Flow in the CHOSEN profile instead.
-  if (path === "/api/flow-login/status" && req.method === "GET") return send(res, 200, readFlowBrowser(workspace, sharedWs).mode === "own" ? await flowLogin.status({ fresh: url.searchParams.get("fresh") === "1" }) : { state: "extension", detail: "Chrome thật: không kiểm tra đăng nhập ở đây" });
-  if (path === "/api/flow-login/open" && req.method === "POST" && readFlowBrowser(workspace, sharedWs).mode !== "own") return send(res, ...openEverydayChrome(readFlowBrowser(workspace, sharedWs)));
+  // Browser engine DevTools on the own profile (Cấu hình, Trình duyệt) uses the tool's own Chrome whatever the profile picker says: probe / open THAT profile.
+  if (path === "/api/flow-login/status" && req.method === "GET") return send(res, 200, ownChromeNow() ? await flowLogin.status({ fresh: url.searchParams.get("fresh") === "1" }) : { state: "extension", detail: "Chrome thật: không kiểm tra đăng nhập ở đây" });
+  if (path === "/api/flow-login/open" && req.method === "POST" && !ownChromeNow()) return send(res, ...openEverydayChrome(readFlowBrowser(workspace, sharedWs)));
   if (path === "/api/flow-login/open" && req.method === "POST") { const h = lockHolder(root, "chrome", "own", session); if (h) return send(res, 409, { error: "Chrome riêng của tool đang được phiên \"" + sessionLabel(h.session) + "\" dùng: đóng nó trước." }); const r = flowLogin.open(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   if (path === "/api/agent/stop" && req.method === "POST") { const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   // Cấu hình (core/setup/config-api.mjs).
@@ -1222,15 +1234,19 @@ process.on("exit", () => { try { menuBar?.kill(); } catch {} try { agent.shutdow
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 
 // The Google accounts the Flow account combo may list: those signed in in the chosen Chrome profile (extension mode), or in the tool's own Chrome.
+// Browser engine DevTools on its own profile: the tool's own Chrome (effectiveFlowBrowser), whatever the profile picker says; DevTools attached = the picker's profile.
 function flowAccountsFor(browser) {
+  browser = effectiveFlowBrowser(browser, readBrowserEngine(workspace, sharedWs));
   if (!browser || browser.mode === "own") return profileGoogleAccounts(profileDirOf(sharedWs));
   const p = localChromeProfiles().profiles.find((x) => x.folder === browser.profile);
   return p ? p.accounts : [];
 }
 // After the Chrome profile changed: the Flow account follows it (followFlowAccount: the profile's only account; with several the current
 // one if signed in there, else none and the UI warns). The person can still pick another account by hand afterwards.
-function alignFlowAccount(browser) {
-  if (!browser || browser.mode === "own") return;
+// force (the browser engine changed): also align for the own Chrome, so an account of the everyday profile never stays chosen for the own profile.
+function alignFlowAccount(browser, { force = false } = {}) {
+  const eff = effectiveFlowBrowser(browser, readBrowserEngine(workspace, sharedWs));
+  if (!eff || (eff.mode === "own" && !force)) return;
   const file = join(workspace, "config", "run-settings.json");
   readSeededJson(file, join(sharedWs, "config", "run-settings.json"), {});
   const accounts = flowAccountsFor(browser);
@@ -1261,6 +1277,8 @@ function openEverydayChrome(browser) {
 }
 // ----- Sessions (several windows from one source) -----
 let self = null; // this window's registry entry, once the server listens
+// The Flow run drives the tool's own Chrome profile: Chrome riêng chosen, or browser engine DevTools on its default own profile.
+function ownChromeNow() { const e = readBrowserEngine(workspace, sharedWs); return e.engine === "devtools" ? e.connect === "own" : readFlowBrowser(workspace, sharedWs).mode === "own"; }
 function profileLabel() { try { const b = readFlowBrowser(workspace, sharedWs); return profileLabelOf(b, localChromeProfiles().profiles); } catch { return ""; } }
 // ----- the project this window works on (registry field project): none at start ("mặc định", as before) until the person picks one in the Dự án popup;
 // an empty project gives it back ("Bỏ chọn dự án"). A window opened for a project (session named after it) stays locked to it.
@@ -1347,6 +1365,16 @@ function projectChoices(live) {
 }
 function syncRegistry() { try { if (self) updateSession(root, session, process.pid, { profile_label: profileLabel(), running: agent.isActive() || light.isActive() }); } catch {} }
 // Opens (or refocuses, when it already runs) the window of a session: the launcher does it, so macOS and Windows behave alike.
+// The tabs shell's option "Mở phiên mới trong tab, không mở cửa sổ riêng" (core/tabs): when it is on AND the shell runs, the session starts
+// without a window (core/launch.ps1 -Headless) and the shell selects its tab; otherwise (default) its own window opens, exactly as before.
+async function openSession(name, project = "") {
+  if (process.platform === "win32" && readTabsSettings(root).openInTabs && await shellRunning(root)) {
+    try { startHeadlessSession(root, name, project); } catch (e) { return { ok: false, error: e.message }; }
+    focusInShell(root, name);
+    return { ok: true, session: name, label: sessionLabel(name), tab: true };
+  }
+  return openSessionWindow(name, project);
+}
 function openSessionWindow(name, project = "") {
   try {
     const windows = process.platform === "win32";
@@ -1364,7 +1392,29 @@ function openSessionWindow(name, project = "") {
 // Its own window on macOS (core/platform.mjs); on Windows the launcher's app window shows it.
 const openWindow = () => appWindow(`http://127.0.0.1:${PORT}/`);
 
-const server = createServer((req, res) => handle(req, res).catch((e) => send(res, 500, { error: e.message })));
+// Framing: only this page itself and the tabs shell of this install (core/tabs, one fixed loopback origin) may show these pages in a frame;
+// every other origin is refused. Set on every response (the app, /setup, /file, the API) before the route writes its own headers.
+const FRAME_ANCESTORS = `frame-ancestors 'self' ${shellOrigin(root)} ${shellBase(root)}`;
+// Who may talk to this server. Host: only the loopback names of THIS port: 127.0.0.1, localhost and <name>.localhost (the tabs shell gives
+// each session its own <session>.localhost name; names under .localhost never come from DNS). A web page whose own name resolves to 127.0.0.1
+// (DNS rebinding) sends its own Host and is refused. Origin, on state-changing methods: none (curl, PowerShell, Node fetch, the agents' scripts, osascript),
+// this page itself or the tabs shell; any other web page is refused. Reads (GET / HEAD) carry no Origin rule (a foreign page cannot read the
+// answers: no CORS headers are sent). PORT is read per request: it can move up when the base port is taken (listen below).
+const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const loopbackHost = (h) => { const m = /^(127\.0\.0\.1|localhost|[a-z0-9-]{1,63}\.localhost):(\d{1,5})$/.exec(h); return !!m && Number(m[2]) === PORT; };
+function refused(req) {
+  if (!loopbackHost(String(req.headers.host || "").toLowerCase())) return "host";
+  const origin = req.headers.origin;
+  if (STATE_CHANGING.has(req.method) && origin !== undefined && !(origin.startsWith("http://") && loopbackHost(origin.slice(7))) && origin !== shellOrigin(root) && origin !== shellBase(root)) return "origin";
+  return "";
+}
+const server = createServer((req, res) => {
+  const why = refused(req);
+  if (why) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }); return res.end("Forbidden (" + why + ")"); }
+  res.setHeader("content-security-policy", FRAME_ANCESTORS);
+  res.setHeader("x-frame-options", "SAMEORIGIN"); // older engines without frame-ancestors; Chromium/WebView2 uses the CSP above and ignores this
+  return handle(req, res).catch((e) => send(res, 500, { error: e.message }));
+});
 function listen(attempt = 0) {
   server.once("error", (e) => {
     // Already running (or the old server is still closing after an update).

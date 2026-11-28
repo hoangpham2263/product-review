@@ -234,10 +234,27 @@
   fill(ceffort, CE, CE.map(effLabel), "");
   cmodel.onchange = () => { if (cmodel.value === CUSTOM) { ccustom.style.visibility = "visible"; ccustom.focus(); if (!ccustom.value.trim()) return; } saveClaude(); };
   ccustom.onchange = ceffort.onchange = saveClaude;
+  // Trình duyệt: run-settings.json browserEngine (playwright = default | devtools) + devtoolsConnect (own = default | auto | a loopback url) of THIS window.
+  const bengine = $(".bengine");
+  const BE = ["playwright", "devtools:own", "devtools:auto"], BE_LABELS = ["Playwright (mặc định)", "Chrome DevTools · Chrome riêng của tool", "Chrome DevTools · Chrome đang mở (autoConnect)"];
+  const fillEngine = (engine, connect) => {
+    const v = engine === "devtools" ? "devtools:" + (connect || "own") : "playwright";
+    const extra = BE.includes(v) ? [] : [v];
+    fill(bengine, [...BE, ...extra], [...BE_LABELS, ...extra.map((x) => "Chrome DevTools · " + x.slice(9))], v);
+    if (!bengine.value) bengine.value = "playwright";
+  };
+  fillEngine("playwright", "own");
+  bengine.onchange = async () => {
+    const [engine, ...rest] = bengine.value.split(":"), connect = rest.join(":");
+    const r = await post("/api/run-settings", engine === "devtools" ? { browserEngine: "devtools", devtoolsConnect: connect || "own" } : { browserEngine: "playwright" });
+    if (r.error) alert(r.error);
+    window.dispatchEvent(new Event("pr-engine-changed")); // section 3: the Flow account list / check follow the engine
+  };
   fetch("/api/run-settings").then((r) => r.json()).then((r) => {
     cgroups = r.claudeModelGroups || [];
     fillClaudeModels(r.claudeModel || DEFAULT_CM);
     fill(ceffort, CE, CE.map(effLabel), r.claudeEffort || "");
+    fillEngine(r.browserEngine, r.devtoolsConnect);
   }).catch(() => {});
   // Agent chạy Flow: run-settings.json agentBackend (claude | antigravity) + agyModel / agyEffort of THIS window; the model list is `agy models` read by the server (static list when agy cannot answer).
   const amodel = $(".amodel"), aeffort = $(".aeffort");
@@ -265,7 +282,9 @@
   let rs = {}, fb = { mode: "own", profile: "", profiles: [] };
   const saveRs = (part) => post("/api/run-settings", part);
   const imageValue = (r) => (r.imageBackend === "agent" ? (r.agentBackend === "antigravity" ? (r.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex");
-  const curProfile = () => (fb.mode === "own" ? null : fb.profiles.find((x) => x.folder === fb.profile) || null);
+  // Browser engine DevTools · Chrome riêng drives the tool's own Chrome whatever the profile picker says (its accounts come from the server's flowAccounts).
+  const devOwn = () => rs.browserEngine === "devtools" && (rs.devtoolsConnect || "own") === "own";
+  const curProfile = () => (fb.mode === "own" || devOwn() ? null : fb.profiles.find((x) => x.folder === fb.profile) || null);
   const flowShown = () => rvImage.value === "agent" || rvImage.value === "agent-agy-flow"; // the ones that drive Google Flow in Chrome
   const refreshCheck = () => {
     const c = window.FlowCheck.flowAccountCheck(curProfile(), fbAccount.value);
@@ -283,7 +302,7 @@
   };
   const refreshFlowMode = () => {
     flowOnly.hidden = !flowShown();
-    const ext = fb.mode !== "own", p = curProfile();
+    const ext = fb.mode !== "own" && !devOwn(), p = curProfile();
     fbDot.style.display = fbRecheck.style.display = ext ? "none" : "";
     fbInstall.hidden = !p || p.playwright_extension;
     refreshToken(); refreshCheck();
@@ -318,6 +337,7 @@
     await loadFb();
     refreshFlowMode();
   };
+  window.addEventListener("pr-engine-changed", () => loadRun());
   rvText.onchange = () => saveRs({ reviewAi: rvText.value });
   rvImage.onchange = async () => {
     // Claude (Flow) and Antigravity are the same agent run driven by a different agent (agentBackend); Codex leaves the agent as it is.

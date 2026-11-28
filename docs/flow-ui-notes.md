@@ -2,6 +2,8 @@
 
 Nhãn đúng như UI. Rút từ các lượt chạy thành công (khoảng 40 ảnh/lượt) và lượt chậm (mất 6-10 phút dò UI). Bổ sung bài học mới vào `workspace/flow-ui-lessons.md`.
 
+Trình duyệt Chrome DevTools (Cấu hình mục 5, Trình duyệt): các bước và nhãn dưới đây giữ nguyên; lệnh Playwright đổi theo CHROME DEVTOOLS TOOL MAP ở đầu prompt (RUNBOOK.md "Browser engine"). Snippet là `<mục>-flow-dt-*.js`, chạy bằng `evaluate_script {sourcePath}` (chạy TRONG trang, không có `page`): `select_page {bringToFront:true}` thay cho `page.bringToFront()`, `upload_file {uid}` thay file chooser (lấy uid bằng `take_snapshot`, được phép cho bước này), `press_key Enter` giữa submit và check, `fill {uid}` khi gõ prompt không ăn. Không có download.saveAs: ảnh 1K vào Downloads, lấy bằng `download-collect` như cũ.
+
 ## Tốc độ (đo 2026-11-26: Grenheim và DreamyVows đều ~3,4 phút/ảnh; Flow render xong từ lâu, cổ chai là số lượt gọi tool của agent)
 - `flow-brief` in `js.{ready,prep,submit,collect}`: file trong logs của lượt (sinh bởi `core/flow-snippets.mjs`, mỗi file cho đúng MỘT mục). Chạy bằng `browser_run_code_unsafe` với `filename`. prep = bước 4-9 gộp một lệnh; submit = bước 10; collect = bước 12 (mở ô kết quả + bấm 1K).
 - collect chọn ô kết quả CỦA MỤC (không còn chỉ "ô ngay trước ảnh tham chiếu"): bỏ ô đã có trước lúc gửi prompt của mục (submit lưu ảnh chụp lưới trong sessionStorage của tab), bỏ ô đã collect cho mục khác, bỏ ô có tên mang từ của mục khác đang chờ; trả `stop:'ambiguous'` thì collect mục khác trước rồi thử lại. collect in sẵn lệnh download-collect kèm `--since-ms/--expect/--tile` (chỉ nhận file tải sau cú bấm, tên khớp ô); chạy đúng lệnh đó.

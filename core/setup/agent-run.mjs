@@ -2,12 +2,13 @@
 // One run at a time (one browser, one agent). The prompt goes to STDIN, never argv. Nothing secret is stored: only assistant
 // text and tool NAMES are kept, scrubbed and cut (never tool inputs or results).
 import { spawn, spawnSync, execFileSync, execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, existsSync, readdirSync, statSync, renameSync, copyFileSync, unlinkSync } from "node:fs";
+import { join, basename, extname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { platform as osPlatform, tmpdir, homedir } from "node:os";
-import { localChromeProfiles, extensionToken } from "./flow-browser.mjs";
-import { WINDOW_SIZE } from "./flow-login.mjs";
+import { localChromeProfiles, extensionToken, followFlowAccount } from "./flow-browser.mjs";
+import { WINDOW_SIZE, WINDOW_ARGS, profileGoogleAccounts, profileDirOf } from "./flow-login.mjs";
+import { readBrowserEngine, engineTools, asPlaywrightTool, devtoolsArgs, devtoolsRoots, devtoolsNote, ENGINE_SERVER, ENGINE_NAME, DEVTOOLS_TOOL_NAMES } from "./browser-engine.mjs";
 import { claimLock, releaseLocks, takeGroup, sessionLabel, readSeededJson } from "./session.mjs";
 
 // 0 = no limit: a run ends when Claude finishes, so a long batch is never cut off half way. Set minutes / maxTurns above 0 to cap a run.
@@ -15,6 +16,8 @@ export const DEFAULT_MINUTES = 0;
 export const MAX_LINE = 300, LOG_LINES = 2000, TAIL_LINES = 30;
 export const PLAYWRIGHT_TOOLS = ["browser_tabs", "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key", "browser_wait_for", "browser_run_code_unsafe", "browser_take_screenshot", "browser_evaluate", "browser_file_upload"].map((n) => "mcp__playwright__" + n);
 export const ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", ...PLAYWRIGHT_TOOLS];
+// Browser engine "devtools" (Cấu hình, run-settings.json browserEngine): the same file tools + the Chrome DevTools MCP tools (core/setup/browser-engine.mjs).
+export const allowedToolsFor = (engine = "playwright") => (engine === "devtools" ? ["Bash", "Read", "Write", "Edit", "Glob", "Grep", ...engineTools("devtools")] : ALLOWED_TOOLS);
 // queue / prep / index runs only look at photos and call src/scan.ps1: no browser, no Playwright MCP, no Chrome profile.
 export const LIGHT_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"];
 // ctx / rev = the no-browser PHASE workers of an image run with Luồng above 1 (context + sign wording, review writing); they work on a slice of its items.
@@ -64,7 +67,7 @@ const QUEUE_TOOL_TEXT = {
   browser_evaluate: "Đọc chữ trên trang", browser_file_upload: "Tải file lên trang",
 };
 export function friendlyTool(name, input = {}, mode = "flow", ai = "") {
-  const n = String(name || "").replace(/^mcp__playwright__/, "");
+  const n = asPlaywrightTool(name); // a Chrome DevTools tool (engine devtools) is worded as the Playwright tool it stands for
   if (mode === "scan" && SCAN_TOOL_TEXT[n]) return SCAN_TOOL_TEXT[n];
   if (mode === "reviews" && REVIEWS_TOOL_TEXT[n]) return REVIEWS_TOOL_TEXT[n];
   if (mode === "queue" && QUEUE_TOOL_TEXT[n]) return QUEUE_TOOL_TEXT[n];
@@ -123,7 +126,16 @@ export function friendlyTool(name, input = {}, mode = "flow", ai = "") {
 // profile must be open; the person clicks Connect). The run's tabs go into one named Chrome tab group.
 // No background mode (reverted 2026-11-23 at the user's request): with PLAYWRIGHT_MCP_BACKGROUND=1 Google Flow flagged prompts sent in a
 // hidden tab as "unusual activity" and pages rendered nothing hidden. Runs bring their tab to the front again, as before.
-export function mcpConfig({ plat = osPlatform(), profile, headless = true, extension = null } = {}) {
+// engine "devtools" (Cấu hình, Trình duyệt): a chrome-devtools-mcp server instead (server key "chrome-devtools"). connect "own" (default) = launch the
+// same own profile in a visible window with the same window size; "auto" / "http://127.0.0.1:<port>" = attach to the person's running Chrome. The
+// extension argument is ignored there (no Playwright extension, no tab group). roots = folders its file tools may read / write (--workspace).
+export function mcpConfig({ plat = osPlatform(), profile, headless, extension = null, engine = "playwright", connect = "own", roots = [] } = {}) {
+  if (engine === "devtools") {
+    // visible unless asked: headless only when passed true or PR_FLOW_HEADLESS=1 (Google Flow flags headless / hidden tabs)
+    const a = devtoolsArgs({ profile, headless: headless === true || (headless === undefined && process.env.PR_FLOW_HEADLESS === "1"), connect, viewport: WINDOW_SIZE, windowArgs: WINDOW_ARGS, roots });
+    const server = plat === "win32" ? { command: "cmd", args: ["/c", "npx", ...a] } : { command: "npx", args: a };
+    return { mcpServers: { [ENGINE_SERVER.devtools]: server } };
+  }
   if (extension) {
     // Background mode (PLAYWRIGHT_MCP_BACKGROUND=1 = the --background flag of Playwright MCP 0.0.86+, checked in its cdpRelay/browserModel
     // source; the env var is used because an older cached version would refuse an unknown flag): Page.bringToFront / Target.activateTarget become
@@ -136,6 +148,7 @@ export function mcpConfig({ plat = osPlatform(), profile, headless = true, exten
     return { mcpServers: { playwright: server } };
   }
   if (!profile) throw new Error("mcpConfig needs the own Chrome profile folder.");
+  if (headless === undefined) headless = true; // the Playwright default, unchanged
   const args = ["@playwright/mcp@latest", "--browser", "chrome", "--user-data-dir", profile, ...(headless ? ["--headless"] : []), "--viewport-size", `${WINDOW_SIZE.width}x${WINDOW_SIZE.height}`];
   const server = plat === "win32" ? { command: "cmd", args: ["/c", "npx", ...args] } : { command: "npx", args };
   return { mcpServers: { playwright: server } };
@@ -204,6 +217,8 @@ export const AGENT_NAME = { claude: "Claude", antigravity: "Antigravity" };
 export const AGY_MODEL_RE = /^[A-Za-z0-9._\-]{1,60}$/;
 // agy rejects "max" on its models (the default gemini-4-neon only has low..xhigh), so it is not offered.
 export const AGY_EFFORTS = ["low", "medium", "high", "xhigh"];
+// agy has no "max"/"ultra": an old saved "max"/"ultra" means "the highest", i.e. xhigh (it used to fall back to agy's default silently).
+export const agyEffortOf = (v) => (AGY_EFFORTS.includes(v) ? v : v === "max" || v === "ultra" ? "xhigh" : "");
 // "" = no --model flag: agy uses its own default and the run reports the model agy says it runs (init event).
 export const AGY_DEFAULT_MODEL = "";
 // Light observational work (queue / prep / index / ctx) uses this fast model when the user chose none; a saved choice always wins, reviews keep the default.
@@ -267,7 +282,7 @@ export function readAgentSettings(workspaceDir, seedDir = "", mode = "flow") {
     const f = (d) => join(d, "config", "run-settings.json");
     const s = readSeededJson(f(workspaceDir), seedDir ? f(seedDir) : "", {});
     const legacy = AGENT_BACKENDS.includes(s.agentBackend) ? s.agentBackend : "claude", own = s[AGENT_TASK_KEY[mode] || "agentBackend"];
-    return { backend: AGENT_BACKENDS.includes(own) ? own : legacy, agyModel: isAgyModel(s.agyModel) ? s.agyModel : AGY_DEFAULT_MODEL, agyEffort: AGY_EFFORTS.includes(s.agyEffort) ? s.agyEffort : "", agyImages: s.agyImages === "flow" ? "flow" : "self" };
+    return { backend: AGENT_BACKENDS.includes(own) ? own : legacy, agyModel: isAgyModel(s.agyModel) ? s.agyModel : AGY_DEFAULT_MODEL, agyEffort: agyEffortOf(s.agyEffort), agyImages: s.agyImages === "flow" ? "flow" : "self" };
   } catch { return { backend: "claude", agyModel: AGY_DEFAULT_MODEL, agyEffort: "", agyImages: "self" }; }
 }
 // The Antigravity CLI: env PR_AGY_CLI, else the first `agy` on PATH, else its default install folders.
@@ -294,21 +309,26 @@ export function agyToolToClaude(name, params = {}) {
 }
 // agy's OWN browser / image / web tools must never run a Flow or scan run: the Playwright MCP is the only browser (one browser = one agent, visible tab rule).
 export const AGY_FORBIDDEN_TOOL = /^(browser_|open_browser_url$|capture_browser|execute_browser_javascript$|list_browser_pages$|read_browser_page$|click_browser_pixel$|generate_image$|search_web$|read_url_content$)/;
+// Where files go (2026-11-27: an Antigravity image run copied 46 pictures to "<item id>.jpg" in the TOOL folder because its commands ran after `cd <tool>` and the
+// prompt said "your current folder"). The cd stays for the task's relative commands; files never follow it.
+export const AGY_FILES_RULE = `- FILES: run the task's commands from the TOOL folder, but never save, copy, move or download any picture or file INTO the TOOL folder itself or to a relative path: every file you write or copy goes to the FULL path the task or a CLI answer gives (pictures: only the folder the task names for them, e.g. the run's image folder or the downloads folder).
+`;
 // Image run (Tạo ảnh = Antigravity): no browser at all; the picture comes from agy's built-in image-generator subagent.
 export const agyImageNote = `ANTIGRAVITY TOOL MAP (you are Antigravity, not Claude; the task below uses Claude's tool names, use yours):
 - "Bash" = run_command (a PowerShell on Windows: write the powershell / node commands exactly as given, from the TOOL folder).
 - "Read" = view_file (also for photos: LOOK at them); "Write" / "Edit" = write_to_file / replace_file_content, only for the temp files the steps ask for.
 - FOREGROUND ONLY: do every step in the foreground, one command at a time. Never use manage_task, background tasks, schedule or timer / wait tools for the work (they leave you idle for minutes); wait only through the task's own commands.
 - This run has NO browser and no Google Flow: never call browser_* tools, never use call_mcp_tool, search_web or read_url_content. Images are made ONLY by invoke_subagent with type_name image-generator (any other subagent stops the run).
-
+${AGY_FILES_RULE}
 `;
 // Put in front of the prompt of an Antigravity run: the prompt is written with Claude's tool names; this maps them to agy's.
-export const agyNote = (light, image = false) => image ? agyImageNote : `ANTIGRAVITY TOOL MAP (you are Antigravity, not Claude; the task below uses Claude's tool names, use yours):
+export const agyNote = (light, image = false, engine = "playwright") => image ? agyImageNote : `ANTIGRAVITY TOOL MAP (you are Antigravity, not Claude; the task below uses Claude's tool names, use yours):
 - "Bash" = run_command (a PowerShell on Windows: write "node core/flow-pace.mjs ..." and "powershell -NoProfile -ExecutionPolicy Bypass -File src/agent.ps1 ..." exactly as given, from the TOOL folder).
 - "Read" = view_file (also for photos and contact sheets: LOOK at them); "Write" / "Edit" = write_to_file / replace_file_content, only for the temp files the steps ask for.
 - FOREGROUND ONLY: do every step in the foreground, one command at a time. Never use manage_task, background tasks, schedule or timer / wait tools for the work (they leave you idle for minutes); wait only through the task's own commands.
-` + (light ? `- This run has NO browser: never call any browser_* tool.\n` : `- Every Playwright browser tool of the task (browser_tabs, browser_navigate, browser_snapshot, browser_click, browser_type, browser_press_key, browser_wait_for, browser_run_code_unsafe, browser_take_screenshot, browser_evaluate, browser_file_upload) is called through call_mcp_tool with ServerName "${AGY_MCP_SERVER}", ToolName = that tool's name and Arguments = its arguments (browser_run_code_unsafe takes {"code": "async (page) => {...}"}).
-- NEVER use your own built-in browser tools (open_browser_url, browser_click_element, browser_input, browser_get_dom, browser_subagent, capture_browser_screenshot, execute_browser_javascript, ...), generate_image, search_web or read_url_content, and never another MCP server than "${AGY_MCP_SERVER}": the run is stopped at once if you do.\n`) + `\n`;
+` + (light ? `- This run has NO browser: never call any browser_* tool.\n` : engine === "devtools" ? `- Every browser tool of the task, after the CHROME DEVTOOLS TOOL MAP below (${DEVTOOLS_TOOL_NAMES.join(", ")}), is called through call_mcp_tool with ServerName "${AGY_MCP_SERVER}", ToolName = that DevTools tool's name and Arguments = its arguments (evaluate_script takes {"function": "async () => {...}"} or {"sourcePath": "<file>"}).
+- NEVER use your own built-in browser tools (open_browser_url, browser_click_element, browser_input, browser_get_dom, browser_subagent, capture_browser_screenshot, execute_browser_javascript, ...), generate_image, search_web or read_url_content, and never another MCP server than "${AGY_MCP_SERVER}": the run is stopped at once if you do.\n` : `- Every Playwright browser tool of the task (browser_tabs, browser_navigate, browser_snapshot, browser_click, browser_type, browser_press_key, browser_wait_for, browser_run_code_unsafe, browser_take_screenshot, browser_evaluate, browser_file_upload) is called through call_mcp_tool with ServerName "${AGY_MCP_SERVER}", ToolName = that tool's name and Arguments = its arguments (browser_run_code_unsafe takes {"code": "async (page) => {...}"}).
+- NEVER use your own built-in browser tools (open_browser_url, browser_click_element, browser_input, browser_get_dom, browser_subagent, capture_browser_screenshot, execute_browser_javascript, ...), generate_image, search_web or read_url_content, and never another MCP server than "${AGY_MCP_SERVER}": the run is stopped at once if you do.\n`) + AGY_FILES_RULE + `\n`;
 
 export function readClaudeModel(workspaceDir, seedDir = "") { return readClaudeSettings(workspaceDir, seedDir).model; }
 export function readFlowAccount(workspaceDir, seedDir = "") {
@@ -340,9 +360,66 @@ export function buildPrompt({ toolRoot, run, options = "defaults", mode = "flow"
   if (!m) throw new Error(`docs/${file} has no text block.`);
   let acct = ""; // the Google account Flow must use (run-settings.json flowAccount, set in the app); only the image (flow) run opens Flow
   if (mode === "flow" && !agyImg) acct = readFlowAccount(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace"));
+  // Browser engine DevTools on its own profile drives workspace/chrome-profile whatever the profile picker says: the account must be one signed in THERE
+  // (kept when it is, else the profile's only account, else none) -- never the account of the picker's everyday profile. Playwright: unchanged.
+  if (acct && mode === "flow" && !agyImg) { const e = readBrowserEngine(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace")); if (e.engine === "devtools" && e.connect === "own") acct = followFlowAccount(profileGoogleAccounts(profileDirOf(join(toolRoot, "workspace"))), acct); }
   const acctText = acct ? `\nGOOGLE ACCOUNT FOR FLOW: use ONLY the already signed-in Google account ${acct}. The profile may hold several Google accounts and Flow opens the first one. Before creating the project open https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fflow.google.com%2F and click THAT email (no password is needed for a signed-in account); on Flow check the avatar menu shows the same email. If that email is not in the list, or Flow says the credits are used up on it: STOP and report. Never sign out, never remove or add an account, never use another account.` : "";
-  return m[1].replace(/\{\{TOOL\}\}/g, toolRoot).replace(/\{\{RUN\}\}/g, run).replace(/\{\{OPTIONS\}\}/g, options)
+  return m[1].replace(/\{\{AGY_INBOX\}\}/g, agyInboxDir(workspace || join(toolRoot, "workspace"), run)).replace(/\{\{TOOL\}\}/g, toolRoot).replace(/\{\{RUN\}\}/g, run).replace(/\{\{OPTIONS\}\}/g, options)
     .replace(/\{\{SITE\}\}/g, site).replace(/\{\{MAX\}\}/g, String(max)).replace(/\{\{PROJECT\}\}/g, project).replace(/agent: Claude Code/g, "agent: " + agentName).replace(/{{THREADS}}/g, String(threads)).replace(/{{TABS}}/g, String(tabs)) + acctText;
+}
+
+// The run's image folder of an Antigravity image run ({{AGY_INBOX}} in docs/agent-prompt-agy-image.md): agy copies each generated picture here (full path)
+// before register-image, never into the tool folder. In this window's own workspace tmp, one folder per run (the batch id).
+export const agyInboxDir = (workspaceDir, run) => join(workspaceDir, "tmp", "agy-images", String(run || "run"));
+
+// ---- Stray-image safety net: a picture an agent saved with a relative path (or into its own cwd) lands in the tool root, the window's workspace root
+// or agy's private temp folder instead of the run. At the end of a run (and before agy's temp folder is removed) new pictures there are MOVED into
+// the run folder under strays/ (never deleted) and the run log says so. Files that were there before the run started are never touched.
+export const STRAY_IMAGE = /\.(png|jpe?g|webp)$/i;
+// name -> mtime of the pictures directly in dir (taken when the run starts).
+export function snapshotImages(dir) {
+  const m = new Map();
+  try { for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isFile() && STRAY_IMAGE.test(e.name)) { try { m.set(e.name, statSync(join(dir, e.name)).mtimeMs); } catch {} } } catch {}
+  return m;
+}
+const listImages = (dir, recursive, depth = 0) => {
+  const out = [];
+  try {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isFile() && STRAY_IMAGE.test(e.name)) out.push(p);
+      else if (recursive && e.isDirectory() && depth < 4 && !/^(\.agents|\.git|node_modules)$/i.test(e.name)) out.push(...listImages(p, true, depth + 1));
+    }
+  } catch {}
+  return out;
+};
+// dirs: [{ dir, before: Map from snapshotImages | null, own: true for a folder that belongs to this run alone (agy's temp cwd), recursive }].
+// A shared folder (tool root, workspace root) gives up a picture only when it is new since `since` (written or created after the run started) and it is
+// either named after one of this run's items or has been quiet for quietMs (a fresh unrelated file may belong to another window's run that is about to
+// register it). Returns { moved: [{from, to}], left: [paths kept for a later sweep] }.
+export function sweepStrayImages({ dirs = [], since = 0, ids = [], dest, nowMs = Date.now(), quietMs = 600000 }) {
+  const moved = [], left = [];
+  for (const d of dirs) {
+    if (!d?.dir) continue;
+    for (const full of listImages(d.dir, !!d.recursive)) {
+      const name = basename(full), ext = extname(name), base = name.slice(0, name.length - ext.length);
+      let st; try { st = statSync(full); } catch { continue; }
+      if (!d.own) {
+        if (d.before && d.before.has(name)) continue; // there before the run: never touched
+        if (Math.max(st.mtimeMs || 0, st.birthtimeMs || 0) < since - 2000) continue;
+        const mine = ids.some((id) => id && (base === id || base.startsWith(id)));
+        if (!mine && nowMs - Math.max(st.mtimeMs || 0, st.birthtimeMs || 0) < quietMs) { left.push(full); continue; }
+      }
+      try {
+        mkdirSync(dest, { recursive: true });
+        let to = join(dest, name), n = 1;
+        while (existsSync(to)) to = join(dest, base + "-" + (++n) + ext);
+        try { renameSync(full, to); } catch { copyFileSync(full, to); try { unlinkSync(full); } catch {} }
+        moved.push({ from: full, to });
+      } catch {}
+    }
+  }
+  return { moved, left };
 }
 
 const defaultKill = (child, plat) => {
@@ -405,6 +482,27 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (run.lines.length && run.modelLine) run.lines[0] = line; else run.lines.unshift(line);
     run.modelLine = true; run.prev = "";
     try { mkdirSync(runsDir, { recursive: true }); writeFileSync(logFile, run.lines.join("\n") + "\n"); } catch {}
+  };
+  // Stray-image safety net (see sweepStrayImages): at the end of a run, before agy's temp folder is removed. Only the main runner (the one that makes
+  // pictures) looks at the shared tool root / workspace root; every runner empties its own agy temp folder. Never throws.
+  const sweepStrays = (run) => {
+    if (!run || run.swept) return; run.swept = true;
+    try {
+      const batch = run.batchId || run.state.run_id, out = join(workspace, "output", batch);
+      const dest = existsSync(out) ? join(out, "strays") : join(runsDir, "strays", run.state.run_id);
+      let ids = [];
+      try { const p = JSON.parse(readFileSync(join(out, "agent-items.json"), "utf8")); ids = (Array.isArray(p) ? p : p.items || []).map((x) => String(x?.id || "")).filter(Boolean); } catch {}
+      const dirs = [];
+      if (kind === "main" && run.strayBefore) { dirs.push({ dir: toolRoot, before: run.strayBefore.root }); if (workspace && workspace !== toolRoot) dirs.push({ dir: workspace, before: run.strayBefore.ws }); }
+      if (run.agyDir) dirs.push({ dir: run.agyDir, own: true, recursive: true });
+      if (!dirs.length) return;
+      const { moved, left } = sweepStrayImages({ dirs, since: run.strayFrom || 0, ids, dest, nowMs: now() });
+      if (moved.length) {
+        const names = moved.slice(0, 5).map((m) => basename(m.from)).join(", ") + (moved.length > 5 ? ", …" : "");
+        addLine(run, "⚠ Cảnh báo: " + (run.who || "Agent") + " đã lưu " + moved.length + " ảnh ra ngoài thư mục lượt chạy (thư mục tool / workspace / thư mục tạm): " + names + ". Đã chuyển (không xoá) vào " + dest);
+      }
+      if (left.length) addLine(run, "⚠ Cảnh báo: còn " + left.length + " ảnh mới ở thư mục tool / workspace không mang tên mục nào của lượt này (có thể của cửa sổ khác đang chạy), chưa chuyển: " + left.slice(0, 5).map((p) => basename(p)).join(", ") + (left.length > 5 ? ", …" : "") + ". Kiểm tra bằng tay.");
+    } catch {}
   };
   // Antigravity's own image generation ran out of quota (HTTP 429 RESOURCE_EXHAUSTED, "reset after 3h28m59s"): stop the whole run at once (the remaining items
   // would only fail the same way), write when it resets, and tell the person what to switch to.
@@ -565,6 +663,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (run.ended) return; run.ended = true;
     clearTimeout(run.timer); if (run.idleTimer) clearInterval(run.idleTimer);
     if (run.buf.trim()) handleLine(run, run.buf.trim());
+    sweepStrays(run); // before agy's temp folder goes: pictures saved outside the run are moved into it, never deleted
     try { rmSync(run.cfg, { force: true }); } catch {}
     // Antigravity: the per-run folder (prompt, plugin with the Playwright MCP config and its token) is always removed, on success, failure and stop.
     if (run.agyDir) { try { rmSync(run.agyDir, { recursive: true, force: true }); } catch {} }
@@ -621,13 +720,22 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     try { prompt = buildPrompt({ toolRoot, run: targetRun || runId, options, mode, site, max, project, workspace, agentName: agy ? "Antigravity" : "Claude Code", selfImages: !agyFlow, tabs: Math.min(4, Math.max(1, Math.round(Number(tabs)) || 1)), threads: agyImage ? readThreads(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace")) : 1 }); } catch (e) { return { ok: false, status: 500, error: sanitize(e.message) }; }
     mkdirSync(tmpDir, { recursive: true }); mkdirSync(runsDir, { recursive: true });
     const cfg = join(tmpDir, `mcp-${runId}-${randomBytes(3).toString("hex")}.json`);
-    const bc = noBrowser ? {} : (getBrowser() || {}), ext = !noBrowser && bc.mode !== "own";
+    // Browser engine of this window (Cấu hình, Trình duyệt): Playwright MCP (default, unchanged) or Chrome DevTools MCP. DevTools never uses the
+    // Playwright extension: it launches the own profile (connect "own", default) or attaches to the person's running Chrome (connect "auto" / a loopback url).
+    const eng = noBrowser ? { engine: "playwright", connect: "own" } : readBrowserEngine(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace"));
+    const devtools = eng.engine === "devtools", attached = devtools && eng.connect !== "own";
+    const bc = noBrowser ? {} : (getBrowser() || {}), ext = !noBrowser && !devtools && bc.mode !== "own";
     if (ext) { const chk = checkProfile(bc.profile, { account: mode === "flow" ? readFlowAccount(workspace, join(toolRoot, "workspace")) : "" }); if (!chk.ok) return { ok: false, status: 409, error: chk.error }; }
     // Sessions (several windows): the own Chrome profile and a project are used by one live session at a time.
     const holderText = (h) => "phiên \"" + sessionLabel(h.session) + "\"";
-    if (!noBrowser && !ext) {
+    if (!noBrowser && !ext && !attached) {
       const c = claimLock(toolRoot, "chrome", "own", session, process.pid, lockTag);
       if (!c.ok) return { ok: false, status: 409, error: "Chrome riêng của tool đang được " + holderText(c.holder) + " dùng. Chọn Chrome thật (profile có sẵn trên máy) hoặc đợi phiên đó chạy xong." };
+    }
+    // DevTools attached to the person's running Chrome: one agent on that browser at a time too (one browser = one agent).
+    if (!noBrowser && attached) {
+      const c = claimLock(toolRoot, "chrome", "devtools-attached", session, process.pid, lockTag);
+      if (!c.ok) return { ok: false, status: 409, error: "Chrome đang mở đang được " + holderText(c.holder) + " điều khiển qua Chrome DevTools. Đợi phiên đó chạy xong." };
     }
     let projectId = project;
     if (!projectId && mode === "scan" && site) { try { projectId = new URL(site).hostname.replace(/^www\./, "").replace(/\./g, "-"); } catch {} }
@@ -641,8 +749,9 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "Kho ảnh đang được " + holderText(c.holder) + " gắn nhãn. Đợi lượt đó xong." }; }
     }
     const group = ext ? takeGroup(workspace, session) : null;
-    if (!noBrowser) writeFileSync(cfg, JSON.stringify(mcpConfig({ plat, profile: profileDir, headless, extension: ext ? { profile: bc.profile, name: group.name, color: group.color, background: mode !== "flow" } : null })));
-    if (!noBrowser && !ext) mkdirSync(profileDir, { recursive: true });
+    const engOpts = { engine: eng.engine, connect: eng.connect, roots: devtools ? devtoolsRoots(toolRoot, workspace) : [] };
+    if (!noBrowser) writeFileSync(cfg, JSON.stringify(mcpConfig({ plat, profile: profileDir, headless, extension: ext ? { profile: bc.profile, name: group.name, color: group.color, background: mode !== "flow" } : null, ...engOpts })));
+    if (!noBrowser && !ext && !attached) mkdirSync(profileDir, { recursive: true });
     const claudeSet = readClaudeSettings(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace"));
     const fastDefault = agy && !agentSet.agyModel && AGY_FAST_MODES.includes(mode);
     const asked = agy ? { model: agentSet.agyModel || (fastDefault ? AGY_FAST_MODEL : ""), effort: fastDefault ? "" : agentSet.agyEffort } : claudeSet;
@@ -662,7 +771,11 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       ? "RUN-NOW NOTE: this run uses the tool's OWN Chrome (a dedicated profile, no sign-in needed to scan a shop)" + (headless ? ", running in the background (headless)" : "") + ". There is no Connect step and no extension: ignore any instruction to click Connect or wait for the person; start with browser_tabs or browser_navigate. If the site asks for a login or shows a captcha, stop and report it (never sign in for the person)." + "\n\n"
       : "RUN-NOW NOTE: this run uses the tool's OWN Chrome (a dedicated profile the person already signed in to Google Flow with)" + (headless ? ", running in the background (headless)" : "") + ". There is no Connect step and no extension: ignore any instruction to click Connect or wait for the person; start with browser_tabs or browser_navigate. If Flow shows a Google sign-in page, stop and report CAUSE:LOGIN (never sign in for the person)." + "\n\n";
     const phaseNote = phased === "review" ? "PHASE NOTE: the reviews are written by ANOTHER AI after the images exist, and the app runs finish afterwards: skip step 4 entirely. Do step 2 and step 3 as usual; when step 3 is over (every image registered or skipped) go to step 5 (CLI run-summary) and STOP; never write reviews and never run finish. The items are ALREADY prepared: `prepare` may list them as new:false, and an empty list never means \"nothing to do\": work every item that lacks an image (run-summary status needs_image).\n\n" : phased ? "PHASE NOTE: this run is split in phases because Luồng is above 1. Step 2 (context, sign wording, custom-logo flags) was ALREADY done for the items by other workers: do NOT redo it for an item that has a context; an item without one, or flow-brief answering NEEDS_SIGN_TEXT, is the exception: do its step 2 yourself. PIPELINE: the context workers may still be working on the LATER items while you start; flow-brief answering CAUSE:CONTEXT_PENDING means a worker is making that context right now: do NOT do step 2 for it, take the next item that has a context and return to it later (never wait idle for it). Step 4 (reviews and finish) is done AFTER this run by other workers: when step 3 is over (every image registered or skipped) go to step 5 (CLI run-summary) and STOP; never write reviews and never run finish. The items are ALREADY prepared: `prepare` may list them as new:false, and an empty list never means \"nothing to do\": work every item that lacks an image (run-summary status needs_image).\n\n" : "";
-    const intro = phaseNote + (agyImage ? "" : ext && mode !== "queue" ? extensionNote({ groupName: group.name, session: sessionLabel(session), downloadsDir: join(workspace, "tmp", "flow-downloads"), tokenSet: !!extToken, flow: mode === "flow" }) : note) + prompt;
+    // DevTools attached to the person's running Chrome: the own-Chrome notes above would be wrong ("OWN Chrome"), so a short note of its own.
+    const attachedNote = "RUN-NOW NOTE: this run drives the person's own running Chrome through Chrome DevTools (attached; no extension, no Connect click)."
+      + (mode === "flow" ? " If Flow shows a Google sign-in page, stop and report CAUSE:LOGIN (never sign in for the person)." : mode === "reviews" ? " If a page shows a login wall or captcha, stop and report it (never sign in for the person). The run is READ ONLY: never write, submit or change any review." : " If the site asks for a login or shows a captcha, stop and report it (never sign in for the person).") + "\n\n";
+    const engineIntro = devtools && !noBrowser ? devtoolsNote({ mode, connect: eng.connect }) + (attached ? attachedNote : "") : "";
+    const intro = phaseNote + engineIntro + (agyImage || (devtools && attached) ? "" : ext && mode !== "queue" ? extensionNote({ groupName: group.name, session: sessionLabel(session), downloadsDir: join(workspace, "tmp", "flow-downloads"), tokenSet: !!extToken, flow: mode === "flow" }) : note) + prompt;
     let args, agyDir = "";
     if (agy) {
       // Antigravity has no per-run MCP flag (--settings refuses mcpServers) and global config must stay untouched, so the run gets a folder of its own
@@ -671,11 +784,11 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       agyDir = join(tmpdir(), "pr-agy-" + runId + "-" + randomBytes(3).toString("hex"));
       try {
         mkdirSync(agyDir, { recursive: true });
-        writeFileSync(join(agyDir, "prompt.md"), agyNote(lightMode, agyImage) + intro, "utf8");
+        writeFileSync(join(agyDir, "prompt.md"), agyNote(lightMode, agyImage, eng.engine) + intro, "utf8");
         if (!noBrowser) {
           mkdirSync(join(agyDir, ".agents", "plugins", AGY_PLUGIN), { recursive: true });
           writeFileSync(join(agyDir, ".agents", "plugins", AGY_PLUGIN, "plugin.json"), JSON.stringify({ name: AGY_PLUGIN }));
-          const server = { ...mcpConfig({ plat, profile: profileDir, headless, extension: ext ? { profile: bc.profile, name: group.name, color: group.color } : null }).mcpServers.playwright };
+          const server = { ...Object.values(mcpConfig({ plat, profile: profileDir, headless, extension: ext ? { profile: bc.profile, name: group.name, color: group.color } : null, ...engOpts }).mcpServers)[0] };
           // agy starts the MCP from its own language server: the extension token travels in this file (a private temp folder, deleted when the run ends).
           if (extToken) server.env = { ...(server.env || {}), PLAYWRIGHT_MCP_EXTENSION_TOKEN: extToken };
           writeFileSync(join(agyDir, ".agents", "plugins", AGY_PLUGIN, "mcp_config.json"), JSON.stringify({ mcpServers: { [AGY_SERVER]: server } }));
@@ -684,17 +797,23 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       const task = "Your full task is in the file " + join(agyDir, "prompt.md") + ". Read it first with view_file, then do exactly what it says, following its numbered steps in order. Reply only as the task asks.";
       args = ["-p", task, "--output-format", "stream-json", "--dangerously-skip-permissions", "--add-dir", toolRoot, ...(asked.model ? ["--model", asked.model] : []), ...(asked.effort && !(asked.model && /-(low|medium|high|xhigh)$/.test(asked.model)) ? ["--effort", asked.effort] : [])];
     } else {
-      args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--model", claudeSet.model, ...(claudeSet.effort ? ["--effort", claudeSet.effort] : []), ...(maxTurns > 0 ? ["--max-turns", String(maxTurns)] : []), "--allowedTools", (lightMode ? LIGHT_TOOLS : ALLOWED_TOOLS).join(","), "--add-dir", toolRoot, ...(lightMode ? ["--strict-mcp-config"] : ["--mcp-config", cfg])];
+      args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--model", claudeSet.model, ...(claudeSet.effort ? ["--effort", claudeSet.effort] : []), ...(maxTurns > 0 ? ["--max-turns", String(maxTurns)] : []), "--allowedTools", (lightMode ? LIGHT_TOOLS : allowedToolsFor(eng.engine)).join(","), "--add-dir", toolRoot, ...(lightMode ? ["--strict-mcp-config"] : ["--mcp-config", cfg])];
     }
-    const env = { ...process.env, PR_AGENT_ENGINE: agyFlow ? "antigravity-flow" : backend, ...(extToken && !agy ? { PLAYWRIGHT_MCP_EXTENSION_TOKEN: extToken } : {}) };
+    // PR_BROWSER_ENGINE: flow-brief (src/agent.ps1 -> core/flow-snippets.mjs) writes the snippets for this engine.
+    const env = { ...process.env, PR_AGENT_ENGINE: agyFlow ? "antigravity-flow" : backend, PR_BROWSER_ENGINE: eng.engine, ...(extToken && !agy ? { PLAYWRIGHT_MCP_EXTENSION_TOKEN: extToken } : {}) };
     const cmd = plat === "win32" && /\.(cmd|bat)$/i.test(found.path) ? ["cmd", ["/c", found.path, ...args]] : [found.path, args];
+    // Stray-image safety net: what pictures the shared folders hold BEFORE the agent starts (those are never touched by the end-of-run sweep).
+    const strayFrom = now(), strayBefore = { root: snapshotImages(toolRoot), ws: snapshotImages(workspace) };
+    // Antigravity image run: the run's image folder ({{AGY_INBOX}}) exists before agy copies its first picture there.
+    if (agyImage) { try { mkdirSync(agyInboxDir(workspace || join(toolRoot, "workspace"), targetRun || runId), { recursive: true }); } catch {} }
     let child;
     try { child = spawnFn(cmd[0], cmd[1], { cwd: agy ? agyDir : toolRoot, env, windowsHide: true, detached: false, stdio: ["pipe", "pipe", "pipe"] }); }
     catch (e) { try { rmSync(cfg, { force: true }); } catch {} if (agyDir) { try { rmSync(agyDir, { recursive: true, force: true }); } catch {} } releaseOwn(false); return { ok: false, status: 500, error: sanitize(e.message) }; }
     const started = new Date(now()).toISOString();
     const run = { child, cfg, lines: _retry ? _carry : [], buf: "", written: 0, stderr: [], ended: false, forced: "", result: null, timer: null,
-      state: { run_id: runId, mode, project, pid: child.pid ?? null, started, updated: started, status: "running", exit_code: null, last_text: "", turns: 0, error: "", model_in_use: asked.model, agent: backend, label_ai: agyImage ? "antigravity" : agyFlow ? "antigravity-flow" : backend } };
+      state: { run_id: runId, mode, project, pid: child.pid ?? null, started, updated: started, status: "running", exit_code: null, last_text: "", turns: 0, error: "", model_in_use: asked.model, agent: backend, label_ai: agyImage ? "antigravity" : agyFlow ? "antigravity-flow" : backend, ...(noBrowser ? {} : { browser_engine: eng.engine }) } };
     run.asked = asked; run.backend = backend; run.who = who; run.agyDir = agyDir; run.agyImage = agyImage;
+    run.strayFrom = strayFrom; run.strayBefore = strayBefore; run.batchId = targetRun || runId;
     run.prefix = "[" + (FEATURE[mode] || mode) + (project ? " · " + project : "") + (shard ? " · luồng " + shard : "") + "] ";
     run.startOpts = { run: runId, options, mode, site, max, project, shard, tabs, targetRun, phased };
     if (_retry && _carry.length) run.modelLine = true; // the carried log keeps its first (model) line: it is replaced in place, not duplicated
@@ -707,6 +826,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       : mode === "queue" ? "Bắt đầu: " + who + " thêm sản phẩm của dự án " + project + " vào hàng chờ (mã lượt " + runId + ")"
       : mode === "reviews" ? "Bắt đầu: " + who + " đọc số review trên các trang sản phẩm của dự án " + project + " (mã lượt " + runId + ")"
       : (agyImage ? "Bắt đầu: Antigravity (tạo ảnh) tạo ảnh và viết review (mã lượt " + runId + ")" : "Bắt đầu: " + who + " điều khiển Google Flow (mã lượt " + runId + ")"));
+    if (devtools && !noBrowser) addLine(run, "Trình duyệt: " + ENGINE_NAME.devtools + " · " + (eng.connect === "own" ? "Chrome riêng của tool" + (headless ? " (chạy nền)" : "") : eng.connect === "auto" ? "Chrome đang mở (autoConnect)" : "Chrome đang mở (" + eng.connect + ")"));
     saveState(run.state);
     child.stdout?.on("data", (c) => feed(run, c));
     child.stderr?.on("data", (c) => { for (const l of c.toString("utf8").split(/\r?\n/)) { if (run.backend === "antigravity" && realQuota(l)) quotaStop(run, l); const bg = l.match(/idle; waiting for (\d+) background task/i); if (bg) { run.idleHint = true; addLine(run, "Antigravity đang chờ " + bg[1] + " tác vụ nền …"); continue; } const t = sanitize(l); if (t) { run.stderr.push(t); if (run.stderr.length > 20) run.stderr.shift(); addLine(run, "Cảnh báo: " + t); } } });
@@ -742,6 +862,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (retry) { clearTimeout(retry.timer); retry = null; }
     if (!cur) return;
     cur.forced = cur.forced || "stopped"; killTree(cur.child);
+    sweepStrays(cur);
     try { rmSync(cur.cfg, { force: true }); } catch {}
     if (cur.agyDir) { try { rmSync(cur.agyDir, { recursive: true, force: true }); } catch {} }
     touch(cur, { status: "stopped" });

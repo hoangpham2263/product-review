@@ -521,13 +521,19 @@ function Invoke-AgentFlowBrief {
     $out = [ordered]@{ ok = $true; run = $script:Batch.Id; item = $entry.id; prompt_file = $promptFile; condensed_prompt = (Get-CondensedFlowPrompt $context $signText ([bool]$Safe) "$($script:Batch.Id)-$($entry.id)"); safe = [bool]$Safe; logo_mode = $(if ($context.PSObject.Properties['custom_logo'] -and $context.custom_logo -eq $true) { if ($Safe) { 'neutral (after a refusal)' } else { 'replace with a fictional symbol' } } else { 'none' })
         aspect = $(if (-not $context.presentation -or $context.presentation -eq 'worn') { (Get-WornVariation "$($script:Batch.Id)-$($entry.id)").aspect } else { Get-FlowAspect $request.Images[0] }); uploads = $uploads; register_command = $cmd }
     if ($signText) { $out.sign_text = $signText }
-    # Ready-made Playwright snippets for THIS item (core/flow-snippets.mjs): the agent runs them with browser_run_code_unsafe {filename} instead of ~10 hand-made calls. Never fatal.
+    # Ready-made snippets for THIS item (core/flow-snippets.mjs) instead of ~10 hand-made calls. Never fatal. Browser engine (env PR_BROWSER_ENGINE, set by the runner from
+    # Cấu hình Trình duyệt): Playwright (default) = js.{ready,prep,submit,collect} run with browser_run_code_unsafe {filename}; Chrome DevTools = js.{ready,prep,submit,check,collect}
+    # run with evaluate_script {sourcePath}. js_run_with says which.
     try {
         $briefFile = Join-Path $script:Batch.Logs "$($entry.id)-flow-brief.json"
         [IO.File]::WriteAllText($briefFile, ([ordered]@{ aspect = $out.aspect; uploads = @($uploads); prompt = $out.condensed_prompt; product = [string]$context.product } | ConvertTo-Json -Depth 4), $script:Utf8)
         $snipJson = & node (Join-Path $ProjectRoot 'core/flow-snippets.mjs') write $briefFile $script:Batch.Logs $entry.id 2>$null
         $snip = $snipJson | ConvertFrom-Json
-        if ($snip.ok) { $out.js = [ordered]@{ ready = $snip.ready; prep = $snip.prep; submit = $snip.submit; collect = $snip.collect } }
+        if ($snip.ok) {
+            if ($snip.engine -eq 'devtools') { $out.js = [ordered]@{ ready = $snip.ready; prep = $snip.prep; submit = $snip.submit; check = $snip.check; collect = $snip.collect } }
+            else { $out.js = [ordered]@{ ready = $snip.ready; prep = $snip.prep; submit = $snip.submit; collect = $snip.collect } }
+            if ($snip.engine -eq 'devtools' -and $snip.run_with) { $out.js_run_with = [string]$snip.run_with }
+        }
     } catch { }
     # custom-logo item (not the -Safe retry): the invented brand name the prompt uses, so the person can see it
     if ($context.PSObject.Properties['custom_logo'] -and $context.custom_logo -eq $true -and -not $Safe) { $out.logo_name = Get-InventedBrandName "$($script:Batch.Id)-$($entry.id)" }

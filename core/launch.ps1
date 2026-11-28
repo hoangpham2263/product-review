@@ -1,7 +1,9 @@
 ﻿# Opens Product Review. macOS and Windows show the same web page from the same Node server (src/mac/server.mjs):
 # start-app.command gets the entry to start printed (-Mac); on Windows this script starts it and shows it in one app
 # window (WinForms with WebView2, core/webview2): no browser or address bar.
-param([switch]$Mac, [string]$Session = '', [string]$Project = '')
+# -Headless (the tabs shell, core/tabs): start or reuse the session's server exactly as below, then stop before the window part; the
+# session shows as a tab of the shell instead. Without it nothing changes.
+param([switch]$Mac, [string]$Session = '', [string]$Project = '', [switch]$Headless)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $entry = [IO.Path]::GetFullPath((Join-Path $root 'src/mac/server.mjs'))
@@ -35,6 +37,7 @@ $windowMutex = New-Object Threading.Mutex($false, "Local\ProductReview-$mutexKey
 $ownsWindow = $false
 try { $ownsWindow = $windowMutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsWindow = $true }
 if (-not $ownsWindow) {
+    if ($Headless) { return } # its window is open, so its server runs already: the shell shows it as a tab
     try {
         Add-Type -Namespace PR -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
         $existing = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like "Product Review*· $sessionLabel ·*" } | Select-Object -First 1
@@ -99,6 +102,7 @@ $addressTemp = "$addressFile.$PID.tmp"
 @{root=$serverRoot;service=$serverService;session=$Session;port=$port} | ConvertTo-Json -Compress | Set-Content -LiteralPath $addressTemp -Encoding UTF8
 Move-Item -LiteralPath $addressTemp -Destination $addressFile -Force
 $startUrl = "http://127.0.0.1:$port/"
+if ($Headless) { return } # the server runs on (hidden, its own process); no window
 
 # The WebView2 SDK is loaded from a copy in workspace/, so an update can replace core/webview2 while the window is open.
 # Without the WebView2 Runtime (older Windows 10), the pages open in the default browser instead.

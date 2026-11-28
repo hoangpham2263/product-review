@@ -26,8 +26,17 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // own pace (gaps, groups of 2-3, max 8 prompts in 2 minutes) and runs on different profiles no longer wait for each other. The state lives
 // in the OS temp folder (machine-wide), so both tools (product-review and social-autopilot) on the SAME profile still share one pace.
 // The profile: PLAYWRIGHT_MCP_PROFILE_DIR_NAME, else this session's config/flow-browser.json (PR_WORKSPACE); unknown = the old shared file.
+// Browser engine Chrome DevTools on its own profile (run-settings.json browserEngine "devtools" + devtoolsConnect "own" / unset) drives the tool's own Chrome
+// whatever the profile picker says: pace, project get/set key on 'own-chrome'. PR_BROWSER_ENGINE (set by the runner) wins over the file for the engine.
+function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } }
+function devtoolsOwnChrome() {
+  const rs = readJson(path.join(process.env.PR_WORKSPACE || path.join(ROOT, 'workspace'), 'config', 'run-settings.json')) || readJson(path.join(ROOT, 'workspace', 'config', 'run-settings.json')) || {};
+  const engine = process.env.PR_BROWSER_ENGINE || rs.browserEngine || 'playwright';
+  return engine === 'devtools' && (!rs.devtoolsConnect || rs.devtoolsConnect === 'own');
+}
 function flowProfile() {
   if (process.env.PLAYWRIGHT_MCP_PROFILE_DIR_NAME) return process.env.PLAYWRIGHT_MCP_PROFILE_DIR_NAME;
+  if (devtoolsOwnChrome()) return 'own-chrome';
   try {
     const fb = JSON.parse(fs.readFileSync(path.join(process.env.PR_WORKSPACE || path.join(ROOT, 'workspace'), 'config', 'flow-browser.json'), 'utf8').replace(/^﻿/, ''));
     return fb.mode === 'own' ? 'own-chrome' : String(fb.profile || '');
