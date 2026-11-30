@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot '../core/ai/common.ps1')
+. (Join-Path $PSScriptRoot 'application/workspace.ps1') # Get-SessionWorkspaceDir (batch-import and manual-references use it)
 . (Join-Path $PSScriptRoot 'infrastructure/source-catalog.ps1')
 . (Join-Path $PSScriptRoot 'application/image-feedback.ps1')
 . (Join-Path $PSScriptRoot 'application/manual-references.ps1')
