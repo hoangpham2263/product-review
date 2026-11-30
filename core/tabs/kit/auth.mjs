@@ -24,22 +24,28 @@ export function createAuth(workspace, env = process.env, argv = process.argv) {
   function setPassword(pw) {
     if (String(pw).length < 8) throw new Error("Password must be at least 8 characters.");
     const salt = randomBytes(16).toString("hex");
-    write({ hash: hash(pw, salt).toString("hex"), salt, key: randomBytes(32).toString("hex") }); // new key = every old session ends
+    write({ hash: hash(pw, salt).toString("hex"), salt, key: randomBytes(32).toString("hex"), ver: version() + 1 }); // new key + bumped version = every old session ends
   }
+  const version = () => Number(read().ver) || 0;
+  // Logout: bump the server-side session version so every cookie issued before it stops working (a copied cookie is dead too).
+  const invalidateSessions = () => { const a = read(); write({ ...a, ver: version() + 1 }); };
   const usingDefault = () => !!read().isDefault;
   const sign = (p) => createHmac("sha256", read().key || "").update(p).digest("base64url");
-  const makeCookie = () => { const p = Buffer.from(JSON.stringify({ exp: Date.now() + SESSION_MS })).toString("base64url"); return `${p}.${sign(p)}`; };
+  const makeCookie = () => { const p = Buffer.from(JSON.stringify({ exp: Date.now() + SESSION_MS, v: version() })).toString("base64url"); return `${p}.${sign(p)}`; };
   const validCookie = (c) => {
     if (!c) return false;
     const [p, s] = String(c).split("."); if (!p || !s) return false;
     const want = sign(p); if (s.length !== want.length || !timingSafeEqual(Buffer.from(s), Buffer.from(want))) return false;
-    try { return JSON.parse(Buffer.from(p, "base64url").toString()).exp > Date.now(); } catch { return false; }
+    try { const j = JSON.parse(Buffer.from(p, "base64url").toString()); return j.exp > Date.now() && j.v === version(); } catch { return false; }
   };
   const cookieHeader = (value, maxAge) => `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
-  // 5 attempts per minute per client address (login and change-password share it).
-  const hits = new Map();
-  const throttled = (ip) => { const now = Date.now(), list = (hits.get(ip) || []).filter((t) => now - t < 60000); list.push(now); hits.set(ip, list); return list.length > 5; };
-  return { lan, host, checkPassword, setPassword, usingDefault, makeCookie, validCookie, cookieHeader, throttled, file };
+  // Brute-force guard: 5 FAILED attempts per minute per client address, separate buckets for "login" and "password".
+  // Successful attempts are never counted, so the owner can sign in as often as needed.
+  const fails = new Map();
+  const recent = (bucket, ip) => { const k = bucket + "|" + ip, now = Date.now(), list = (fails.get(k) || []).filter((t) => now - t < 60000); fails.set(k, list); return list; };
+  const throttled = (bucket, ip) => recent(bucket, ip).length >= 5;
+  const recordFailure = (bucket, ip) => { recent(bucket, ip).push(Date.now()); };
+  return { lan, host, checkPassword, setPassword, usingDefault, makeCookie, validCookie, cookieHeader, throttled, recordFailure, invalidateSessions, file };
 }
 
 export const parseCookies = (h) => Object.fromEntries(String(h || "").split(";").map((p) => p.trim().split(/=(.*)/s).slice(0, 2)).filter((p) => p[0]));

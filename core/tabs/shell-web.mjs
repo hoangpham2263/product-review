@@ -41,10 +41,10 @@ const ownHosts = () => {
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json; charset=utf-8", ".ico": "image/x-icon" };
 // url prefix -> folder under src/web
 const MOUNTS = [["/css/", "assets/css"], ["/js/", "assets/js"], ["/fonts/", "assets/fonts"], ["/vendor/", "assets/vendor"], ["/app/", "session"], ["/shell/", "shell"]];
-const PUBLIC_FILES = new Set(["/login.html", "/icon.svg", "/star.svg", "/shell/login.js", "/app/ui.js"]);
+const PUBLIC_FILES = new Set(["/login", "/icon.svg", "/star.svg", "/shell/login.js", "/app/ui.js"]);
 const isPublicStatic = (p) => PUBLIC_FILES.has(p) || p.startsWith("/css/") || p.startsWith("/js/") || p.startsWith("/fonts/") || p.startsWith("/vendor/");
 function staticFile(p) {
-  if (p === "/login.html") return join(web, "shell", "login.html");
+  if (p === "/login") return join(web, "shell", "login.html");
   if (p === "/icon.svg") return join(web, "assets", "icon.svg");
   if (p === "/star.svg") return join(web, "assets", "star.svg");
   if (p === "/") return join(web, "shell", "shell.html");
@@ -217,23 +217,26 @@ const server = createServer(async (req, res) => {
     // ----- login -----
     if (path === "/shell/api/state" && req.method === "GET") return send(res, 200, { lan: auth.lan, authed, defaultPassword: authed && auth.usingDefault() });
     if (path === "/shell/api/login" && req.method === "POST") return api(res, async () => {
-      if (auth.throttled(ip)) throw bad("Too many attempts. Wait a minute.", 429);
+      if (auth.throttled("login", ip)) throw bad("Too many attempts. Wait a minute.", 429);
       const b = await readBody(req);
-      if (!auth.checkPassword(b.password ?? "")) throw bad("Wrong password.", 401);
+      if (!auth.checkPassword(b.password ?? "")) { auth.recordFailure("login", ip); throw bad("Wrong password.", 401); }
       res.setHeader("Set-Cookie", auth.cookieHeader(auth.makeCookie(), 12 * 3600));
       return { ok: true };
     });
-    if (path === "/shell/api/logout" && req.method === "POST") { res.setHeader("Set-Cookie", auth.cookieHeader("", 0)); return send(res, 200, { ok: true }); }
+    if (path === "/shell/api/logout" && req.method === "POST") { if (authed) auth.invalidateSessions(); res.setHeader("Set-Cookie", auth.cookieHeader("", 0)); return send(res, 200, { ok: true }); }
     if (!authed) {
       if (path.startsWith("/shell/api/") || path.startsWith("/s/") || path.startsWith("/api/")) return send(res, 401, { error: "Login required" });
-      if (!(req.method === "GET" && isPublicStatic(path))) { res.writeHead(302, { location: "/login.html", ...SEC }); return res.end(); }
+      if (!(req.method === "GET" && isPublicStatic(path))) { const next = path === "/" || path === "/login.html" ? "" : `?next=${encodeURIComponent(path + url.search)}`; res.writeHead(302, { location: "/login" + next, ...SEC }); return res.end(); }
     }
+    // /login.html is the old address of /login; a signed-in user does not need the login page.
+    if (req.method === "GET" && path === "/login.html") { res.writeHead(301, { location: "/login" + url.search, ...SEC }); return res.end(); }
+    if (req.method === "GET" && path === "/login" && authed) { res.writeHead(302, { location: "/", ...SEC }); return res.end(); }
 
     // ----- shell APIs -----
     if (path === "/shell/api/password" && req.method === "POST") return api(res, async () => {
-      if (auth.throttled(ip)) throw bad("Too many attempts. Wait a minute.", 429);
+      if (auth.throttled("password", ip)) throw bad("Too many attempts. Wait a minute.", 429);
       const b = await readBody(req);
-      if (!auth.checkPassword(b.current ?? "")) throw bad("Current password is wrong.", 401);
+      if (!auth.checkPassword(b.current ?? "")) { auth.recordFailure("password", ip); throw bad("Current password is wrong.", 401); }
       try { auth.setPassword(b.next ?? ""); } catch (e) { throw bad(e.message); }
       res.setHeader("Set-Cookie", auth.cookieHeader(auth.makeCookie(), 12 * 3600));
       return { ok: true };

@@ -6,7 +6,7 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&am
 export const icon = (name, cls = "") => `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 export const api = async (p, opt) => {
   const r = await fetch(p, opt);
-  if (r.status === 401 && !p.startsWith("/shell/api/login") && !p.startsWith("/shell/api/password")) { (window.top || window).location.href = "/login.html"; throw new Error("Login required"); }
+  if (r.status === 401 && !p.startsWith("/shell/api/login") && !p.startsWith("/shell/api/password")) { (window.top || window).location.href = "/login"; throw new Error("Login required"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;

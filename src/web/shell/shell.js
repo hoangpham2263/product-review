@@ -4,9 +4,12 @@
 // "Mở dự án" opens a project as a session, the choice of tab is remembered.
 import { $, esc, icon, post, toast } from "/app/ui.js";
 import { renderNetworkCards } from "/app/net-settings.js";
+import { ICONS } from "/js/icons.js";
+ICONS.monitor ||= "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />"; // Lucide monitor (the kit icons.js has no System icon)
 
 const THEMES = ["light", "dark", "system"], THEME_VI = { light: "Sáng", dark: "Tối", system: "Theo máy" };
 const themeNow = () => { const m = document.cookie.match(/(?:^|; )hp-theme=([^;]*)/); return THEMES.includes(m?.[1]) ? m[1] : "system"; };
+const themeIcon = () => icon({ light: "sun", dark: "moon", system: "monitor" }[themeNow()]); // the icon shows the CHOSEN mode, like theme-switch.tsx
 const applyTheme = (v) => { document.cookie = `hp-theme=${v}; Path=/; Max-Age=31536000; SameSite=Lax`; document.documentElement.classList.toggle("dark", v === "dark" || (v === "system" && matchMedia("(prefers-color-scheme: dark)").matches)); };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
@@ -17,21 +20,21 @@ $("#root").innerHTML = `
     <div class="brandwrap"><a class="brand" href="/" aria-label="Product Review"><span class="brand-tile" aria-hidden="true">${icon("images")}</span><span class="brand-text"><strong class="brand-name">Product Review</strong><small class="brand-sub">Review ảnh sản phẩm</small></span></a></div>
     <nav aria-label="Các phiên">
       <div><p class="nav-label">Các phiên</p><div class="nav-list" id="tabs" role="tablist" aria-label="Các phiên"></div></div>
-      <div><p class="nav-label">Dự án</p><div class="nav-list"><button class="nav-link" type="button" id="plus" title="Mở dự án trong tab"><span class="nav-icon tint-emerald">${icon("plus")}</span><span class="nav-text truncate">Mở dự án</span></button></div></div>
+      <div><p class="nav-label">Dự án</p><div class="nav-list"><button class="nav-link" type="button" id="plus" title="Mở dự án trong tab">${icon("plus", "nav-icon")}<span class="nav-text truncate">Mở dự án</span></button></div></div>
       <div><p class="nav-label">Hệ thống</p><div class="nav-list">
-        <button class="nav-link" type="button" id="navsetup" title="Cấu hình AI, Chrome, model của phiên đang chọn"><span class="nav-icon tint-slate">${icon("settings")}</span><span class="nav-text truncate">Cấu hình</span></button>
-        <button class="nav-link" type="button" id="navnet" title="Truy cập mạng và mật khẩu"><span class="nav-icon tint-violet">${icon("wifi")}</span><span class="nav-text truncate">Mạng &amp; mật khẩu</span></button>
+        <button class="nav-link" type="button" id="navsetup" title="Cấu hình AI, Chrome, model của phiên đang chọn">${icon("settings", "nav-icon")}<span class="nav-text truncate">Cấu hình</span></button>
+        <button class="nav-link" type="button" id="navnet" title="Truy cập mạng và mật khẩu">${icon("wifi", "nav-icon")}<span class="nav-text truncate">Mạng &amp; mật khẩu</span></button>
       </div></div>
     </nav>
   </aside>
   <div class="scrim mob-only" id="scrim" hidden></div>
   <div class="main-col">
     <header class="topbar">
-      <button class="hc mob-only" id="menu" type="button" style="margin-right:.75rem" aria-label="Mở menu">${icon("menu")}</button>
-      <button class="hc desk-only" id="collapse" type="button" style="margin-right:.75rem;color:var(--muted-foreground)" aria-label="Thu gọn menu" title="Thu gọn menu">${icon("panelLeftClose")}</button>
+      <button class="hc mob-only" id="menu" type="button" aria-label="Mở menu">${icon("menu")}</button>
+      <button class="hc desk-only" id="collapse" type="button" aria-label="Thu gọn menu" title="Thu gọn menu">${icon("panelLeftClose")}</button>
       <nav class="crumbs" id="crumbs" aria-label="Vị trí"></nav>
       <div class="controls">
-        <button class="hc t-theme" id="theme" type="button" title="Giao diện: ${THEME_VI[theme]}" aria-label="Giao diện">${icon(document.documentElement.classList.contains("dark") ? "moon" : "sun")}</button>
+        <button class="hc t-theme" id="theme" type="button" title="Giao diện: ${THEME_VI[theme]}" aria-label="Giao diện">${themeIcon()}</button>
         <div class="dropdown-menu" id="usermenu">
           <button class="hc t-primary round" type="button" id="usermenu-trigger" aria-haspopup="menu" aria-controls="usermenu-menu" aria-expanded="false" aria-label="Tài khoản">${icon("user")}</button>
           <div id="usermenu-popover" data-popover aria-hidden="true"><div role="menu" id="usermenu-menu" aria-labelledby="usermenu-trigger">
@@ -43,7 +46,7 @@ $("#root").innerHTML = `
     </header>
     <main class="stage" id="stage">
       <div class="stage-empty" id="empty" hidden><div class="hp-empty"><span class="chip tint-slate">${icon("layers")}</span><p>Chưa có phiên nào đang mở. Bấm Mở dự án để bắt đầu.</p></div></div>
-      <div class="stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
+      <div class="page stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
     </main>
   </div>
 </div>`;
@@ -61,14 +64,16 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const closeDrawer = () => { document.documentElement.dataset.drawer = ""; $("#scrim").hidden = true; };
 $("#menu").onclick = () => { const o = document.documentElement.dataset.drawer === "open"; document.documentElement.dataset.drawer = o ? "" : "open"; $("#scrim").hidden = o; };
 $("#scrim").onclick = closeDrawer;
+addEventListener("keydown", (e) => { if (e.key === "Escape" && document.documentElement.dataset.drawer === "open" && !stack.length) { closeDrawer(); $("#menu")?.focus(); } });
+matchMedia("(min-width: 64rem)").addEventListener("change", (e) => { if (e.matches) closeDrawer(); });
 $("#collapse").onclick = () => { const c = document.documentElement.dataset.nav === "collapsed"; document.documentElement.dataset.nav = c ? "" : "collapsed"; store.set("regen.nav", c ? "" : "collapsed"); };
-$("#theme").onclick = () => { const next = THEMES[(THEMES.indexOf(themeNow()) + 1) % 3]; applyTheme(next); $("#theme").innerHTML = icon(document.documentElement.classList.contains("dark") ? "moon" : "sun"); $("#theme").title = `Giao diện: ${THEME_VI[next]}`; };
-$("#logout").onclick = async () => { await post("/shell/api/logout"); location.href = "/login.html"; };
+$("#theme").onclick = () => { const next = THEMES[(THEMES.indexOf(themeNow()) + 1) % 3]; applyTheme(next); $("#theme").innerHTML = themeIcon(); $("#theme").title = `Giao diện: ${THEME_VI[next]}`; };
+$("#logout").onclick = async () => { await post("/shell/api/logout"); location.href = "/login"; };
 
 function crumbs() {
   const t = tabs.get(current);
   const items = [{ label: "Product Review", root: true }, { label: view === "net" ? "Mạng & mật khẩu" : t ? t.row.label : "Các phiên" }];
-  $("#crumbs").innerHTML = `<ol>${items.map((c, i) => `${i ? `<li class="sep" aria-hidden="true">${icon("chevronRight")}</li>` : ""}<li class="${c.root ? "root" : ""}">${i === items.length - 1 ? `<span aria-current="page">${esc(c.label)}</span>` : `<span class="muted">${esc(c.label)}</span>`}</li>`).join("")}</ol>`;
+  $("#crumbs").innerHTML = `<ol>${items.map((c, i) => `${i ? `<li class="sep" aria-hidden="true">/</li>` : ""}<li class="${c.root ? "root" : ""}">${i === items.length - 1 ? `<span aria-current="page">${esc(c.label)}</span>` : `<span class="muted">${esc(c.label)}</span>`}</li>`).join("")}</ol>`;
 }
 
 // ----- tabs -----
@@ -152,7 +157,7 @@ function openWindow(title, width = 440) {
   const overlay = el("div", "prm-overlay"), win = el("div", "prm-window"), head = el("div", "prm-head"), close = el("button", "btn"); close.type = "button"; close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.innerHTML = icon("x"); close.setAttribute("aria-label", "Đóng");
   head.append(el("h2", "", title), close);
   const body = el("div", "prm-body");
-  win.style.setProperty("--w", width + "px"); win.setAttribute("role", "dialog"); win.setAttribute("aria-modal", "true"); win.setAttribute("aria-label", title);
+  win.classList.toggle("long", width > 480 && width <= 820); win.classList.toggle("wide", width > 820); win.setAttribute("role", "dialog"); win.setAttribute("aria-modal", "true"); win.setAttribute("aria-label", title);
   win.append(head, body); overlay.append(win); document.body.append(overlay);
   const v = { body, win, closed: false, onClose: null };
   v.close = () => { if (v.closed) return; v.closed = true; overlay.remove(); stack.splice(stack.indexOf(v), 1); v.onClose?.(); };

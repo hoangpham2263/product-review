@@ -13,7 +13,7 @@
   var realFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     return realFetch(typeof input === "string" ? url(input) : input, init).then(function (r) {
-      if (r.status === 401 && base) { try { (window.top || window).location.href = "/login.html"; } catch (e) { location.href = "/login.html"; } }
+      if (r.status === 401 && base) { try { (window.top || window).location.href = "/login"; } catch (e) { location.href = "/login"; } }
       return r;
     });
   };

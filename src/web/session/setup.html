@@ -17,10 +17,10 @@
 <script type="module" src="/app/setup-net.js"></script>
 </head>
 <body>
-<main class="setup-wrap-outer">
-  <section class="page-header"><div><h1>Cấu hình</h1></div><div class="actions"><button class="btn back" data-variant="outline" type="button" data-variant="outline" data-size="sm">← Quay lại</button><button class="btn primary all" data-variant="outline" type="button" data-variant="default" data-size="sm">Cài / cập nhật tất cả AI</button><button class="btn again" data-variant="outline" type="button" data-variant="outline" data-size="sm">Kiểm tra lại</button></div></section></div>
-  <p class="run-note"Đang có lượt chạy: thay đổi ở đây áp dụng từ lượt sau.</p>
-  <div class="setup-wrap">
+<main class="page stack setup-wrap-outer">
+  <section class="page-header"><div><h1>Cấu hình</h1></div><div class="actions"><button class="btn back" type="button" data-variant="outline" data-size="sm">← Quay lại</button><button class="btn primary all" type="button" data-variant="default" data-size="sm">Cài / cập nhật tất cả AI</button><button class="btn again" type="button" data-variant="outline" data-size="sm">Kiểm tra lại</button></div></section>
+  <p class="run-note" hidden></p>
+  <div class="setup-wrap stack">
     <div class="card"><header><h2>1. Cài đặt</h2></header><section class="flush"><div class="items" id="base"></div><div class="note-line" id="all-result" hidden></div></section></div>
     <div class="card"><header><h2>2. Tài khoản AI</h2></header><section class="flush"><div class="items" id="ai"></div></section></div>
     <div class="card" id="run-sec" hidden><header><h2>3. Cách chạy</h2></header><section class="flush">

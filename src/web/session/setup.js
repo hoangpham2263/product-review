@@ -14,7 +14,7 @@
   // Which section each step is in, in this order; anything else the check adds goes under Cài đặt.
   const AI = ["login", "antigravity"];
   const BASE = ["node", "codex"];
-  const marks = { ok: ["✔", "var(--emerald-600)"], fail: ["✖", "var(--destructive)"], warn: ["!", "var(--amber-600)"] };
+  const marks = { ok: ["✔", "var(--emerald-700)"], fail: ["✖", "var(--destructive)"], warn: ["!", "var(--amber-700)"] };
   const items = new Map();
   const item = (id, parent) => {
     const box = el("div", "item"), mark = el("span", "mark", "○"), body = el("div", "body"), side = el("div", "side");
@@ -88,7 +88,7 @@
       if (step.Action) {
         const signedIn = step.State === "ok";
         row.fix.textContent = signedIn && ["login", "antigravity"].includes(step.Action) ? "Đổi tài khoản" : ["expired", "signedout"].includes(step.SignIn) ? "Đăng nhập lại" : LABELS[step.Action] || "Mở";
-        row.fix.classList.toggle("primary", !signedIn);
+        row.fix.classList.toggle("accent", !signedIn);
         row.fix.hidden = false;
         row.fix.onclick = () => fix(step, row);
       }
@@ -289,8 +289,8 @@
   const refreshCheck = () => {
     const c = window.FlowCheck.flowAccountCheck(curProfile(), fbAccount.value);
     fbCheck.textContent = c.short; fbCheck.title = [c.block, c.warn].filter(Boolean).join("\n\n");
-    fbCheck.style.color = c.block ? "var(--destructive)" : "var(--amber-600)";
-    fbAccount.style.borderColor = c.block ? "var(--destructive)" : c.warn ? "var(--amber-600)" : "";
+    fbCheck.style.color = c.block ? "var(--destructive)" : "var(--amber-700)";
+    fbAccount.style.borderColor = c.block ? "var(--destructive)" : c.warn ? "var(--amber-700)" : "";
   };
   const refreshToken = () => {
     const p = curProfile(), show = !!p && p.playwright_extension;
@@ -311,7 +311,7 @@
   const loginDot = async (fresh) => {
     fbDot.style.background = "var(--muted-foreground)";
     const r = await fetch("/api/flow-login/status" + (fresh ? "?fresh=1" : "")).then((x) => x.json()).catch(() => null);
-    fbDot.style.background = r?.state === "logged_in" ? "var(--emerald-600)" : r?.state === "logged_out" ? "var(--destructive)" : "var(--muted-foreground)";
+    fbDot.style.background = r?.state === "logged_in" ? "var(--emerald-500)" : r?.state === "logged_out" ? "var(--destructive)" : "var(--muted-foreground)";
     fbOpen.title = ({ logged_in: "Đã đăng nhập Google Flow", logged_out: "Chưa đăng nhập", busy: "Đang bận" }[r?.state] || "Chưa kiểm tra được") + (r?.detail ? " (" + r.detail + ")" : "");
   };
   const loadFb = () => fetch("/api/flow-browser").then((r) => r.json()).then((j) => {

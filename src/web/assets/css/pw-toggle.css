@@ -9,5 +9,4 @@
 }
 .pw-eye:hover { color: var(--foreground); border-color: var(--border); }
 .pw-eye:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; color: var(--foreground); }
-#prTokenRow .tok-row .pw-wrap { flex: 1 1 16rem; min-width: 0; width: auto; }
 .pw-user { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; opacity: 0; }
