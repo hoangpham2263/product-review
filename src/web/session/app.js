@@ -31,6 +31,19 @@ function el(tag, cls = "", props = {}) {
 }
 // Layout is real flex / grid (hp.css + pr.css); nothing is positioned by pixel.
 const label = (text, cls = "") => el("div", "label " + cls, { text });
+// Icons: Lucide (kit set + icons-pr.js) through icon() of ui.js, handed over by icons-bridge.js (this file is a classic script). 16px, stroke 2, currentColor (pr.css .ic).
+const ico = (name, cls = "") => (window.PRI ? window.PRI(name, cls) : "");
+// Text marks of the status strings (the check, cross, warning, spinner and dot glyphs, and the chevron separator) are drawn as icons: tone() calls markify().
+const MARK_TEST = /[✔✓✖⚠⟳◔◑●›]/, MARK_ALL = new RegExp(MARK_TEST.source, "g");
+const MARK_ICON = { "✔": "circleCheck", "✓": "circleCheck", "✖": "circleX", "⚠": "triangleAlert", "⟳": "loaderCircle", "◔": "loaderCircle", "◑": "circleDashed", "›": "chevronRight" };
+function markify(node, color) {
+  if (node.querySelector(":scope > svg")) return;
+  const text = node.textContent;
+  if (!text || !MARK_TEST.test(text)) { delete node.dataset.raw; return; }
+  const ok = String(color || "").includes("--emerald");
+  node.dataset.raw = text;
+  node.innerHTML = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(MARK_ALL, (g) => { const name = MARK_ICON[g] || (ok ? "circleCheck" : "circleAlert"); return ico(name, "ic ic-mark" + (name === "loaderCircle" ? " ic-spin" : "")); });
+}
 // mm:ss of a number of seconds (run clocks)
 const mmss = (sec) => String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
 const since = (t0) => mmss(Math.max(0, Math.floor((Date.now() - t0) / 1000)));
@@ -40,6 +53,7 @@ function tone(node, color) {
   const state = TONES.find(([k]) => String(color || "").includes(k));
   node.classList.toggle("status-text", !!state);
   if (state) node.dataset.state = state[1]; else delete node.dataset.state;
+  markify(node, color);
 }
 const button = (text, primary = false) => {
   const b = el("button", "btn", { text, type: "button" });
@@ -48,15 +62,10 @@ const button = (text, primary = false) => {
 };
 const small = (b) => { b.dataset.size = "sm"; return b; };
 // Header control of the kit (hp.css .hc.has-text): icon + label; the label hides at <= 520px (the button is then a 32px square), so aria-label keeps the name.
-const HC_ICONS = {
-  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
-  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
-  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
-};
 const hcButton = (iconName, text, toneCls = "") => {
   const b = el("button", ("hc has-text " + toneCls).trim(), { type: "button" });
   b.setAttribute("aria-label", text);
-  b.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + HC_ICONS[iconName] + '</svg><span class="lbl"></span>';
+  b.innerHTML = ico(iconName) + '<span class="lbl"></span>';
   b.lbl = b.querySelector(".lbl");
   b.lbl.textContent = text;
   return b;
@@ -77,7 +86,7 @@ function picture(cls = "") {
     else if (emptyText) p.append(el("div", "empty", { text: emptyText }));
   };
   // A small × on hover removes the shown image (Add-RemoveOverlay).
-  p.onRemove = (fn) => { const x = el("div", "x", { text: "×" }); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); p.append(x); };
+  p.onRemove = (fn) => { const x = el("button", "x", { type: "button", title: "Xóa ảnh" }); x.setAttribute("aria-label", "Xóa ảnh"); x.innerHTML = ico("x"); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); p.append(x); };
   return p;
 }
 function numeric(min, max, value) {
@@ -85,7 +94,7 @@ function numeric(min, max, value) {
   const input = el("input", "", { value: String(value) });
   const spin = el("div", "spin");
   const up = el("button", "up", { type: "button" }), down = el("button", "down", { type: "button" });
-  up.setAttribute("aria-label", "+"); down.setAttribute("aria-label", "-");
+  up.setAttribute("aria-label", "+"); down.setAttribute("aria-label", "-"); up.innerHTML = ico("chevronUp"); down.innerHTML = ico("chevronDown");
   spin.append(up, down);
   box.append(input, spin);
   const clamp = (v) => Math.max(box.min, Math.min(box.max, Number.isFinite(v) ? Math.round(v) : box.min));
@@ -152,7 +161,7 @@ function openWindow(title, w, h, { white = false } = {}) {
   const bar = el("header");
   const close = el("button", "btn", { type: "button" });
   close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.setAttribute("aria-label", "Đóng"); close.title = "Đóng";
-  close.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  close.innerHTML = ico("x");
   bar.append(el("h2", "", { text: title }), close);
   const body = el("section", "dlg-body");
   // Three widths only (hp-ecom): forms 36rem, long forms 42rem, wide previews 64rem (see pr.css .dialog-box.prm).
@@ -246,9 +255,9 @@ async function loadCfg() {
   applyFlowBrowserMode(); updateUsage(); updateAgentControls(); updateModelLine(); refreshModelInfo();
 }
 // A kit stat tile (.stat.no-foot): label, icon chip, big number. Returns { el, num } (num = the element holding the number).
-function statTile(text, iconPath) {
+function statTile(text, iconPath) { // iconPath = icon name
   const s = el("div", "stat no-foot");
-  s.innerHTML = `<div class="row1"><span class="lbl"></span><span class="chipi"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPath}</svg></span></div><div class="num">0</div>`;
+  s.innerHTML = `<div class="row1"><span class="lbl"></span><span class="chipi">${ico(iconPath)}</span></div><div class="num">0</div>`;
   s.querySelector(".lbl").textContent = text;
   return { el: s, num: s.querySelector(".num") };
 }
@@ -277,16 +286,16 @@ function buildMain() {
   const stat = (key, text, iconPath) => { const t = statTile(text, iconPath); ui["stat" + key] = t.num; return t.el; };
   const stats = el("div", "cardgrid c3");
   stats.append(
-    stat("Queue", "Link trong hàng chờ", '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
-    stat("Progress", "Ảnh đã xong", '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>'),
-    stat("State", "Trạng thái", '<path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="10"/>'),
+    stat("Queue", "Link trong hàng chờ", "link"),
+    stat("Progress", "Ảnh đã xong", "circleCheck"),
+    stat("State", "Trạng thái", "clock"),
   );
 
   // Link sản phẩm & ảnh (full width). Every setting lives in Cấu hình; this window only holds what is needed to RUN.
   const cardList = el("div", "card");
   const listHead = el("header"); listHead.append(el("h2", "", { text: "Link sản phẩm & ảnh" }));
   const listActions = el("div", "card-actions");
-  ui.btnAdd = accent(small(button("+ Thêm sản phẩm")));
+  ui.btnAdd = accent(small(button("Thêm sản phẩm"))); ui.btnAdd.insertAdjacentHTML("afterbegin", ico("plus"));
   ui.btnBulk = small(button("Nhập hàng loạt"));
   ui.btnClear = small(button("Xóa tất cả"));
   listActions.append(ui.btnAdd, ui.btnBulk, ui.btnClear);
@@ -363,7 +372,7 @@ const isNoise = (line) => {
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 function paintLine(line) {
   const m = line.match(/^(\S+\s+(?:\[[^\]]*\]\s*)?)([\s\S]*)$/), head = m ? m[1] : "", body = m ? m[2] : line;
-  const html = esc(head) + esc(body).replace(/(✔|Xong|Hoàn tất)/g, '<b class="ok">$1</b>').replace(/(⚠|Đã dừng|Xong một phần|thử lại)/g, '<b class="warn">$1</b>').replace(/(✖|Lỗi|lỗi|Chi tiết lỗi)/g, '<b class="bad">$1</b>').replace(/(Bắt đầu|Model đang dùng)/g, '<b class="info">$1</b>');
+  const html = esc(head) + esc(body).replace(/(✔|Xong|Hoàn tất)/g, (m) => '<b class="ok">' + (m === "✔" ? ico("circleCheck", "ic ic-mark") : m) + '</b>').replace(/(⚠|Đã dừng|Xong một phần|thử lại)/g, (m) => '<b class="warn">' + (m === "⚠" ? ico("triangleAlert", "ic ic-mark") : m) + '</b>').replace(/(✖|Lỗi|lỗi|Chi tiết lỗi)/g, (m) => '<b class="bad">' + (m === "✖" ? ico("circleX", "ic ic-mark") : m) + '</b>').replace(/(Bắt đầu|Model đang dùng)/g, '<b class="info">$1</b>');
   return '<div>' + html + '</div>';
 }
 function setLog(lines) {
@@ -447,7 +456,7 @@ async function refreshLinkStates() {
     const status = statusOf.get(row);
     if (!status || !status.isConnected) return renderRows();
     const st = row.stage || rowStatus(row);
-    if (status.textContent !== st.text) status.textContent = st.text;
+    if ((status.dataset.raw ?? status.textContent) !== st.text) status.textContent = st.text;
     tone(status, st.color);
   }
 }
@@ -483,11 +492,11 @@ function renderRows() {
     const status = label(st.text, "qstatus");
     tone(status, st.color);
     statusOf.set(row, status);
-    const open = small(button("Xem / sửa"));
-    const remove = small(button("×"));
+    const open = small(button("Xem / sửa")); open.insertAdjacentHTML("afterbegin", ico("pencil"));
+    const remove = el("button", "btn", { type: "button" }); remove.dataset.variant = "outline"; remove.dataset.size = "icon-sm"; remove.setAttribute("aria-label", "Xóa sản phẩm"); remove.innerHTML = ico("x");
     remove.title = "Xóa sản phẩm";
     // Shown short ("shop.com › product-name"); the full link on hover.
-    const url = el("div", "qurl nowrap", { text: shortUrl(row.url) });
+    const url = el("div", "qurl nowrap", { text: shortUrl(row.url) }); markify(url);
     url.title = row.url.trim();
     const act = el("div", "qact"); act.append(open, remove);
     card.append(label("#" + (i + 1), "muted qn"), url, status, pic, act);
@@ -634,7 +643,7 @@ function showLibraryPicker() {
     const isDefault = checkbox("Mặc định");
     isDefault.input.disabled = true;
     const sync = button("Tải về máy");
-    sync.classList.add("has-chevron");
+    sync.insertAdjacentHTML("beforeend", ico("chevronDown"));
     const count = label("", "muted grow-14");
     const note = label("");
     tone(note, "var(--destructive)");
@@ -878,7 +887,7 @@ function buildProjectCard() {
   const status = label("", "pre"); status.hidden = true; // the card footer line (.status-text[data-state] through tone()); shown while it has a message
   const stats = {};
   const tiles = el("div", "cardgrid c4");
-  for (const [key, text, icon] of [["products", "Sản phẩm", '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>'], ["used", "Đã dùng", '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>'], ["reviewed", "Đã kiểm tra review", '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>'], ["queued", "Trong hàng chờ", '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>']]) { const t = statTile(text, icon); stats[key] = t.num; tiles.append(t.el); }
+  for (const [key, text, icon] of [["products", "Sản phẩm", "package"], ["used", "Đã dùng", "circleCheck"], ["reviewed", "Đã kiểm tra review", "star"], ["queued", "Trong hàng chờ", "link"]]) { const t = statTile(text, icon); stats[key] = t.num; tiles.append(t.el); }
   const prepLine = label("", "muted small"); // "Chuẩn bị trước: X sẵn sàng · Y chưa chuẩn bị · Z đã ở hàng chờ"
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
   // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
@@ -1221,8 +1230,11 @@ async function showProductDialog(target = null) {
     return t;
   };
   const addTile = (text, onPick) => {
-    const tile = el("button", "btn", { type: "button", text });
-    Object.assign(tile.style, { position: "static", width: "56px", height: "56px", flex: "none", fontSize: text === "+" ? "16px" : "var(--fs-s)", color: "var(--muted-foreground)", borderStyle: "dashed", padding: "0", whiteSpace: "normal" });
+    const tile = el("button", "btn", { type: "button" });
+    const word = text.replace(/^[+] */, "");
+    if (text.startsWith("+")) tile.insertAdjacentHTML("afterbegin", ico("plus"));
+    if (word) tile.append(word); else tile.setAttribute("aria-label", "Thêm ảnh");
+    Object.assign(tile.style, { position: "static", width: "56px", height: "56px", flex: "none", flexDirection: "column", gap: "0.25rem", fontSize: "var(--fs-s)", color: "var(--muted-foreground)", borderStyle: "dashed", padding: "0", whiteSpace: "normal" });
     tile.onclick = onPick;
     return tile;
   };
@@ -1245,7 +1257,7 @@ async function showProductDialog(target = null) {
         product.title = "Thêm ảnh gốc cho dòng này (ảnh review giữ nguyên)";
         product.append(addTile("+", async () => { active = i; attachPaths(await chooseImages(""), i, true); }), addTile("Dán", () => { active = i; pasteButton(i, true); }));
       }
-      const arrow = el("div", "label muted", { text: "→", style: { position: "static", width: "16px", height: "56px", lineHeight: "56px", textAlign: "center", flex: "none" } });
+      const arrow = el("div", "label muted", { style: { position: "static", width: "16px", height: "56px", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" } }); arrow.innerHTML = ico("arrowRight", "ic");
       product.style.flex = "none";
       const reviews = el("div", "", { style: { display: "flex", flexWrap: "wrap", gap: "6px", flex: "1", minWidth: "0" } });
       row.append(product, arrow, reviews);
@@ -1592,7 +1604,7 @@ async function showReviewDialog() {
     try {
       const picked = chosen();
       const file = await api("reviewExportAll", { batches: picked });
-      exportBtn.textContent = "✓ Đã xuất";
+      exportBtn.replaceChildren(); exportBtn.insertAdjacentHTML("beforeend", ico("check")); exportBtn.append("Đã xuất");
       hint.textContent = "Đã xuất 1 file: " + file;
       await loadLabels();
       drawRuns(list(await api("reviewBatches")), new Set(picked));
@@ -1743,7 +1755,7 @@ function updateRunDisplay() {
   if (state.rows.some((row) => !statusOf.get(row)?.isConnected)) return renderRows();
   for (const row of state.rows) {
     const status = statusOf.get(row), st = row.stage || rowStatus(row);
-    if (status.textContent !== st.text) status.textContent = st.text;
+    if ((status.dataset.raw ?? status.textContent) !== st.text) status.textContent = st.text;
     tone(status, st.color);
   }
 }
@@ -2098,13 +2110,21 @@ async function checkUpdate() {
 
 const syncView = { timer: 0, hide: 0 };
 // Starts Tải về máy for these danh mục; false when one is already running.
+// Tải về máy line: the icon lives in its own slot so the spinner keeps turning while the text changes.
+function syncSay(text, iconName) {
+  const l = ui.syncLabel;
+  if (!l._tx) { l._ic = el("span", "ic-slot"); l._tx = el("span"); l.replaceChildren(l._ic, l._tx); }
+  const name = iconName || "";
+  if (l._icName !== name) { l._icName = name; l._ic.innerHTML = name ? ico(name, "ic ic-lead" + (name === "loaderCircle" ? " ic-spin" : "")) : ""; }
+  l._tx.textContent = text;
+}
 async function startSync(names) {
   const r = await fetch("/api/sync", { method: "POST", body: JSON.stringify({ groups: names }) }).catch(() => null);
   if (!r || !r.ok) return false;
   setActionBusy("sync", true);
   clearTimeout(syncView.hide);
   Object.assign(ui.syncLabel.style, { color: "" });
-  ui.syncLabel.textContent = "⟳ Đang tải về máy…"; ui.syncLabel.hidden = false;
+  syncSay("Đang tải về máy…", "loaderCircle"); ui.syncLabel.hidden = false;
   ui.syncBar.firstChild.style.width = "0%"; ui.syncBar.hidden = false;
   pollSync();
   return true;
@@ -2118,7 +2138,7 @@ async function pollSync() {
   if (r.running) {
     if (s && !s.finished) {
       const where = s.groups.length > 1 ? `${s.group} (${s.index}/${s.groups.length})` : s.group;
-      ui.syncLabel.textContent = `⟳ Đang tải về máy: ${where} · ${formatCount(s.done)}/${formatCount(s.missing)} ảnh`;
+      syncSay(`Đang tải về máy: ${where} · ${formatCount(s.done)}/${formatCount(s.missing)} ảnh`, "loaderCircle");
       ui.syncBar.firstChild.style.width = `${s.missing ? Math.round((100 * s.done) / s.missing) : 0}%`;
     }
     ui.syncLabel.hidden = ui.syncBar.hidden = false;
@@ -2128,9 +2148,9 @@ async function pollSync() {
   if (ui.syncLabel.hidden || !s) return;
   ui.syncBar.hidden = true;
   const ok = s.groups.length - s.failed.length, failed = list(s.failed);
-  ui.syncLabel.textContent = ok
-    ? `✓ Đã tải về máy ${s.groups.length > 1 ? `${ok} danh mục` : s.group}: ${formatCount(s.total)} ảnh (vừa tải ${formatCount(s.downloaded)})${failed.length ? ` · chưa tải được: ${failed.join(", ")}` : ""}`
-    : `Chưa tải được về máy: ${failed.join(", ")}. Kiểm tra mạng và mật khẩu app.`;
+  syncSay(ok
+    ? `Đã tải về máy ${s.groups.length > 1 ? `${ok} danh mục` : s.group}: ${formatCount(s.total)} ảnh (vừa tải ${formatCount(s.downloaded)})${failed.length ? ` · chưa tải được: ${failed.join(", ")}` : ""}`
+    : `Chưa tải được về máy: ${failed.join(", ")}. Kiểm tra mạng và mật khẩu app.`, ok ? "circleCheck" : "");
   tone(ui.syncLabel, failed.length ? "var(--destructive)" : "var(--emerald-700)");
   syncView.hide = setTimeout(() => { ui.syncLabel.hidden = true; }, 12000);
 }

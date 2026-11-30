@@ -9,20 +9,24 @@
   const back = new URLSearchParams(location.search).get("back");
   const backUrl = back && back.startsWith("/") && !back.startsWith("//") ? back : ((window.PR && PR.base) || "") + "/";
   $(".back").onclick = () => { location.href = backUrl; };
+  $(".back").insertAdjacentHTML("afterbegin", window.PRI("arrowLeft"));
   fetch("/api/root").then((r) => r.json()).then((r) => { if (r.version) document.title = `Cấu hình ${r.version}`; }).catch(() => {});
 
   // Which section each step is in, in this order; anything else the check adds goes under Cài đặt.
   const AI = ["login", "antigravity"];
   const BASE = ["node", "codex"];
-  const marks = { ok: ["✔", "var(--emerald-700)"], fail: ["✖", "var(--destructive)"], warn: ["!", "var(--amber-700)"] };
+  // Status marks are Lucide icons (icon() through icons-bridge.js); the pending mark is a spinner.
+const mark = (row, name, color = "") => { row.mark.innerHTML = window.PRI(name, "ic" + (name === "loaderCircle" ? " ic-spin" : "")); row.mark.style.color = color; };
+  const marks = { ok: ["circleCheck", "var(--emerald-700)"], fail: ["circleX", "var(--destructive)"], warn: ["circleAlert", "var(--amber-700)"] };
   const items = new Map();
   const item = (id, parent) => {
-    const box = el("div", "item"), mark = el("span", "mark", "○"), body = el("div", "body"), side = el("div", "side");
+    const box = el("div", "item"), mark = el("span", "mark"), body = el("div", "body"), side = el("div", "side");
     const name = el("div", "name"), account = el("div", "account"), detail = el("div", "detail", "Đang kiểm tra…"), uses = el("div", "uses"), extra = el("div");
     const fix = el("button", "btn", ""); fix.type = "button"; fix.hidden = true; fix.dataset.variant = "outline";
     body.append(name, account, detail, uses, extra); side.append(fix);
     box.append(mark, body, side);
     parent.append(box);
+    mark.innerHTML = window.PRI("loaderCircle", "ic ic-spin");
     const row = { box, mark, name, account, detail, uses, extra, fix, side };
     items.set(id, row);
     return row;
@@ -48,7 +52,7 @@
     note.textContent = "Đang cài và cập nhật…";
     const r = await post("/api/setup-step", { step: "update-all" });
     const results = r.results || [{ name: "Lỗi", ok: false, message: r.error || "Không chạy được." }];
-    note.replaceChildren(...results.map((x) => el("div", "", `${x.ok ? "✔" : "✖"} ${x.name}${x.message ? ": " + x.message : ""}`)));
+    note.replaceChildren(...results.map((x) => { const d = el("div"); d.innerHTML = window.PRI(x.ok ? "circleCheck" : "circleX", "ic ic-lead"); d.append(`${x.name}${x.message ? ": " + x.message : ""}`); return d; }));
     button.disabled = false;
     check();
   };
@@ -58,21 +62,21 @@
     if (checking) return;
     checking = true;
     $(".again").disabled = true;
-    for (const row of items.values()) { row.mark.textContent = "○"; row.mark.style.color = ""; row.detail.textContent = "Đang kiểm tra…"; row.fix.hidden = true; row.side.querySelectorAll(".site").forEach((b) => b.remove()); }
+    for (const row of items.values()) { mark(row, "loaderCircle"); row.detail.textContent = "Đang kiểm tra…"; row.fix.hidden = true; row.side.querySelectorAll(".site").forEach((b) => b.remove()); }
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 60000);
     const report = await fetch("/api/setup", { method: "POST", signal: abort.signal, cache: "no-store" }).then((r) => r.json())
       .catch((e) => ({ error: e.name === "AbortError" ? "Kiểm tra quá thời gian. Bấm Kiểm tra lại." : "Mất kết nối với app. Bấm Kiểm tra lại." }));
     clearTimeout(timer);
     const steps = [].concat(report.Steps || []);
-    if (!steps.length) for (const row of items.values()) { row.mark.textContent = "!"; row.mark.style.color = marks.warn[1]; row.detail.textContent = report.error || "Chưa kiểm tra được. Bấm Kiểm tra lại."; }
+    if (!steps.length) for (const row of items.values()) { mark(row, "circleAlert", marks.warn[1]); row.detail.textContent = report.error || "Chưa kiểm tra được. Bấm Kiểm tra lại."; }
     const quota = steps.find((s) => s.Id === "quota");
     for (const step of steps) {
       const row = items.get(step.Id) || (step.Id !== "quota" && item(step.Id, $("#base")));
       if (!row) continue;
       if (!NAMES[step.Id]) row.name.textContent = step.Title;
-      const [mark, color] = marks[step.State] || ["○", ""];
-      row.mark.textContent = mark; row.mark.style.color = color;
+      const [markName, color] = marks[step.State] || ["circle", ""];
+      mark(row, markName, color);
       // Status only: the first clause of the check's detail ("Chưa cài", "Đã đăng nhập"), never its explanation.
       const brief = (d) => String(d || "").split(/\.\s|\s\(|\s[—–-]\s|:\s/)[0].trim();
       row.detail.textContent = brief(step.Detail);
