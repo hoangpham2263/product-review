@@ -20,7 +20,6 @@ $("#root").innerHTML = `
       <div><p class="nav-label">Các phiên</p><div class="nav-list" id="tabs" role="tablist" aria-label="Các phiên"></div></div>
       <div><p class="nav-label">Dự án</p><div class="nav-list"><button class="nav-link" type="button" id="plus" title="Mở dự án trong tab">${icon("plus", "nav-icon")}<span class="nav-text truncate">Mở dự án</span></button></div></div>
       <div><p class="nav-label">Hệ thống</p><div class="nav-list">
-        <button class="nav-link" type="button" id="navsetup" title="Cấu hình AI, Chrome, model của phiên đang chọn">${icon("settings", "nav-icon")}<span class="nav-text truncate">Cấu hình</span></button>
         <button class="nav-link" type="button" id="navnet" title="Truy cập mạng và mật khẩu">${icon("wifi", "nav-icon")}<span class="nav-text truncate">Mạng &amp; mật khẩu</span></button>
       </div></div>
     </nav>
@@ -245,12 +244,7 @@ async function openPicker() {
 }
 $("#plus").onclick = () => { closeDrawer(); openPicker(); };
 
-// Cấu hình of the selected session: its own page, in its tab (the page's "Quay lại" comes back to the session page).
-$("#navsetup").onclick = () => {
-  const t = tabs.get(current); closeDrawer();
-  if (!t) return toast("Chưa có phiên nào đang mở.", true);
-  view = "tabs"; paint(); t.frame.src = `${t.row.path}setup?back=${encodeURIComponent(t.row.path)}`;
-};
+// Cấu hình belongs to a session, so it is NOT in this menu: it opens from the "Cấu hình" button in the header of the session's own page.
 $("#navnet").onclick = async () => { closeDrawer(); view = "net"; paint(); try { await renderNetworkCards($("#netbody")); } catch (e) { toast(e.message, true); } };
 
 // Arrow keys move between tabs (tablist pattern).
