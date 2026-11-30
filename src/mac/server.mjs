@@ -17,7 +17,7 @@ import { readFlowBrowser, saveFlowBrowser, localChromeProfiles, tokenProfiles, s
 import { currentSession, sessionLabel, sessionWorkspace, sharedWorkspace, registerSession, updateSession, unregisterSession, listSessions, lockHolder, releaseLocks, peekGroup, sessionTitle, profileLabelOf, projectBusyBy, setSessionProject, claimProjectFocus, readSeededJson, updateJsonLocked, SESSION_RE } from "../../core/setup/session.mjs";
 import { createFlowLogin, profileDirOf, profileGoogleAccounts, findChrome, flowOpenUrl, WINDOW_ARGS } from "../../core/setup/flow-login.mjs";
 import { PWSH, toolEnv, psFile, psCommand, killTree, appWindow, chooseFiles } from "../../core/platform.mjs";
-import { shellOrigin, shellBase, readTabsSettings, shellRunning, startHeadlessSession, focusInShell } from "../../core/tabs/shell-port.mjs";
+import { shellOrigin, shellBase, readTabsSettings, shellRunning, startHeadlessSession, openShellWithSession, focusInShell } from "../../core/tabs/shell-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
@@ -1430,12 +1430,15 @@ function projectChoices(live) {
 }
 function syncRegistry() { try { if (self) updateSession(root, session, process.pid, { profile_label: profileLabel(), running: agent.isActive() || light.isActive() }); } catch {} }
 // Opens (or refocuses, when it already runs) the window of a session: the launcher does it, so macOS and Windows behave alike.
-// The tabs shell's option "Mở phiên mới trong tab, không mở cửa sổ riêng" (core/tabs): when it is on AND the shell runs, the session starts
-// without a window (core/launch.ps1 -Headless) and the shell selects its tab; otherwise (default) its own window opens, exactly as before.
+// The tabs shell's option "Mở phiên mới trong tab, không mở cửa sổ riêng" (core/tabs, ON by default): on Windows the session starts without
+// a window (core/launch.ps1 -Headless) and the shell selects its tab; a closed shell is opened first (as start-app.cmd does). Turned off (or
+// macOS): its own window opens, exactly as before.
 async function openSession(name, project = "") {
-  if (process.platform === "win32" && readTabsSettings(root).openInTabs && await shellRunning(root)) {
-    try { startHeadlessSession(root, name, project); } catch (e) { return { ok: false, error: e.message }; }
-    focusInShell(root, name);
+  if (process.platform === "win32" && readTabsSettings(root).openInTabs) {
+    try {
+      if (await shellRunning(root)) { startHeadlessSession(root, name, project); focusInShell(root, name); }
+      else openShellWithSession(root, name, project);
+    } catch (e) { return { ok: false, error: e.message }; }
     return { ok: true, session: name, label: sessionLabel(name), tab: true };
   }
   return openSessionWindow(name, project);

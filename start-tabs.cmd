@@ -1,4 +1,3 @@
 @echo off
-cd /d "%~dp0"
-rem One window with a tab per open session (core/tabs). The per-session windows of start-app.cmd keep working as before.
-powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0core\tabs\launch-tabs.ps1"
+rem Same as start-app.cmd (one window with tabs, the default session started without a window); kept for old shortcuts.
+call "%~dp0start-app.cmd" %*

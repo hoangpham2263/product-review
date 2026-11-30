@@ -7,7 +7,7 @@
   const plus = bar.querySelector(".plus");
   const tabs = new Map(); // key session -> { btn, dot, name, frame, row, missing }
   let current = "", picked = false; // picked = the person chose the current tab (else it was chosen for them and may still move)
-  let settings = { openInTabs: false }, starting = [], refreshes = 0;
+  let settings = { openInTabs: true }, starting = [], refreshes = 0;
   // One tab per SESSION: a restart (Tải lại, new pid) keeps the same tab; the page reloads itself on its own port. A new port loads anew (update).
   const keyOf = (t) => `${t.session}`;
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -159,7 +159,7 @@
     const opt = at(el("label", "check"), 12, 254, W - 24, 18);
     const box = el("input"); box.type = "checkbox"; box.checked = !!settings.openInTabs;
     opt.append(box, el("span", "", "Mở phiên mới trong tab, không mở cửa sổ riêng"));
-    opt.title = "Khi bật và cửa sổ tab đang mở: nút Mở phiên trong Các phiên của mỗi tab mở phiên mới thành một tab ở đây. start-app.cmd vẫn mở cửa sổ riêng.";
+    opt.title = "Bật (mặc định): nút Mở phiên trong Các phiên của mỗi tab mở phiên mới thành một tab ở đây. Tắt: mở cửa sổ riêng như trước. start-app.cmd --window luôn mở cửa sổ riêng.";
     const go = at(el("button", "btn primary", "Mở trong tab"), W - 12 - 120 - 8 - 80, H - 12 - 28, 120, 28);
     const shut = at(el("button", "btn", "Đóng"), W - 12 - 80, H - 12 - 28, 80, 28);
     go.type = shut.type = "button";

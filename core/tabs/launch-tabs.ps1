@@ -1,10 +1,28 @@
-﻿# Opens the "one window with tabs" shell of Product Review (step 1): one WebView2 window "Product Review" with a tab per live session, each
+﻿# Opens the "one window with tabs" shell of Product Review: one WebView2 window "Product Review" with a tab per live session, each
 # tab showing that session's own page from its own server (core/tabs/shell.mjs serves the shell on one fixed loopback port).
-# It only SHOWS sessions: it starts, stops or changes none. Closing it stops only the shell server; every session server and its own window
-# (core/launch.ps1, start-app.cmd) keeps running as before. Same window host as core/launch.ps1: WinForms + WebView2 from core/webview2.
+# The ONE way the app opens (start-app.cmd, start-tabs.cmd; only start-app.cmd --window still opens the old separate window of core/launch.ps1).
+# -StartSession first starts (or reuses) that session's server WITHOUT a window (core/launch.ps1 -Headless: the normal start code with its
+# own mutex, registry and server check, so never a second server; a session whose own window is open is left as it is), then this window
+# opens or comes forward and, for a named session, selects its tab (POST /api/focus). Closing the window stops only the shell server;
+# every session server keeps running. Same window host as core/launch.ps1: WinForms + WebView2 from core/webview2.
+param([string]$Session = '', [string]$Project = '', [switch]$StartSession)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $entry = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'shell.mjs'))
+# Started from inside a session (its "Mở phiên"), this process carries that session's variables; the shell is no session.
+foreach ($name in 'PR_SESSION', 'PR_PROJECT', 'PR_WORKSPACE', 'PR_PORT') { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+$Session = ([string]$Session).Trim().ToLowerInvariant()
+if ($Session -and $Session -notmatch '^[a-z0-9][a-z0-9-]{0,59}$') { $Session = '' }
+$Project = ([string]$Project).Trim().ToLowerInvariant()
+if ($Project -notmatch '^[a-z0-9][a-z0-9-]{1,60}$') { $Project = '' }
+# The session's server starts in its own hidden process, so the window does not wait for it: its tab shows as soon as it answers.
+function Start-HeadlessSession {
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $root 'core/launch.ps1') + '"'), '-Headless')
+    if ($Session) { $arguments += @('-Session', $Session) }
+    if ($Project) { $arguments += @('-Project', $Project) }
+    return Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList $arguments
+}
+$headless = if ($StartSession) { Start-HeadlessSession } else { $null }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $logs = Join-Path $root 'workspace/logs'
@@ -13,6 +31,21 @@ function Write-TabsError([string]$Text) {
     try { Add-Content -LiteralPath (Join-Path $logs 'app-errors.log') -Encoding UTF8 -Value ("[{0:o}] Product Review tabs`r`n  {1}`r`n" -f (Get-Date), $Text) } catch { }
 }
 function Show-TabsMessage([string]$Text) { [void][Windows.Forms.MessageBox]::Show($Text, 'Product Review', 'OK', 'Warning') }
+
+# The shell's fixed port: the same number core/tabs/shell-port.mjs gives (the session servers allow framing by this origin only).
+$sha = [Security.Cryptography.SHA1]::Create()
+try { $hex = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root + '|tabs')) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+$port = 46000 + ([Convert]::ToInt32($hex.Substring(0, 6), 16) % 1000)
+# Ask the shell to select the named session's tab as soon as it is listed (best effort; a start without a session name keeps the selection).
+function Send-TabsFocus {
+    if (-not $StartSession -or -not $Session) { return }
+    try {
+        $request = [Net.HttpWebRequest]::Create("http://127.0.0.1:$port/api/focus"); $request.Method = 'POST'; $request.Timeout = 1500; $request.Proxy = $null
+        $bytes = [Text.Encoding]::UTF8.GetBytes((@{ session = $Session } | ConvertTo-Json -Compress))
+        $stream = $request.GetRequestStream(); try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+        $request.GetResponse().Dispose()
+    } catch { }
+}
 
 # One shell window per install: launching again only brings it forward (found by its fixed title; session windows are titled
 # "Product Review · #n · ...", so they never match).
@@ -23,6 +56,7 @@ $windowMutex = New-Object Threading.Mutex($false, "Local\ProductReview-$mutexKey
 $ownsWindow = $false
 try { $ownsWindow = $windowMutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsWindow = $true }
 if (-not $ownsWindow) {
+    Send-TabsFocus
     try {
         Add-Type -Namespace PR -Name TabsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
         $existing = Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq $windowTitle } | Select-Object -First 1
@@ -31,14 +65,20 @@ if (-not $ownsWindow) {
     return
 }
 
-$node = @((Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source), (Join-Path $env:ProgramFiles 'nodejs\node.exe')) |
-    Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-if (-not $node) { Show-TabsMessage 'Product Review cần Node.js. Mở start-app.cmd một lần để cài.'; return }
+function Find-TabsNode {
+    @((Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source), (Join-Path $env:ProgramFiles 'nodejs\node.exe')) |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+}
+$node = Find-TabsNode
+if (-not $node -and $headless) {
+    # Without Node.js core/launch.ps1 offers the installer (Node.js, Codex, sign-in); wait for it, then look again and start the session.
+    $headless.WaitForExit()
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    $node = Find-TabsNode
+    if ($node) { $headless = Start-HeadlessSession }
+}
+if (-not $node) { Show-TabsMessage 'Product Review cần Node.js. Mở lại start-app.cmd để cài.'; return }
 
-# The shell's fixed port: the same number core/tabs/shell-port.mjs gives (the session servers allow framing by this origin only).
-$sha = [Security.Cryptography.SHA1]::Create()
-try { $hex = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root + '|tabs')) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
-$port = 46000 + ([Convert]::ToInt32($hex.Substring(0, 6), 16) % 1000)
 # The page is shown as http://localhost:<port>/ (the origin the session servers allow; see core/tabs/shell-port.mjs); this script itself
 # talks to the server on 127.0.0.1.
 $startUrl = "http://localhost:$port/"
@@ -52,7 +92,7 @@ function Test-TabsServer {
     } catch { return $false }
 }
 # The port is fixed (the session servers trust this one origin only), so there is no fallback port: when another program holds it, say so.
-$portTaken = "Cổng $port (cửa sổ tab của Product Review) đang bị một chương trình khác dùng, nên chưa mở được cửa sổ tab.`r`n`r`nĐóng chương trình đó rồi mở lại start-tabs.cmd. Các cửa sổ phiên riêng (start-app.cmd) vẫn dùng bình thường."
+$portTaken = "Cổng $port (cửa sổ tab của Product Review) đang bị một chương trình khác dùng, nên chưa mở được cửa sổ tab.`r`n`r`nĐóng chương trình đó rồi mở lại start-app.cmd. Cửa sổ riêng của một phiên (start-app.cmd --window) vẫn dùng bình thường."
 function Test-PortFree([int]$Number) { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $Number); try { $l.Start(); return $true } catch { return $false } finally { $l.Stop() } }
 if (-not (Test-TabsServer)) {
     if (-not (Test-PortFree $port)) { Write-TabsError "Tabs shell: port $port is used by another program"; Show-TabsMessage $portTaken; return }
@@ -69,15 +109,20 @@ if (-not (Test-TabsServer)) {
         return
     }
 }
+Send-TabsFocus
 
-# WebView2 from the same SDK copy as core/launch.ps1 (workspace/webview2/sdk; copied here only when missing, launch.ps1 keeps it current),
-# with its own data folder (the shell is not a session).
+# WebView2 from the same SDK copy as core/launch.ps1 (workspace/webview2/sdk, kept current the same way: this is now the usual window, so an
+# update of core/webview2 reaches it here too; a DLL in use by an open window is skipped), with its own data folder (the shell is not a session).
 $sdkSource = Join-Path $root 'core/webview2'
 $sdk = Join-Path $root 'workspace/webview2/sdk'
 try {
     foreach ($file in @(Get-ChildItem -LiteralPath $sdkSource -Recurse -File -Filter *.dll)) {
         $to = Join-Path $sdk $file.FullName.Substring($sdkSource.Length + 1)
-        if (-not (Test-Path -LiteralPath $to)) { New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null; try { Copy-Item -LiteralPath $file.FullName -Destination $to -Force } catch { } }
+        $copy = Get-Item -LiteralPath $to -ErrorAction SilentlyContinue
+        if (-not $copy -or $copy.Length -ne $file.Length -or $copy.LastWriteTimeUtc -ne $file.LastWriteTimeUtc) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null
+            try { Copy-Item -LiteralPath $file.FullName -Destination $to -Force } catch { }
+        }
     }
     Get-ChildItem -LiteralPath $sdk -Recurse -File -Filter *.dll | Unblock-File -ErrorAction SilentlyContinue
     Add-Type -Path (Join-Path $sdk 'Microsoft.Web.WebView2.Core.dll'), (Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')
