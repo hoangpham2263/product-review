@@ -1,5 +1,5 @@
 // "Truy cập mạng" and "Mật khẩu" cards, shared by the Cấu hình page and the shell's Cài đặt view. They talk to the shell (/shell/api/...), not to a session.
-import { esc, icon, api, post, toast } from "/app/ui.js";
+import { esc, api, post, toast } from "/app/ui.js";
 
 const row = (label, hint, ctl = "", cls = "") => `<div class="srow"><div class="lab"><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ""}</div>${ctl ? `<div class="ctl ${cls}">${ctl}</div>` : ""}</div>`;
 const card = (title, body) => `<div class="card"><header><h2>${esc(title)}</h2></header><section class="flush">${body}</section></div>`;
