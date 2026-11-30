@@ -1,0 +1,13 @@
+/* Show / hide button inside a password field (ui/js/pw-toggle.js). Own file: hp.css is the shared kit and stays untouched. */
+.pw-wrap { position: relative; display: block; width: 100%; }
+.pw-wrap > input { width: 100%; padding-right: 2.5rem; }
+.pw-eye {
+  position: absolute; top: 50%; right: 0.25rem; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; padding: 0; border: 1px solid transparent; border-radius: calc(0.625rem - 2px);
+  background: transparent; color: var(--muted-foreground); cursor: pointer;
+}
+.pw-eye:hover { color: var(--foreground); border-color: var(--border); }
+.pw-eye:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; color: var(--foreground); }
+#prTokenRow .tok-row .pw-wrap { flex: 1 1 16rem; min-width: 0; width: auto; }
+.pw-user { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; opacity: 0; }

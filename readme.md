@@ -8,6 +8,9 @@
 - Kiểu chạy chọn riêng mỗi lượt: "Ảnh + review" (mặc định) hoặc "Chỉ viết review" (không tạo ảnh, không upload; review viết từ ảnh review gốc, CSV Loox để trống cột ảnh).
 - Viết review chọn được Codex, Antigravity CLI hoặc Claude (Claude Code CLI, `claude -p`, chỉ đọc ảnh review; không bắt buộc cài, đặt `PR_CLAUDE_CLI` nếu không có trong PATH).
 
+## Mở app
+`start-app.cmd` mở app trong trình duyệt mặc định (cổng cố định 46119, đăng nhập bắt buộc, mật khẩu mặc định `admin123`: đổi trong Cấu hình > Mật khẩu). `start-app.cmd --lan` cho máy khác trong mạng nội bộ vào bằng IP máy này (đổi mật khẩu trước). `stop-app.cmd` tắt app. `--classic` / `--window` mở giao diện cũ.
+
 ## Nhiều cửa sổ (phiên)
 Mở thêm cửa sổ chạy dự án khác: nút "Các phiên" > "Mở cửa sổ mới" trong app, hoặc `start-app.cmd <tên-phiên>`. Mỗi phiên có hàng chờ, log và cổng riêng (`workspace-sessions/<tên>/`); cấu hình, danh sách dự án và ảnh nguồn dùng chung.
 

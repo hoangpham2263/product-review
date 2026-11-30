@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cấu hình</title>
+<link rel="icon" href="/star.svg" type="image/svg+xml">
+<script src="/js/boot.js"></script>
+<link rel="stylesheet" href="/vendor/basecoat-1.3.0.min.css">
+<link rel="stylesheet" href="/css/hp.css">
+<link rel="stylesheet" href="/css/pr.css">
+<link rel="stylesheet" href="/css/pw-toggle.css">
+<script src="/app/plumbing.js"></script>
+<script src="/js/pw-toggle.js" defer></script>
+<script src="setup/flow-check.js" defer></script>
+<script src="/app/setup.js" defer></script>
+<script type="module" src="/app/setup-net.js"></script>
+</head>
+<body>
+<main class="setup-wrap-outer">
+  <section class="page-header"><div><h1>Cấu hình</h1></div><div class="actions"><button class="btn back" data-variant="outline" type="button" data-variant="outline" data-size="sm">← Quay lại</button><button class="btn primary all" data-variant="outline" type="button" data-variant="default" data-size="sm">Cài / cập nhật tất cả AI</button><button class="btn again" data-variant="outline" type="button" data-variant="outline" data-size="sm">Kiểm tra lại</button></div></section></div>
+  <p class="run-note"Đang có lượt chạy: thay đổi ở đây áp dụng từ lượt sau.</p>
+  <div class="setup-wrap">
+    <div class="card"><header><h2>1. Cài đặt</h2></header><section class="flush"><div class="items" id="base"></div><div class="note-line" id="all-result" hidden></div></section></div>
+    <div class="card"><header><h2>2. Tài khoản AI</h2></header><section class="flush"><div class="items" id="ai"></div></section></div>
+    <div class="card" id="run-sec" hidden><header><h2>3. Cách chạy</h2></header><section class="flush">
+      <div class="fgrid">
+        <div class="fld"><label>Viết review</label><select class="select rv-text"></select></div>
+        <div class="fld"><label>Tạo ảnh</label><select class="select rv-image"></select></div>
+        <div class="fld"><label>Luồng</label><input class="input rv-threads" type="number" min="1" max="4" step="1"></div>
+        <div class="fld"><label>Quét web</label><select class="select rv-scan"></select></div>
+        <div class="fld"><label>Cập nhật review</label><select class="select rv-reviews"></select></div>
+        <div class="fld"><label>Hàng chờ &amp; chuẩn bị</label><select class="select rv-queue"></select></div>
+      </div>
+      <div id="flow-only" hidden>
+        <div class="sub-title">Trình duyệt cho Flow</div>
+        <div class="fgrid">
+          <div class="fld"><label>Chrome profile</label><div class="row"><select class="select fb-profile"></select><button class="btn fb-install" data-variant="outline" type="button" hidden>Cài extension</button></div></div>
+          <div class="fld"><label>Tài khoản Flow <span class="fb-check"></span></label><select class="select fb-account"></select></div>
+          <div class="fld fb-token-box" hidden><label class="fb-token-label">Token Playwright (tùy chọn)</label><div class="row"><input class="input fb-token" type="password" autocomplete="off" placeholder="Dán token của profile này"><button class="btn fb-token-save" data-variant="outline" type="button">Lưu</button><button class="btn fb-token-clear" data-variant="outline" type="button">Xoá</button></div></div>
+          <div class="fld full"><label>Đăng nhập Google Flow</label><div class="row"><button class="btn fb-open" data-variant="outline" type="button"><span class="dot"></span>Mở Chrome để đăng nhập</button><button class="btn fb-recheck" data-variant="outline" type="button">Kiểm tra lại</button></div></div>
+        </div>
+      </div>
+    </section></div>
+    <div class="card"><header><h2>4. Model Codex</h2></header><section class="flush">
+      <div class="fgrid"><div class="fld"><label>Model</label><select class="select model"></select></div><div class="fld"><label>Mức suy nghĩ</label><select class="select effort"></select></div></div>
+    </section></div>
+    <div class="card"><header><h2>5. Model Claude</h2></header><section class="flush">
+      <div class="fgrid"><div class="fld"><label>Model</label><select class="select cmodel"></select></div><div class="fld"><label>Mức suy nghĩ</label><select class="select ceffort"></select></div><div class="fld cc"><label>Mã model</label><input class="input ccustom" type="text" maxlength="60" placeholder="claude-opus-5-5" spellcheck="false" style="visibility: hidden"></div><div class="fld"><label>Trình duyệt</label><select class="select bengine"></select></div></div>
+      <p class="sub">Trình duyệt dùng cho mọi bước có trình duyệt (Tạo ảnh Flow, Quét web, Cập nhật review), cả khi agent là Antigravity (Flow). Chrome DevTools · Chrome đang mở: bật gỡ lỗi từ xa ở chrome://inspect/#remote-debugging (Chrome 144+).</p>
+    </section></div>
+    <div class="card"><header><h2>6. Antigravity</h2></header><section class="flush">
+      <div class="fgrid"><div class="fld"><label>Model</label><select class="select amodel"></select></div><div class="fld"><label>Mức suy nghĩ</label><select class="select aeffort"></select></div></div>
+      <p class="sub">Chưa chọn model: việc nhẹ (hàng chờ, chuẩn bị, ngữ cảnh) chạy bằng Gemini 3.8 Flash (Medium) cho nhanh; viết review dùng model mặc định.</p>
+    </section></div>
+    <div class="card"><header><h2>7. Lượt dùng AI</h2></header><section class="flush"><div class="usage-wrap"><table class="usage"><thead><tr><th>AI · tài khoản</th><th>Hôm nay</th><th>7 ngày</th><th>30 ngày</th><th>Lỗi gần nhất</th></tr></thead><tbody id="usage"><tr><td colspan="5" class="sub">Đang đọc…</td></tr></tbody></table></div></section></div>
+    <div id="net" class="stack"></div>
+  </div>
+</main>
+</body>
+</html>

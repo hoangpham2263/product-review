@@ -10,7 +10,8 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { readJsonFile, updateJsonLocked } from "../setup/session.mjs";
 
-export const shellPort = (root) => 46000 + (parseInt(createHash("sha1").update(root + "|tabs").digest("hex").slice(0, 6), 16) % 1000);
+// PR_SHELL_PORT: test override only (a verification shell next to the real one); the real entry stays on the fixed number below.
+export const shellPort = (root) => (/^[0-9]{4,5}$/.test(process.env.PR_SHELL_PORT || "") ? Number(process.env.PR_SHELL_PORT) : 46000 + (parseInt(createHash("sha1").update(root + "|tabs").digest("hex").slice(0, 6), 16) % 1000));
 // The shell page is served as http://localhost:<port> and each session page in it as http://<session>.localhost:<port> (core/tabs/shell.js):
 // Chromium allows only 6 connections per host name, and all sessions on 127.0.0.1 in one window would share them (a busy tab stalled the
 // others and the tab list). Names under .localhost always mean this machine (never looked up in DNS). Node calls use 127.0.0.1 (shellBase).
