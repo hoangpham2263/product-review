@@ -329,7 +329,7 @@ function buildMain() {
   // Stat cards: queue size, progress of the run, state (read from what the page already knows; they change nothing).
   const stat = (key, text, iconPath) => {
     const s = el("div", "stat no-foot");
-    s.innerHTML = `<div class="row1"><span class="lbl"></span><span class="chipi"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPath}</svg></span></div><div class="num">–</div>`;
+    s.innerHTML = `<div class="row1"><span class="lbl"></span><span class="chipi"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPath}</svg></span></div><div class="num">0</div>`;
     s.querySelector(".lbl").textContent = text;
     ui["stat" + key] = s.querySelector(".num");
     return s;
@@ -456,7 +456,7 @@ function updateStatus() { if (!run.active) setStatus(`Sẵn sàng • ${countUrl
 function updateStats() {
   if (!ui.statQueue) return;
   ui.statQueue.textContent = String(countUrls());
-  ui.statProgress.textContent = run.total ? `${run.done}/${run.total}` : "–";
+  ui.statProgress.textContent = run.total ? `${run.done}/${run.total}` : "0";
   ui.statState.textContent = run.active ? (run.stopped ? "Đang dừng" : "Đang chạy") : "Sẵn sàng";
 }
 setInterval(updateStats, 1000);
@@ -1147,7 +1147,7 @@ function showProjectsDialog(pick = "") {
         try { await api("projectSetUsed", { id: current, url: r.url, used: !r.used }); r.used = !r.used; renderTable(); refreshButtons(); loadProjects(current, true); }
         catch (e) { say(e.message, "var(--destructive)"); }
       };
-      const count = el("div", "", { text: r.reviews_checked_at ? r.reviews_count : "–", title: r.reviews_checked_at ? "" : "Chưa kiểm tra", style: oneLine({ textAlign: "right" }) });
+      const count = el("div", "", { text: r.reviews_checked_at ? r.reviews_count : "—", title: r.reviews_checked_at ? "" : "Chưa kiểm tra", style: oneLine({ textAlign: "right" }) });
       const when = el("div", "", { text: r.reviews_checked_at ? fmtStamp(r.reviews_checked_at) : "", style: oneLine({ color: "var(--muted-foreground)" }) });
       line.append(name, group, used, count, when);
       return line;
