@@ -11,7 +11,7 @@ function Test-ObjectEdit {
     $object = [pscustomobject]@{presentation='placed';product='dining table';source_categories=@('dining-tables')}
     $selected = @('attached-review.jpg')
     $tableRequest = New-ProductImageRequest 'product.jpg' 'one-room' $object $selected
-    Assert ($tableRequest.Prompt -match 'Show the product without any brand name or logo' -and $tableRequest.Prompt -notmatch 'fictional brand|BRAND:') 'Object generation must show the product unbranded, inventing no brand.'
+    Assert ($tableRequest.Prompt -match 'Preserve every visible product logo' -and $tableRequest.Prompt -match 'do not invent a new brand or logo' -and $tableRequest.Prompt -notmatch 'BRAND:') 'Codex object generation must preserve visible marks and invent none without a placeholder.'
     Assert ($tableRequest.Prompt -match 'IMMUTABLE BASE PHOTO' -and $tableRequest.Prompt -match 'never return image 2 or its setting' -and $tableRequest.Prompt -match 'Do not relight, recolor') 'Object generation must directly deliver its edit of the base photo, never the product photo.'
     Assert ($tableRequest.Prompt -notmatch 'Appropriate context:|Reject:') 'Scene-picking context must not reach the prompt; the attached photo is the scene.'
     Assert ($tableRequest.Prompt -notmatch 'standing height|off-center framing|do not inherit its professional lighting') 'Old restyling instructions conflict with the locked room.'

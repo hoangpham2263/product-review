@@ -63,7 +63,7 @@ function Invoke-AI($PromptText, $Images, $ResultFile, $Sandbox) {
     if ($Images.Count -ne 2 -or $Images[0] -eq $Images[1]) { throw 'Expected one review image and one separate product image.' }
     if ($Images[1] -notlike '*-product.png') { throw 'Separate product reference order is incorrect.' }
     if ($PromptText -notmatch 'one continuous camera frame' -or $PromptText -notmatch 'Image 1 is the REVIEW reference' -or $PromptText -notmatch 'Image 2 is the PRODUCT reference') { throw 'Missing review/product reference roles.' }
-    if ($PromptText -notmatch 'Show the product without any brand name or logo' -or $PromptText -match 'BRAND:|fictional brand|exact path') { throw 'Every image AI gets the same neutral branding rule and no Codex-only lines.' }
+    if ($PromptText -notmatch 'Preserve every visible product logo' -or $PromptText -match 'BRAND:|exact path') { throw 'Codex must preserve visible product marks without legacy branding or delivery lines.' }
     $imagePath=Join-Path $script:Batch.Images (((Split-Path $ResultFile -Leaf) -replace '-image(-retry-\d+)?\.txt$','') + '.png');[IO.File]::WriteAllBytes($imagePath,[Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))
     'image call' | Set-Content -LiteralPath $ResultFile
     return 'done'

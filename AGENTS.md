@@ -134,6 +134,8 @@ Codex Windows sandbox: mỗi `-C WorkDir` có capability SID riêng (`~/.codex/c
 - `tests/run.ps1`: chạy suite liên quan bằng Windows PowerShell khi được phép.
 - `workspace/output/`: kết quả và log cục bộ, Git bỏ qua.
 
+- Bài học vào prompt ảnh (từ 2026-11-30, `Get-ImageLessonGuidance` trong `src/application/image-feedback.ps1`, MỘT hàm cho Flow, Antigravity và Codex): bài học khớp URL (scope product) hoặc danh mục (scope category) của mục được đưa vào prompt ảnh dưới dạng khối "Rules learned from earlier results:". MỘT gạch đầu dòng = MỘT luật. Dòng `- Prompt: <vài mệnh đề tiếng Anh, mệnh lệnh, ngắn>` vào prompt (tối đa ~650 ký tự mỗi mục, bài product trước, mới nhất trước); dòng `- Check: <tiếng Anh>` vào `lesson_check` của `flow-brief` để agent kiểm khi nhìn ảnh. Các dòng khác chỉ để người đọc và cho STEP 6 của Codex. Áo có nẹp cúc (jersey, polo, sơ mi) luôn nhận thêm câu "Buttons: ..." và bước kiểm cúc từ mã (số cúc lấy từ `button_count` của context nếu agent đã đếm). Chi tiết: RUNBOOK.md mục "Lessons in the image prompt".
+
 <!-- app-lessons:start -->
 ## Tạo ảnh bằng Antigravity (không Flow)
 
@@ -190,6 +192,7 @@ Bài học được đúc kết thành nguyên tắc ngắn để áp dụng l�
 - Viền đúng từ trong ra ngoài: nền xanh navy → một viền trắng → mép ngoài cổ.
 - Không thêm dải xanh ngoài viền trắng; giữ vị trí và độ rộng tương đối ở cả hai bên cổ.
 - Chỉ áp dụng thiết kế này cho URL chỉ định; đối chiếu ảnh đầu vào hiện tại, không đoán phần không thấy.
+- Prompt: Collar edge from the inside out: navy base, ONE white band, then the outer collar edge; no extra navy strip outside the white band, same widths on both collar sides.
 
 ### Chú ý chi tiết áo, không chỉ tổng thể
 <!-- app-lesson: {"id":"polo-detail-fidelity-20261027","scope":"category","product_url":"","category":"polo-shirts","created_at":"2026-10-27T16:04:20.7937109+07:00"} -->
@@ -198,6 +201,7 @@ Bài học được đúc kết thành nguyên tắc ngắn để áp dụng l�
 - Đọc kỹ hình cổ, mép viền, thứ tự màu, số và độ rộng sọc, đường may, nút, nẹp, mảng phối và vị trí logo trước khi tạo.
 - Giữ đúng chi tiết của mẫu hiện tại; không thêm bớt, đơn giản hóa hoặc lấy chi tiết áo người mẫu tham khảo.
 - Chỉ thay thương hiệu theo quy tắc chung; ghi nhận phần bị che là chưa xác minh.
+- Prompt: Copy the collar, trim order, stripe count and width, seams, buttons, placket, contrast panels and logo position exactly from image 2; add, drop or simplify nothing; take no garment detail from the old shirt in image 1.
 
 ### Giữ đúng cấu tạo chân và thanh giằng
 <!-- app-lesson: {"id":"coffee-table-support-topology","scope":"category","product_url":"","category":"coffee-table","created_at":"2026-10-28T10:45:54.5790622+07:00"} -->
@@ -214,6 +218,7 @@ Bài học được đúc kết thành nguyên tắc ngắn để áp dụng l�
 - Thay áo đang mặc bằng áo sản phẩm gốc; nếu nhóm người chính cùng mặc polo thì thay trên từng người, giữ người, tư thế, vật đang cầm và bối cảnh.
 - Không giữ áo cũ rồi đặt thêm áo sản phẩm lên xe, ghế hoặc nền; không dán ảnh cắt rời, ô ảnh phụ hay thêm áo làm đạo cụ.
 - Ảnh áo gốc chụp phẳng/gấp chỉ cung cấp thiết kế; cách mặc hoặc đặt áo phải theo ảnh review hiện tại.
+- Prompt: Replace the worn shirt in place on every person who wears a polo, keeping people, poses, held objects and setting; never lay an extra shirt on a car, chair or surface and add no cut-out or inset photo.
 
 ### Tỉ lệ bàn trà trong phòng
 <!-- app-lesson: {"id":"coffee-table-room-scale-proportions-20261029","scope":"category","product_url":"","category":"coffee-table","created_at":"2026-10-29T15:05:52+07:00"} -->

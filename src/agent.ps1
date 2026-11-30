@@ -279,7 +279,7 @@ function Invoke-AgentContextBrief {
     $hit = Get-CachedProductContext (Get-ProductPhotoSha $entry)
     if ($hit) { Write-AgentJson ([ordered]@{ ok = $true; run = $script:Batch.Id; item = $entry.id; cached = $true; cached_context = $hit.raw; next = "context -Run $($script:Batch.Id) -Item $($entry.id) -Cached (this product photo already has its context from an earlier item or run: no need to look at it again)" }); return }
     Write-AgentJson ([ordered]@{ ok = $true; run = $script:Batch.Id; item = $entry.id; product_image = $entry.product_image; prompt = (Get-ProductContextPrompt $entry.handle)
-            file_format = '{"product":"...","presentation":"worn|held|placed|vehicle","details":"numbered visible details","lettered":true|false (true = the product photo shows SAMPLE customer lettering such as Your Name / YOUR LOGO; false = fixed words or no text),"sample_text":"when lettered: that sample lettering exactly as shown, top to bottom, '' | '' between lines (e.g. Your Name | Est. 2024); else empty","custom_logo":true|false (STEP 3C: a buyer-supplied logo area with replaceable sample branding, e.g. the chest mark of a custom polo),"logo_placeholder":"when custom_logo: the replaceable sample branding words, '' | '' between lines; else empty","source_categories":["category-key"]} (an id is optional; a raw classification with category_key/existing_profile is accepted too)' })
+            file_format = '{"product":"...","presentation":"worn|held|placed|vehicle","details":"numbered visible details","lettered":true|false (true = the product photo shows SAMPLE customer lettering such as Your Name / YOUR LOGO; false = fixed words or no text),"sample_text":"when lettered: that sample lettering exactly as shown, top to bottom, '' | '' between lines (e.g. Your Name | Est. 2024); else empty","custom_logo":true|false (STEP 3C: a buyer-supplied logo area with replaceable sample branding, e.g. the chest mark of a custom polo),"logo_placeholder":"when custom_logo: the replaceable sample branding words, '' | '' between lines; else empty","button_count":number (OPTIONAL, only for a jersey / polo / button-up with a button placket: the buttons you COUNTED on the placket in the product photo; leave the field out when you cannot count them or there is no placket - never guess),"source_categories":["category-key"]} (an id is optional; a raw classification with category_key/existing_profile is accepted too)' })
 }
 
 function Invoke-AgentContext {
@@ -299,6 +299,8 @@ function Invoke-AgentContext {
     $category = if ($in.category_key) { [string]$in.category_key } elseif (@($in.source_categories).Count) { [string]@($in.source_categories)[0] } elseif ($in.id) { [string]$in.id } else { '' }
     $profile = if ($in.existing_profile) { [string]$in.existing_profile } else { [string]$in.id }
     $raw = [ordered]@{ category_key = $category; existing_profile = $profile; product = $in.product; presentation = $in.presentation; details = $in.details; lettered = ($in.lettered -eq $true); sample_text = $(if ($in.sample_text -is [string]) { $in.sample_text } else { '' }); custom_logo = ($in.custom_logo -eq $true); logo_placeholder = $(if ($in.logo_placeholder -is [string]) { $in.logo_placeholder } else { '' }) }
+    # button_count (optional, a counted number only): kept as written so the validation below and the cache see it.
+    if ($in.PSObject.Properties['button_count'] -and $null -ne $in.button_count) { $raw.button_count = $in.button_count }
     $context = ConvertFrom-ProductClassification ($raw | ConvertTo-Json -Depth 4)
     $cats = @($in.source_categories | ForEach-Object { [string]$_ } | Where-Object { $_ })
     if ($cats.Count) { $context | Add-Member source_categories $cats -Force }
@@ -443,6 +445,8 @@ function Get-CondensedFlowPrompt($Context, [string]$SignText = '', [bool]$SafeAr
         'Edit image 1 (the base photo) into ONE photorealistic photo: keep its exact room or surroundings, camera, perspective, lighting and all unrelated objects unchanged, and place only the product from image 2 (replacing the old item, if any) at true relative scale.'
     }
     $style = 'Photo style: a quick casual snapshot taken with a phone camera, an everyday angle, available light only, natural color, a slight touch of image noise. Do not over-smooth or retouch; no studio lighting, no strong background blur, nothing that feels like an advertisement. Keep the original setting and the product design unchanged.'
+    # Saved lessons + button placket sentence (src/application/image-feedback.ps1), the same block every image engine gets; '' = nothing is added.
+    $lessonText = (Get-ImageLessonGuidance $Context ([string]$script:Config.ActiveProductUrl)).Prompt
     if ($exactSign) {
         # The exact wording comes right after the product line, before the details, so it wins over "copy every detail".
         $signRule = Get-SignWordingRule $SignText 2 'the product text, the key details and the no-text rule'
@@ -453,6 +457,7 @@ function Get-CondensedFlowPrompt($Context, [string]$SignText = '', [bool]$SafeAr
                 "Key details of image 2 (the picture wins if it differs, except the lettering): $details"
                 $style
                 'The only text in the image is the SIGN WORDING above; no brand name, logo, label or watermark. Do not add objects, people or props that image 1 does not have. One single frame: no collage, split screen or multiple views.'
+                $(if ($lessonText) { $lessonText })
             ) -join ' ')
     }
     # The wording rule is the shared template prompts/sign-wording.txt (src/domain/sign-wording.ps1), also used by the Codex path.
@@ -471,6 +476,7 @@ function Get-CondensedFlowPrompt($Context, [string]$SignText = '', [bool]$SafeAr
         $(if ($SafeArt) { 'The figure on the product is a flat printed illustration that belongs to the sign artwork, not a real person: no real person is shown, added or edited; only the product is placed into image 1.' } else { '' })
         'Photo style: a quick casual snapshot taken with a phone camera, an everyday angle, available light only, natural color, a slight touch of image noise. Do not over-smooth or retouch; no studio lighting, no strong background blur, nothing that feels like an advertisement. Keep the original setting and the product design unchanged.'
         $lastRule
+        $(if ($lessonText) { $lessonText })
     ) -join ' '
 }
 
@@ -521,6 +527,9 @@ function Invoke-AgentFlowBrief {
     $out = [ordered]@{ ok = $true; run = $script:Batch.Id; item = $entry.id; prompt_file = $promptFile; condensed_prompt = (Get-CondensedFlowPrompt $context $signText ([bool]$Safe) "$($script:Batch.Id)-$($entry.id)"); safe = [bool]$Safe; logo_mode = $(if ($context.PSObject.Properties['custom_logo'] -and $context.custom_logo -eq $true) { if ($Safe) { 'neutral (after a refusal)' } else { 'replace with a fictional symbol' } } else { 'none' })
         aspect = $(if (-not $context.presentation -or $context.presentation -eq 'worn') { (Get-WornVariation "$($script:Batch.Id)-$($entry.id)").aspect } else { Get-FlowAspect $request.Images[0] }); uploads = $uploads; register_command = $cmd }
     if ($signText) { $out.sign_text = $signText }
+    # Checks of the lessons that apply to this item (and the Buttons check of a placket garment): the agent applies them in the same look at the picture, before register-image.
+    $lessonChecks = @((Get-ImageLessonGuidance $context ([string]$entry.url)).Checks)
+    if ($lessonChecks.Count) { $out.lesson_check = $lessonChecks }
     # Ready-made snippets for THIS item (core/flow-snippets.mjs) instead of ~10 hand-made calls. Never fatal. Browser engine (env PR_BROWSER_ENGINE, set by the runner from
     # Cấu hình Trình duyệt): Playwright (default) = js.{ready,prep,submit,collect} run with browser_run_code_unsafe {filename}; Chrome DevTools = js.{ready,prep,submit,check,collect}
     # run with evaluate_script {sourcePath}. js_run_with says which.

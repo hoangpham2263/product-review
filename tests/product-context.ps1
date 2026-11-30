@@ -26,7 +26,7 @@ function Invoke-AI($PromptText, $Images, $ResultFile, $Sandbox) {
     $script:ImageCalls++
     if ($PromptText -notmatch 'Keep image 1.s framing, moment and camera character' -or $PromptText -match 'Scene guidance|natural portrait composition') { throw 'Garment edits must keep the review photo framing without restaging guidance.' }
     if ($Images.Count -ne 2 -or $PromptText -notmatch 'Image 1 also supplies the real setting' -or $PromptText -notmatch 'Image 2 is the PRODUCT reference') { throw 'Scene fallback changed reference roles incorrectly.' }
-    if ($PromptText -notmatch 'Show the product without any brand name or logo' -or $PromptText -match 'cafe service counter|Product use context|Reject these context') { throw 'Branding rule missing, or old scene-picking context leaked into the prompt.' }
+    if ($PromptText -notmatch 'Preserve every visible product logo' -or $PromptText -match 'cafe service counter|Product use context|Reject these context') { throw 'Codex product-marking rule missing, or old scene-picking context leaked into the prompt.' }
     if ($PromptText -match 'SINGLE-PASS DELIVERY|exact path') { throw 'Codex-only delivery lines reached the shared request.' }
     New-TestPng (Join-Path $script:Batch.Images (((Split-Path $ResultFile -Leaf) -replace '-image(-retry-\d+)?\.txt$','') + '.png'))
     return 'done'
@@ -42,6 +42,12 @@ try {
     $polo=Resolve-ProductContext 'polo' (Join-Path $tempDir 'actual-product.png') 'flat-polo'
     $request=New-ProductImageRequest (Join-Path $tempDir 'actual-product.png') 'flat-polo' $polo @((Join-Path $tempDir 'person.png'))
     if($polo.presentation -ne 'worn' -or $request.Prompt -match 'IMMUTABLE BASE|wooden table|Do not introduce a wearer' -or $request.Prompt -notmatch 'REPLACE THE EXISTING GARMENT' -or $polo.details -notmatch 'front fastening not visible'){throw 'Flat apparel source still routes into a furniture scene or loses limits of visible design.'}
+    $script:Classification='{"category_key":"polo-shirts","existing_profile":"polo","product":"Custom embroidered work polo","presentation":"worn","details":"Navy polo with white shoulder blocks; Fortera Apparel and its tagline are seller sample branding over the chest embroidery area","lettered":false,"sample_text":"","custom_logo":true,"logo_placeholder":"Fortera Apparel | PUT YOUR BRAND ON IT"}'
+    $logoPolo=Resolve-ProductContext 'custom-polo-your-logo' (Join-Path $tempDir 'actual-product.png') 'logo-polo'
+    $codexLogoRequest=New-ProductImageRequest (Join-Path $tempDir 'actual-product.png') 'logo-polo' $logoPolo @((Join-Path $tempDir 'person.png'))
+    if(-not $logoPolo.custom_logo -or $logoPolo.lettered -or $logoPolo.logo_placeholder -notmatch 'Fortera Apparel' -or $codexLogoRequest.Prompt -notmatch 'CUSTOM LOGO' -or $codexLogoRequest.Prompt -notmatch 'including its tagline' -or $codexLogoRequest.Prompt -notmatch 'ONE small, polished fictional embroidered emblem' -or $codexLogoRequest.Prompt -notmatch "match the garment's style, construction and palette" -or $codexLogoRequest.Prompt -notmatch "image 1's visible activity or setting" -or $codexLogoRequest.Prompt -notmatch 'Do not copy any logo, badge or wording from image 1' -or $codexLogoRequest.Prompt -notmatch 'not an all-over fabric pattern'){throw 'Codex context-aware custom-logo rule is missing or routed through sign lettering.'}
+    $flowLogoRequest=New-ProductImageRequest (Join-Path $tempDir 'actual-product.png') 'logo-polo-flow' $logoPolo @((Join-Path $tempDir 'person.png')) 'flow'
+    if($flowLogoRequest.Prompt -notmatch 'Show the product without any brand name or logo' -or $flowLogoRequest.Prompt -match 'ONE small, plausible fictional logo'){throw 'Flow must retain its neutral branding rule.'}
     $script:Classification='{"category_key":"coffee-table","existing_profile":"custom","product":"Low wooden table","presentation":"placed","setting":"Living room","details":"Low wood slab and legs","reject":"High dining chairs"}'
     $table=Resolve-ProductContext 'table' (Join-Path $tempDir 'actual-product.png') 'real-table'
     if($table.presentation -ne 'placed'){throw 'Apparel correction changed the presentation of actual furniture.'}

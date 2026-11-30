@@ -4,3 +4,4 @@
 /worker/node_modules/
 .DS_Store
 /workspace-sessions/
+.playwright-mcp/

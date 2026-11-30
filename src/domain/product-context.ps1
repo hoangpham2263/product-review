@@ -39,8 +39,13 @@ details: what is clearly visible and must be preserved, in this order, and nothi
 Leave out what is unclear or hidden and say which parts are unclear.
 
 STEP 3B - LETTERING
-lettered: true only when the product is a made-to-order lettered item whose photo shows SAMPLE customer lettering that a buyer would replace (e.g. neon name/logo/wedding/gym/shop sign reading "Your Name", "YOUR LOGO", "Your Shop Name"). A sign that MIXES sample customer lettering with the design's own words (e.g. top line "Last Call" or "Cocktail Hour" as printed art, bottom line "Your Bar Name") is lettered: true. false only when EVERY word is fixed art of the design (BEER, DJ, OPEN, Karaoke) and none is customer lettering, or there is no text.
+lettered: true only when the product is a made-to-order LETTERED DISPLAY whose visible words are the purchased content, such as a neon name/wedding/gym/shop sign. A sign that MIXES sample customer lettering with the design's own words (e.g. top line "Last Call" or "Cocktail Hour" as printed art, bottom line "Your Bar Name") is lettered: true. A garment or other product with "YOUR LOGO" / "Upload Your Design Here" or a seller's sample company mark in a logo-print or embroidery area is NOT a lettered display: set lettered false and use custom_logo below.
 sample_text: when lettered is true, EVERY line of words on the sign exactly as the photo shows it, top to bottom, with " | " between lines, the design's own fixed words included (e.g. "Your Name | Est. 2024", or "Last Call | Your Bar Name"): all of them get new scene-fitting wording; otherwise "".
+
+STEP 3C - CUSTOM LOGO
+custom_logo: true only when the actual product is sold with a buyer-supplied logo and the photo shows replaceable content in that logo area. The replaceable content may be an explicit placeholder/preview overlay ("YOUR LOGO", "Upload Your Design Here") OR the seller's own sample company logo and tagline demonstrating the customization position (for example the Fortera Apparel chest mark on a custom work polo). This includes custom embroidered or printed apparel. It is false for fixed artwork, a real logo that is intrinsic to a non-custom product, ordinary text, and the lettered displays above.
+logo_placeholder: when custom_logo is true, copy all visible replaceable sample branding or placeholder words briefly, with " | " between lines (e.g. "Upload Your Design Here" or "Fortera Apparel | PUT YOUR BRAND ON IT"); otherwise "". Repeated preview words across a catalog image may be an overlay, not an all-over garment pattern: describe the intended logo/embroidery area separately when it is visually supported.
+button_count: OPTIONAL integer, only for a jersey, polo or button-up shirt with a button placket: the number of buttons you COUNTED on the placket in the photo. Leave the field out when you cannot count them or there is no placket; never guess.
 
 STEP 4 - LIMITS
 Do not invent brand names, ownership, specifications, performance or customer experiences.
@@ -68,6 +73,12 @@ function ConvertFrom-ProductClassification($raw) {
     # sample_text (optional): the sample lettering of a lettered product, " | " = line break; kept only for a lettered product.
     $sample = if ($result.lettered -eq $true -and $result.PSObject.Properties['sample_text'] -and $result.sample_text -is [string]) { (($result.sample_text -replace '\s+', ' ').Trim()) } else { '' }
     if ($sample.Length -gt 200) { $sample = '' }
+    $customLogo = $result.custom_logo -eq $true -and $result.lettered -ne $true
+    $logoPlaceholder = if ($customLogo -and $result.PSObject.Properties['logo_placeholder'] -and $result.logo_placeholder -is [string]) { (($result.logo_placeholder -replace '\s+', ' ').Trim()) } else { '' }
+    if ($logoPlaceholder.Length -gt 120) { $logoPlaceholder = '' }
+    # button_count (optional): a counted number of placket buttons (0-40); anything else is dropped, never guessed.
+    $buttonCount = $null
+    if ($result.PSObject.Properties['button_count'] -and $null -ne $result.button_count -and "$($result.button_count)" -match '^\d{1,2}$' -and [int]"$($result.button_count)" -le 40) { $buttonCount = [int]"$($result.button_count)" }
     $profile = @($script:Config.ProductContexts | Where-Object { $_.id -eq $result.existing_profile -and $_.id -ne 'generic' } | Select-Object -First 1)
     # existing_profile is an actual apparel type, not the source photo's staging.
     # A polo photographed on a table must never select the furniture-edit pipeline.
@@ -77,7 +88,10 @@ function ConvertFrom-ProductClassification($raw) {
         $context.details = $result.details
         $context | Add-Member presentation 'worn' -Force
         $context | Add-Member lettered ($result.lettered -eq $true) -Force
+        $context | Add-Member custom_logo $customLogo -Force
         if ($sample) { $context | Add-Member sample_text $sample -Force }
+        if ($logoPlaceholder) { $context | Add-Member logo_placeholder $logoPlaceholder -Force }
+        if ($null -ne $buttonCount) { $context | Add-Member button_count $buttonCount -Force }
         return $context
     }
     $context = [pscustomobject]@{
@@ -86,8 +100,11 @@ function ConvertFrom-ProductClassification($raw) {
         presentation = $result.presentation
         details = $result.details
         lettered = ($result.lettered -eq $true)
+        custom_logo = $customLogo
         source_categories = @($result.category_key)
     }
     if ($sample) { $context | Add-Member sample_text $sample -Force }
+    if ($logoPlaceholder) { $context | Add-Member logo_placeholder $logoPlaceholder -Force }
+    if ($null -ne $buttonCount) { $context | Add-Member button_count $buttonCount -Force }
     $context
 }
