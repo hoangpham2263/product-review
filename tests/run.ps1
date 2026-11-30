@@ -1,5 +1,5 @@
 ﻿# All checks run in fresh PowerShell processes (Windows PowerShell 5.1 on Windows, pwsh on macOS); no paid AI calls.
-param([string[]]$Name = @('csv', 'workspace', 'ui-status', 'setup-check', 'quota', 'ai-retry', 'cli-process', 'source-data', 'reference-archive', 'product-input', 'manual-product', 'product-context', 'reference-fallback', 'image-output', 'image-delivery', 'image-tool-errors', 'manual-references', 'review-writing', 'review-metadata', 'review-pipeline', 'browser-backend', 'result-storage', 'result-delivery', 'multi-scene', 'batch-review', 'text-only-export', 'app-update', 'support-report', 'batch-import', 'unsparkle', 'sign-text', 'project-store'))
+param([string[]]$Name = @('csv', 'workspace', 'ui-status', 'setup-check', 'quota', 'ai-retry', 'cli-process', 'source-data', 'reference-archive', 'product-input', 'manual-product', 'product-context', 'reference-fallback', 'image-output', 'image-delivery', 'image-tool-errors', 'manual-references', 'review-writing', 'review-metadata', 'review-pipeline', 'browser-backend', 'result-storage', 'result-delivery', 'multi-scene', 'batch-review', 'text-only-export', 'app-update', 'batch-import', 'unsparkle', 'sign-text', 'project-store'))
 $ErrorActionPreference = 'Stop'
 $onWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
 # Suites that draw test images with System.Drawing, which macOS lacks, are skipped there.
@@ -32,11 +32,6 @@ foreach ($file in @(Get-ChildItem (Join-Path $project 'src'), $PSScriptRoot, (Jo
 foreach ($testName in $Name) {
     if ($testName -notmatch '^[a-z][a-z0-9-]+$' -or $testName -eq 'run') { throw "Invalid test name: $testName" }
     $path = Join-Path $PSScriptRoot "$testName.ps1"
-    if ($testName -eq 'support-report') {
-        & node --test (Join-Path $PSScriptRoot 'support-report.test.mjs')
-        if ($LASTEXITCODE -ne 0) { $failures.Add($testName) }
-        continue
-    }
     if (-not (Test-Path -LiteralPath $path)) { throw "Test not found: $testName" }
     Write-Host "Testing: $testName" -ForegroundColor Cyan
     & $runner -NoProfile -ExecutionPolicy Bypass -File $path

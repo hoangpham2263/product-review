@@ -97,7 +97,7 @@ async function upload(file) {
 }
 const imageFiles = (items) => [...items].filter((f) => /^image\/(png|jpeg)$/.test(f.type));
 
-// Errors in this window are logged on the Mac side (workspace/logs/app-errors.log) and go into Báo lỗi.
+// Errors in this window are logged on the Mac side (workspace/logs/app-errors.log).
 const reportError = (message, stack) => fetch("/api/client-error", { method: "POST", body: JSON.stringify({ message: String(message || ""), stack: String(stack || "") }) }).catch(() => {});
 addEventListener("error", (e) => reportError(e.message, e.error?.stack || `${e.filename}:${e.lineno}:${e.colno}`));
 addEventListener("unhandledrejection", (e) => reportError(e.reason?.message || e.reason, e.reason?.stack));
@@ -372,7 +372,7 @@ function buildMain() {
   ui.lblStatus.style.lineHeight = "26px";
   // In the order they are used: review the results, open them, then support. Cấu hình is in the header. Right-anchored: the last one is at the edge.
   { let rx = 14;
-    for (const [key, text, w] of [["btnClearLog", "Xóa thông báo", 108], ["btnLogs", "Báo lỗi", 80], ["btnOut", "Mở kết quả", 96], ["btnReview", "Duyệt & xuất file", 126]]) {
+    for (const [key, text, w] of [["btnClearLog", "Xóa thông báo", 108], ["btnOut", "Mở kết quả", 96], ["btnReview", "Duyệt & xuất file", 126]]) {
       ui[key] = at(button(text), null, 12, w, 36, { right: rx, left: false }); rx += w + 6;
     } }
   // What the next run uses (read-only; everything is chosen in Cấu hình): one compact line, a click opens Cấu hình.
@@ -388,7 +388,7 @@ function buildMain() {
   ui.lblTokens = at(label("", "muted"), 14, 78, 440, 16);
   ui.lblQuota = at(label("", "muted"), 460, 78, null, 16, { right: 14 });
   for (const l of [ui.lblTokens, ui.lblQuota]) Object.assign(l.style, { fontSize: "11px", lineHeight: "16px" });
-  cardRun.append(ui.btnRun, ui.btnResume, ui.btnStop, ui.lblStatus, ui.btnReview, ui.btnOut, ui.btnLogs, ui.btnClearLog, ui.lblModel, ui.lblTokens, ui.lblQuota);
+  cardRun.append(ui.btnRun, ui.btnResume, ui.btnStop, ui.lblStatus, ui.btnReview, ui.btnOut, ui.btnClearLog, ui.lblModel, ui.lblTokens, ui.lblQuota);
 
   // Tiến trình & thông báo (20,508 1060x282, all anchors).
   const cardLog = at(el("div", "card"), 20, 484, null, null, { right: 24, bottom: 10 });
@@ -1568,7 +1568,7 @@ function showBulkDialog(preset = null) {
   });
   const finish = async (s) => {
     clearInterval(timer); timer = null; busy(false); cancel.textContent = "Đóng";
-    if (!s) return fail("Chưa nhập được. Thử lại hoặc bấm Báo lỗi.");
+    if (!s) return fail("Chưa nhập được. Thử lại.");
     if (s.errors?.length) return fail(s.errors.slice(0, 3).join("\n"));
     await addLinks(list(s.links));
     const summary = `Đã nhập ${list(s.links).length} link, ${s.products} ảnh gốc, ${s.reviews} ảnh review.` + (s.skipped ? ` Bỏ qua ${s.skipped} dòng đã dùng.` : "");
@@ -1835,7 +1835,7 @@ const actionLocks = new Set();
 function updateActionAvailability() {
   // While a run goes only what would break it stays closed: Bắt đầu / Chạy tiếp (a second run in this window), Cập nhật and Tải lại (they restart the app under the run)
   // and the rows of the links the run works on (renderRows, rowLocked). Thêm sản phẩm, Nhập hàng loạt, Xóa tất cả (keeps the run's links), every other row, Dự án,
-  // Duyệt & xuất file (the other runs), Mở kết quả, Báo lỗi, Xóa thông báo and Cấu hình stay usable; the server refuses only the part that touches the run.
+  // Duyệt & xuất file (the other runs), Mở kết quả, Xóa thông báo and Cấu hình stay usable; the server refuses only the part that touches the run.
   // An open popup or a running action still closes everything, as before. Each closed control says why.
   const runBusy = run.active, modal = actionLocks.size > 0 || stack.length > 0, busy = runBusy || modal;
   const RUN_WHY = "Đang chạy — mỗi cửa sổ chạy một lượt: chờ xong hoặc bấm Dừng.", MODAL_WHY = "Đang mở một cửa sổ khác: đóng nó trước.";
@@ -1843,7 +1843,7 @@ function updateActionAvailability() {
   setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
   setBtn(ui.btnUpdate, busy, runBusy ? "Đang chạy — Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng: chờ xong hoặc bấm Dừng." : MODAL_WHY);
   if (ui.btnReload && ui.btnReload.textContent !== "Đang tải…") setBtn(ui.btnReload, runBusy, "Đang chạy — Tải lại khởi động lại app, lượt đang chạy sẽ dừng: chờ xong hoặc bấm Dừng.");
-  for (const b of [ui.btnSetup, ui.btnLogs, ui.btnOut, ui.btnClearLog, ui.btnProjects]) setBtn(b, modal, MODAL_WHY);
+  for (const b of [ui.btnSetup, ui.btnOut, ui.btnClearLog, ui.btnProjects]) setBtn(b, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
   const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";
   for (const b of [ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnReview]) setBtn(b, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
@@ -2166,7 +2166,6 @@ async function finish(r) {
   } else {
     setStatus("! Cần thử lại", "var(--warn)");
     appendLog("Một số sản phẩm chưa hoàn tất. Bạn có thể bấm Bắt đầu để thử lại các link còn lại, hoặc Duyệt & xuất file với các ảnh đã xong.");
-    appendLog("Nếu lỗi lặp lại, bấm Báo lỗi để tạo báo cáo cho admin.");
   }
   await updateReviewButton();
   // Another AI was chosen and some links failed: Codex is the steady one, but only on the user's yes, and only for
@@ -2200,27 +2199,6 @@ function wire() {
       if (answer !== "Yes") return;
     }
     state.rows = state.rows.filter(rowLocked); renderRows(); updateStatus(); persist();
-  };
-  // Báo lỗi: src/support-report.mjs runs in the background and keeps the report in workspace/reports; each step
-  // shows on the button and in the log.
-  ui.btnLogs.onclick = async () => {
-    const rejected = await api("rejectedCount").catch(() => 0);
-    const question = "Tạo báo cáo lỗi?\n\n" + (rejected ? `Gồm các lỗi từ lần báo trước và ${rejected} đánh giá đã Bỏ (kèm lý do).` : "Gồm các lỗi từ lần báo trước.") + " Báo cáo lưu trên máy (workspace/reports), không kèm ảnh.";
-    if ((await messageBox(question, "Báo lỗi", ["Yes", "No"])) !== "Yes") return;
-    setActionBusy("report", true); ui.btnLogs.textContent = "Đang tạo…";
-    const reset = () => setTimeout(() => { ui.btnLogs.textContent = "Báo lỗi"; setActionBusy("report", false); }, 2500);
-    if (!(await fetch("/api/send-errors", { method: "POST" }).then((r) => r.ok).catch(() => false))) { appendLog("Chưa tạo được báo cáo lỗi, thử lại sau."); return reset(); }
-    let shown = "";
-    const timer = setInterval(async () => {
-      const { running, last } = await fetch("/api/send-errors").then((r) => r.json()).catch(() => ({ running: true, last: "" }));
-      const [kind, a = "", b = ""] = last.split("|");
-      if (kind === "step" && a !== shown) { shown = a; appendLog(a); }
-      if (running) return;
-      clearInterval(timer);
-      if (kind === "saved") { ui.btnLogs.textContent = "✓ Đã lưu"; appendLog(`Đã lưu báo cáo lỗi: ${a}${Number(b) ? ` (kèm ${b} đánh giá đã Bỏ)` : ""}`); api("revealPath", { path: a }); }
-      else { ui.btnLogs.textContent = "Báo lỗi"; appendLog(kind === "error" ? `Chưa tạo được báo cáo AI: ${a}` : "Tiến trình dừng không trả kết quả; xem log báo lỗi."); }
-      reset();
-    }, 700);
   };
   // Xóa thông báo works during a run too: a Claude / Antigravity run's log mirrors its last lines, so the lines cleared now stay hidden and only newer ones come back.
   ui.btnClearLog.onclick = () => {

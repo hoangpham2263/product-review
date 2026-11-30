@@ -21,19 +21,14 @@ try{
     $project=Join-Path $temp 'project';$rejected=Join-Path $project 'workspace/rejected'
     Set-BatchReviewDecision $temp '001-tee' ok $rejected
     Set-BatchReviewDecision $temp '002-tee' bad $rejected
-    # A review marked Bỏ is noted with its text and reason, and goes out with the next Gửi lỗi.
+    # A review marked Bỏ is noted with its text and reason.
     $sample=Join-Path $rejected ((Split-Path $temp -Leaf)+'__002-tee')
     Assert (@(Get-ChildItem -LiteralPath $sample -File).Name -join ',' -eq 'sample.json' -and (Get-Content -LiteralPath (Join-Path $sample 'sample.json') -Raw -Encoding UTF8|ConvertFrom-Json).body -eq 'b2') 'A rejected review is noted with its text only, no image copies.'
     Set-BatchReviewDecision $temp '002-tee' ok $rejected
-    Assert (-not (Test-Path -LiteralPath $sample)) 'Changing a Bỏ before it is sent must drop the kept copy.'
+    Assert (-not (Test-Path -LiteralPath $sample)) 'Changing a Bỏ must drop the kept copy.'
     Set-BatchReviewDecision $temp '002-tee' bad $rejected -Reason ' sai màu áo '
-    $unsent=@(Get-UnsentRejectedSamples $project)
-    Assert ($unsent.Count -eq 1) 'Only unsent rejected samples belong to a report.'
-    $note=Get-Content -LiteralPath (Join-Path $unsent[0].FullName 'sample.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    Assert ($note.id -eq '002-tee' -and $note.reason -eq 'sai màu áo') 'The AI must be able to read the saved rejection reason.'
-    # support-report.mjs marks a sent sample with .sent.
-    [IO.File]::WriteAllText((Join-Path $unsent[0].FullName '.sent'), (Get-Date).ToString('o'))
-    Assert (-not @(Get-UnsentRejectedSamples $project).Count) 'Samples sent once must not be sent again.'
+    $note=Get-Content -LiteralPath (Join-Path $sample 'sample.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert ($note.id -eq '002-tee' -and $note.reason -eq 'sai màu áo') 'The saved rejection reason must be readable.'
     Set-BatchReviewDecision $temp '002-tee' bad $rejected
     Assert (-not (Test-Path (Join-Path $temp 'loox_import.csv'))) 'No Loox file may exist before the review is done.'
     $exports=Join-Path $temp 'exports'
@@ -83,7 +78,7 @@ try{
     Assert ($saved[0].Row.rating -and $saved[0].Row.author -and -not $saved[2].Row.rating) 'The filled values are kept in results.json; the rejected row is left alone.'
     # The app's backend (rpc.ps1) loads its own list of scripts: the export functions it calls must be among them.
     $rpc=Get-Content -LiteralPath (Join-Path $root 'src/mac/rpc.ps1') -Raw -Encoding UTF8
-    Assert ($rpc -match "workflow/steps/04-complete-metadata.ps1") 'rpc.ps1 must load step 4: the export fills rating, author and date of a stopped run.'
+    Assert ($rpc -match "workflow/steps/04-complete-metadata.ps1") 'rpc.ps1 must load step 4: the export fills rating, author and date of a stopped run.'
     Assert ($rpc -match "application/loox-export.ps1") 'rpc.ps1 must load loox-export.ps1, or Xuất file Loox fails with a missing command.'
 }finally{
     Get-ChildItem -LiteralPath (Join-Path (Split-Path (Split-Path ([IO.Path]::GetFullPath($temp)) -Parent) -Parent) 'rejected') -Directory -Filter ((Split-Path $temp -Leaf)+'__*') -ErrorAction SilentlyContinue|Remove-Item -Recurse -Force

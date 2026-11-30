@@ -38,7 +38,7 @@ function Get-BatchReview([string]$BatchDir) {
 }
 
 # $RejectedRoot defaults to workspace/rejected next to workspace/output (see Save-RejectedSample).
-# $Reason: what is wrong, typed when choosing Bỏ; it goes with the sample into the error report of Gửi lỗi.
+# $Reason: what is wrong, typed when choosing Bỏ.
 function Set-BatchReviewDecision([string]$BatchDir, [string]$Id, [ValidateSet('ok', 'text', 'bad', '')][string]$Decision, [string]$RejectedRoot, [string]$Reason = '') {
     $path = Join-Path $BatchDir 'review.json'
     $saved = [ordered]@{}
@@ -50,26 +50,18 @@ function Set-BatchReviewDecision([string]$BatchDir, [string]$Id, [ValidateSet('o
     if ($Decision -eq 'bad') {
         $item = @(Get-BatchReview $BatchDir | Where-Object Id -eq $Id)
         if ($item.Count) { Save-RejectedSample $item[0] $BatchDir $sample $Reason }
-    } elseif ((Test-Path -LiteralPath $sample) -and -not (Test-Path -LiteralPath (Join-Path $sample '.sent'))) {
+    } elseif (Test-Path -LiteralPath $sample) {
         Remove-Item -LiteralPath $sample -Recurse -Force
     }
 }
 
 # A review marked Bỏ is noted in workspace/rejected/<run>__<id>/sample.json (what was written and the reason typed)
-# for the next Gửi lỗi, which reports the notes not sent yet and marks them with .sent. Choosing again before that
-# drops the note.
+# (kept on this machine). Choosing again drops the note.
 function Save-RejectedSample($Item, [string]$BatchDir, [string]$Folder, [string]$Reason = '') {
     New-Item -ItemType Directory -Force -Path $Folder | Out-Null
     $info = [ordered]@{ run = (Split-Path $BatchDir -Leaf); id = $Item.Id; product_handle = [string]$Item.Row.product_handle; rating = [string]$Item.Row.rating
         body = [string]$Item.Row.body; decision = 'bad'; reason = $Reason.Trim(); decided_at = (Get-Date).ToString('o') }
     [IO.File]::WriteAllText((Join-Path $Folder 'sample.json'), (ConvertTo-Json -InputObject $info), [Text.UTF8Encoding]::new($false))
-}
-
-# Samples marked Bỏ that Gửi lỗi has not sent yet, oldest first.
-function Get-UnsentRejectedSamples([string]$ProjectRoot) {
-    $root = Join-Path (Get-SessionWorkspaceDir $ProjectRoot) 'rejected'
-    if (-not (Test-Path -LiteralPath $root)) { return @() }
-    return @(Get-ChildItem -LiteralPath $root -Directory | Where-Object { -not (Test-Path -LiteralPath (Join-Path $_.FullName '.sent')) } | Sort-Object LastWriteTime)
 }
 
 # Images still waiting for a decision in one run folder (0 when nothing to review).

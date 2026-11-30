@@ -52,7 +52,7 @@ $("#root").innerHTML = `
 
 const tabsEl = $("#tabs"), stage = $("#stage"), empty = $("#empty"), netview = $("#netview");
 const tabs = new Map(); // key = session -> { link, dot, name, frame, row, missing }
-let current = "", picked = false, settings = { openInTabs: true }, starting = [], refreshes = 0, view = "tabs";
+let current = "", picked = false, starting = [], refreshes = 0, view = "tabs";
 const keyOf = (t) => `${t.session}`;
 const remembered = () => store.get("pr.tabs.current");
 const hidden = new Set((() => { try { return JSON.parse(store.get("pr.tabs.hidden") || "[]"); } catch { return []; } })());
@@ -137,7 +137,7 @@ async function refresh() {
   try { data = await (await fetch("/shell/api/tabs", { cache: "no-store" })).json(); } catch { return; } // keep the tabs as they are on a hiccup
   if (data.error) return;
   const list = data.tabs || [];
-  settings = data.settings || settings; starting = data.starting || [];
+  starting = data.starting || [];
   const want = new Set(list.map(keyOf));
   let pruned = false;
   if (++refreshes > 3) for (const k of [...hidden]) if (!want.has(k) && !tabs.has(k)) { hidden.delete(k); pruned = true; }
@@ -214,16 +214,18 @@ async function openPicker() {
   const v = openWindow("Mở dự án trong tab", 480);
   const note = el("p", "muted", "Đang đọc danh sách dự án…");
   const list = el("div", "pick-list"); list.setAttribute("role", "listbox");
-  const opt = el("label", "check"), box = el("input"); box.type = "checkbox"; box.checked = !!settings.openInTabs; opt.append(box, el("span", "", "Mở phiên mới trong tab, không mở cửa sổ riêng"));
-  opt.title = "Bật (mặc định): nút Mở phiên trong Các phiên của mỗi tab mở phiên mới thành một tab ở đây. Tắt: mở cửa sổ riêng như trước. start-app.cmd --window luôn mở cửa sổ riêng.";
   const go = btn("Mở trong tab", "default"), shut = btn("Đóng", "outline");
   const foot = el("footer", "dlg-foot"); foot.append(shut, go);
-  v.body.append(el("span", "field-label", "Dự án"), list, note, opt); v.setFoot(foot);
-  shut.onclick = () => v.close();
-  box.onchange = async () => {
-    const r = await post("/shell/api/settings", { openInTabs: box.checked }).catch(() => null);
-    if (r) settings = r; else box.checked = !!settings.openInTabs;
+  const addWeb = btn("Thêm web mới", "outline");
+  addWeb.title = "Quét một web mới thành dự án (mở hộp thoại Quét web trong phiên đang chọn)";
+  addWeb.onclick = () => {
+    const key = tabs.has(current) && !tabs.get(current).link.hidden ? current : visible()[0]?.[0];
+    if (!key) return messageBox("Chưa có phiên nào đang mở: mở một dự án trước, rồi bấm Thêm web mới.", "Thêm web mới", ["OK"]);
+    v.close(); show(key);
+    try { tabs.get(key).frame.contentWindow.showScanDialog(); } catch { messageBox("Phiên chưa tải xong: thử lại sau vài giây.", "Thêm web mới", ["OK"]); }
   };
+  v.body.append(addWeb, el("span", "field-label", "Dự án"), list, note); v.setFoot(foot);
+  shut.onclick = () => v.close();
   const data = await fetch("/shell/api/projects", { cache: "no-store" }).then((x) => x.json()).catch(() => ({ projects: [] }));
   if (v.closed) return;
   const tabOf = (session) => [...tabs].find(([, t]) => t.row.session === session);
@@ -247,7 +249,7 @@ async function openPicker() {
   const act = async () => { const r = rows[sel]; if (!r) return; v.close(); await r.run(); };
   rows.forEach((r, i) => { const d = el("button", "pick" + (r.held ? " held" : ""), r.text); d.type = "button"; d.title = r.text; d.setAttribute("role", "option"); d.onclick = () => choose(i); d.ondblclick = act; list.append(d); });
   go.onclick = act;
-  note.textContent = rows.length ? "Dự án đang mở ở một phiên chỉ chuyển tới tab đó, không mở lần hai." : "Chưa có dự án nào. Tạo dự án bằng Quét web trong một tab.";
+  note.textContent = rows.length ? "Dự án đang mở ở một phiên chỉ chuyển tới tab đó, không mở lần hai." : "Chưa có dự án nào. Bấm Thêm web mới để quét web đầu tiên.";
   choose(rows.findIndex((r) => !r.held));
 }
 $("#plus").onclick = () => { closeDrawer(); openPicker(); };

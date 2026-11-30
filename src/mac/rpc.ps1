@@ -181,7 +181,6 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             }
             return @($finalUrls).Count
         }
-        'rejectedCount' { return @(Get-UnsentRejectedSamples $root).Count }
         'pruneMap' { [void](Use-QueueMutex $workspace.Root { Remove-ManualEntriesExcept $mapPath @(if (Test-Path $workspace.Queue) { Get-Content $workspace.Queue -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } }); $true }); return $true }
         # Nhập hàng loạt: problems by line, the links, and whether any row brings images (then src/import-batch.ps1 runs).
         'importParse' {
@@ -241,7 +240,6 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             return (Set-ProjectUsed $dir ([string]$A.url) ([bool]$A.used))
         }
         'openPath' { $p = [string]$A.path; New-Item -ItemType Directory -Force $p -ErrorAction SilentlyContinue | Out-Null; Open-SystemPath $p; return $true }
-        'revealPath' { if ($script:OnWindows) { Start-Process explorer.exe -ArgumentList ('/select,"' + [string]$A.path + '"') } else { & open -R ([string]$A.path) }; return $true }
         default { throw "Unknown command: $Cmd" }
     }
 }

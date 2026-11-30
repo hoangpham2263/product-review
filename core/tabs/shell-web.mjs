@@ -13,7 +13,7 @@ import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, mkdirSy
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listSessions, sessionWorkspace, projectBusyBy, readJsonFile, SESSION_RE } from "../setup/session.mjs";
-import { shellPort, shellBase, readTabsSettings, saveTabsSettings, startHeadlessSession } from "./shell-port.mjs";
+import { shellPort, shellBase, startHeadlessSession } from "./shell-port.mjs";
 import { COOKIE, clientIp, createAuth, lanIps, lanUrls, parseCookies, viaProxy } from "./kit/auth.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -148,7 +148,7 @@ function projectChoices(tabs) {
     const tab = tabs.find((t) => t.project === id) || tabs.find((t) => t.session === id);
     let holder = tab ? tab.session : null;
     if (holder === null) { const b = projectBusyBy(root, id, "\u0000", -1); if (b) holder = b.session; }
-    return { id, name: info.name || id, site: info.site || "", holder, holder_label: tab ? tab.label : holder !== null ? (holder || "mặc định") : "" };
+    return { id, name: info.name || id, holder };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 function hasOwnWindow(t) {
@@ -259,10 +259,9 @@ const server = createServer(async (req, res) => {
       const tabs = await snapshotTabs();
       let focus = null;
       if (focusNext !== null && tabs.some((t) => t.session === focusNext)) { focus = focusNext; focusNext = null; }
-      return send(res, 200, { tabs, focus, starting: [...starting.keys()], settings: readTabsSettings(root) });
+      return send(res, 200, { tabs, focus, starting: [...starting.keys()] });
     }
     if (path === "/shell/api/projects" && req.method === "GET") return send(res, 200, { projects: projectChoices(await liveTabs()) });
-    if (path === "/shell/api/settings" && req.method === "POST") { const b = await readBody(req); saveTabsSettings(root, { openInTabs: b.openInTabs === true }); return send(res, 200, readTabsSettings(root)); }
     if (path === "/shell/api/focus" && req.method === "POST") {
       const s = String((await readBody(req)).session ?? "").toLowerCase();
       if (s && !SESSION_RE.test(s)) return send(res, 400, { error: "Tên phiên không hợp lệ." });

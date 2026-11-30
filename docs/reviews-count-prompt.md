@@ -1,6 +1,6 @@
 # Reviews-count prompt (Claude Code reads the review number shown on each product page of a project)
 
-The only source of this prompt: the app ("Cập nhật số review" in the Dự án popup) and `buildPrompt({ mode: "reviews" })` in `core/setup/agent-run.mjs` read the `text` block below. Placeholders: `{{TOOL}}` = this tool's folder, `{{RUN}}` = the run id, `{{PROJECT}}` = the project id (folder under `workspace/projects/`), `{{OPTIONS}}` = this run's options (or "defaults"). Same fixed template as `docs/agent-prompt.md` and `docs/scan-prompt.md`: TASK, OPTIONS, TOOL, STEPS (numbered, 1:1 with the "Dự án" section of RUNBOOK.md), STOP IF, NEVER.
+The only source of this prompt: the app ("Cập nhật số review" in the Dự án card) and `buildPrompt({ mode: "reviews" })` in `core/setup/agent-run.mjs` read the `text` block below. Placeholders: `{{TOOL}}` = this tool's folder, `{{RUN}}` = the run id, `{{PROJECT}}` = the project id (folder under `workspace/projects/`), `{{OPTIONS}}` = this run's options (or "defaults"). Same fixed template as `docs/agent-prompt.md` and `docs/scan-prompt.md`: TASK, OPTIONS, TOOL, STEPS (numbered, 1:1 with the "Dự án" section of RUNBOOK.md), STOP IF, NEVER.
 
 It is READ ONLY and has no code that finds or parses numbers: Claude opens each link in the tool's own Chrome and reads the number the page itself shows, whatever widget or wording shows it; `src/scan.ps1 set-reviews` only stores the number Claude reports (and the time), `reviews-todo` only lists the links.
 

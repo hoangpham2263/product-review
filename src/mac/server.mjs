@@ -11,10 +11,10 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { createConfigApi } from "../../core/setup/config-api.mjs";
-import { createAgentRunner, checkExtensionProfile, buildPrompt, newRunId, readFlowAccount, FEATURE, CLAUDE_MODEL_GROUPS, CLAUDE_DEFAULT_MODEL, isClaudeModel, CLAUDE_EFFORTS, AGENT_BACKENDS, AGENT_TASK_KEY, AGY_EFFORTS, agyEffortOf, isAgyModel, listAgyModels, readAgentSettings } from "../../core/setup/agent-run.mjs";
-import { readBrowserEngine, BROWSER_ENGINES, isDevtoolsConnect, effectiveFlowBrowser, devtoolsNote } from "../../core/setup/browser-engine.mjs";
+import { createAgentRunner, checkExtensionProfile, newRunId, readFlowAccount, FEATURE, CLAUDE_MODEL_GROUPS, CLAUDE_DEFAULT_MODEL, isClaudeModel, CLAUDE_EFFORTS, AGENT_BACKENDS, AGY_EFFORTS, agyEffortOf, isAgyModel, listAgyModels, readAgentSettings } from "../../core/setup/agent-run.mjs";
+import { readBrowserEngine, BROWSER_ENGINES, isDevtoolsConnect, effectiveFlowBrowser } from "../../core/setup/browser-engine.mjs";
 import { readFlowBrowser, saveFlowBrowser, localChromeProfiles, tokenProfiles, saveExtensionToken, followFlowAccount } from "../../core/setup/flow-browser.mjs";
-import { currentSession, sessionLabel, sessionWorkspace, sharedWorkspace, registerSession, updateSession, unregisterSession, listSessions, lockHolder, releaseLocks, peekGroup, sessionTitle, profileLabelOf, projectBusyBy, setSessionProject, claimProjectFocus, readSeededJson, updateJsonLocked, SESSION_RE } from "../../core/setup/session.mjs";
+import { currentSession, sessionLabel, sessionWorkspace, sharedWorkspace, registerSession, updateSession, unregisterSession, listSessions, lockHolder, releaseLocks, peekGroup, sessionTitle, profileLabelOf, projectBusyBy, claimProjectFocus, readSeededJson, updateJsonLocked, SESSION_RE } from "../../core/setup/session.mjs";
 import { createFlowLogin, profileDirOf, profileGoogleAccounts, findChrome, flowOpenUrl, WINDOW_ARGS } from "../../core/setup/flow-login.mjs";
 import { PWSH, toolEnv, psFile, psCommand, killTree, appWindow, chooseFiles } from "../../core/platform.mjs";
 import { shellOrigin, shellBase, readTabsSettings, shellRunning, startHeadlessSession, openShellWithSession, focusInShell } from "../../core/tabs/shell-port.mjs";
@@ -416,7 +416,7 @@ function scanOfRun(runId) {
 // The agent's own Chrome profile (workspace/chrome-profile): the person signs in to Google Flow there by hand, never in their real Chrome.
 const flowLogin = createFlowLogin({ workspace: sharedWs, runActive: () => agent.isActive() });
 // Errors from the window, this server and PowerShell go to workspace/logs (app-errors.log as Write-AppError
-// writes it, mac-rpc.err.log), past 1 MB rolled over to *.old.log; Báo lỗi reads them.
+// writes it, mac-rpc.err.log), past 1 MB rolled over to *.old.log.
 mkdirSync(logs, { recursive: true });
 function logFile(name) {
   const file = join(logs, name);
@@ -539,18 +539,6 @@ async function startImport(text, folder) {
   const out = openSync(logFile("mac-import.log"), "a");
   imports.proc = spawn(PWSH, psFile(join(root, "src", "import-batch.ps1"), ["-File", imports.inputFile, "-Folder", folder, "-StatusFile", imports.statusFile]), { cwd: root, env: toolEnv, windowsHide: true, stdio: ["ignore", out, out] });
   imports.proc.on("exit", () => { imports.proc = null; rm(imports.inputFile, { force: true }).catch(() => {}); });
-  return true;
-}
-
-// ----- Báo lỗi: src/support-report.mjs in its own process (Codex may take 2 minutes); its output lines are the progress -----
-const errorsSend = { proc: null, outFile: join(logs, "send-errors-mac.out") };
-async function startSendErrors() {
-  if (errorsSend.proc) return false;
-  await rm(errorsSend.outFile, { force: true });
-  const out = openSync(errorsSend.outFile, "a");
-  errorsSend.proc = spawn(process.execPath, [join(root, "src", "support-report.mjs")], { cwd: root, env: toolEnv, windowsHide: true, stdio: ["ignore", out, out] });
-  errorsSend.proc.on("error", (error) => { appendFileSync(errorsSend.outFile, `error|${error.message.replace(/[\r\n|]/g, " ")}\n`); errorsSend.proc = null; });
-  errorsSend.proc.on("close", () => { errorsSend.proc = null; });
   return true;
 }
 
@@ -895,11 +883,6 @@ async function handle(req, res) {
     const status = await readFile(imports.statusFile, "utf8").then(JSON.parse).catch(() => null);
     return send(res, 200, { running: !!imports.proc, status });
   }
-  if (path === "/api/send-errors" && req.method === "POST") return (await startSendErrors()) ? send(res, 200, { ok: true }) : send(res, 409, { error: "Đang tạo báo cáo lỗi." });
-  if (path === "/api/send-errors" && req.method === "GET") {
-    const lines = (await readFile(errorsSend.outFile, "utf8").catch(() => "")).split("\n").map((l) => l.trim()).filter((l) => /^(step|sent|saved|error)\|/.test(l));
-    return send(res, 200, { running: !!errorsSend.proc, last: lines.at(-1) || "" });
-  }
   if (path === "/api/import" && req.method === "DELETE") { try { imports.proc?.kill("SIGKILL"); } catch {} return send(res, 200, { ok: true }); }
   if (path === "/api/run" && req.method === "POST") {
     try { await startRun(JSON.parse((await body(req)).toString("utf8") || "{}")); return send(res, 200, { ok: true }); }
@@ -981,11 +964,7 @@ async function handle(req, res) {
   }
 
   if (path === "/api/stop" && req.method === "POST") { stopRun(); return send(res, 200, { ok: true }); }
-  // Agent mode: prompt (filled), start, status (short sanitized progress), stop.
-  if (path === "/api/agent/prompt" && req.method === "GET") {
-    try { const runId = url.searchParams.get("run") || newRunId(); const eng = readBrowserEngine(workspace, sharedWs); return send(res, 200, { run: runId, prompt: (eng.engine === "devtools" ? devtoolsNote({ mode: "flow", connect: eng.connect }) : "") + buildPrompt({ toolRoot: root, run: runId, workspace }) }); }
-    catch (e) { return send(res, 500, { error: e.message }); }
-  }
+  // Agent mode: start, status (short sanitized progress), stop.
   if (path === "/api/agent/run" && req.method === "POST") {
     if (run.proc) return send(res, 409, { error: "Đang chạy." });
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");

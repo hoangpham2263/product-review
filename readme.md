@@ -12,6 +12,6 @@
 `start-app.cmd` mở app trong trình duyệt mặc định (cổng cố định 46119, đăng nhập bắt buộc, mật khẩu mặc định `admin123`: đổi trong Cấu hình > Mật khẩu). Mặc định app mở bằng IP máy này (`http://<IP>:46119/`) để máy khác trong mạng nội bộ vào được; `start-app.cmd --local` chỉ cho máy này. Máy khác không vào được: cho phép Node.js trên mạng riêng trong Windows Defender Firewall. `stop-app.cmd` tắt app. `--classic` / `--window` mở giao diện cũ.
 
 ## Nhiều cửa sổ (phiên)
-Mở thêm cửa sổ chạy dự án khác: nút "Các phiên" > "Mở cửa sổ mới" trong app, hoặc `start-app.cmd <tên-phiên>`. Mỗi phiên có hàng chờ, log và cổng riêng (`workspace-sessions/<tên>/`); cấu hình, danh sách dự án và ảnh nguồn dùng chung.
+Mở thêm cửa sổ chạy dự án khác: menu "Mở dự án" ở thanh bên của app, hoặc `start-app.cmd <tên-phiên>`. Mỗi phiên có hàng chờ, log và cổng riêng (`workspace-sessions/<tên>/`); cấu hình, danh sách dự án và ảnh nguồn dùng chung.
 
-Mở cửa sổ cho một dự án: "Các phiên" > chọn dự án. "Chuẩn bị trước" (popup Dự án) cho Claude chọn sẵn ảnh bối cảnh theo từng sản phẩm; "Thêm vào hàng chờ" sau đó lấy ngay từ kho đã chuẩn bị, chỉ phần thiếu mới cần Claude.
+Mở một dự án: menu "Mở dự án" ở thanh bên (cách duy nhất). "Chuẩn bị trước" (thẻ Dự án trong trang của phiên) cho Claude chọn sẵn ảnh bối cảnh theo từng sản phẩm; "Thêm vào hàng chờ" sau đó lấy ngay từ kho đã chuẩn bị, chỉ phần thiếu mới cần Claude.
