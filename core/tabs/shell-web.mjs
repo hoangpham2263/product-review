@@ -1,5 +1,5 @@
 // Product Review as a web app: ONE fixed port (core/tabs/shell-port.mjs, 46119 for this install; PR_SHELL_PORT only for a test shell) is the
-// single entry. It holds the login (core/tabs/auth.mjs, always required), serves the UI (src/web), lists the live sessions as tabs, and
+// single entry. It holds the login (core/tabs/kit/auth.mjs, always required), serves the UI (src/web), lists the live sessions as tabs, and
 // reverse-proxies each session's API under /s/<session>/ (default session = /s/_default/). Session servers (src/mac/server.mjs) are not touched:
 // they stay on their own loopback ports (47000-48019) and keep answering the agents, flow-pace.mjs, agent.ps1, launch.ps1 ... directly, no login.
 // `--lan` (or PR_HOST=0.0.0.0) only changes the bind address of THIS server; the login still applies and the Host/Origin checks learn the
@@ -13,7 +13,7 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listSessions, sessionWorkspace, projectBusyBy, readJsonFile, SESSION_RE } from "../setup/session.mjs";
 import { shellPort, shellBase, readTabsSettings, saveTabsSettings, startHeadlessSession } from "./shell-port.mjs";
-import { COOKIE, clientIp, createAuth, lanUrls, parseCookies, viaProxy } from "./auth.mjs";
+import { COOKIE, clientIp, createAuth, lanUrls, parseCookies, viaProxy } from "./kit/auth.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");

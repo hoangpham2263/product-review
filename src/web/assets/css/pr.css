@@ -26,35 +26,29 @@ html[data-nav="collapsed"] .hp-sidebar .tab-x { display: none; }
 .pick.on { border-color: var(--primary); background: var(--accent); }
 .pick.held { color: var(--muted-foreground); }
 
-/* ---------- dialogs: .prm-overlay > .prm-window (head / body / foot). One look for every dialog (hp-ecom DialogContent): overlay foreground 30% (dark black 60%), rounded-xl, border, header and footer bands, 36rem forms, 42rem long forms, 64rem wide previews. Border only, no shadow ---------- */
-.prm-overlay { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 1rem; background: color-mix(in srgb, var(--foreground) 30%, transparent); backdrop-filter: blur(8px); }
-html.dark .prm-overlay { background: rgb(0 0 0 / 60%); }
-.prm-window { --w: 36rem; --pad: 1.25rem; display: flex; flex-direction: column; width: min(var(--w), 100%); max-height: 100%; min-height: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: calc(var(--radius) * 1.4); background: var(--card); color: var(--card-foreground); }
-.prm-window.long { --w: 42rem; }
-.prm-window.wide { --w: 64rem; }
-@media (min-width: 40rem) { .prm-window { --pad: 1.5rem; } }
-.prm-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 0.75rem 1rem var(--pad); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 40%, transparent); flex: none; }
-.prm-head h2 { margin: 0; font-size: var(--fs-title); line-height: 1.375; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prm-body { display: flex; flex-direction: column; gap: 0.75rem; padding: var(--pad); overflow: auto; min-height: 0; font-size: var(--fs); }
-.prm-body > * { flex: none; }
-.prm-body.dropping { background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
-.prm-body.fill { display: flex; flex-direction: column; }
-.prm-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; }
-.prm-body > .prm-foot:last-child { margin: 0.25rem calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 0.875rem var(--pad); border-top: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 40%, transparent); }
-.prm-foot > .btn { height: 2.25rem; }
-.prm-foot > .btn[data-variant="default"] { order: 2; } /* Cancel (outline) on the left, the one primary on the right */
+/* ---------- dialogs: the kit's .dialog-overlay > .dialog-box (header / .dlg-body / footer.dlg-foot, bands from hp.css). Only what is Product Review's own is here: the three widths (36rem forms, 42rem long forms, 64rem wide previews), a scrolling body, a header with its close button, wrapping footer with the one primary on the right ---------- */
+.dialog-box.prm { --w: 36rem; width: min(var(--w), 100%); max-width: none; max-height: calc(100dvh - 2rem); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-auto-rows: auto; gap: 0; }
+.dialog-box.prm.long { --w: 42rem; }
+.dialog-box.prm.wide { --w: 64rem; }
+.dialog-box.prm:has(.dlg-body.dropping) { background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.dialog-box.prm > header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-right: 0.75rem; }
+.dialog-box.prm > header > h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog-box.prm .dlg-body { display: flex; flex-direction: column; gap: 0.75rem; margin: 0 calc(var(--dialog-pad) * -1); padding: var(--dialog-pad); overflow: auto; min-height: 0; }
+.dialog-box.prm:not(:has(> footer)) .dlg-body { margin-bottom: calc(var(--dialog-pad) * -1); }
+.dialog-box.prm .dlg-body > * { flex: none; }
+.dialog-box.prm > footer { flex-wrap: wrap; margin-top: 0; }
+.dialog-box.prm > footer > .btn[data-variant="default"] { order: 2; } /* Cancel (outline) on the left, the one primary on the right */
 .prm-text { margin: 0; white-space: pre-wrap; font-size: var(--fs); line-height: 1.5; user-select: text; }
+/* status text (kit .status-text[data-state]) on a block label: full sentences wrap */
+div.status-text { display: block; white-space: normal; }
 
 /* ---------- the session page ---------- */
 .pr-sync { display: grid; gap: 0.25rem; min-width: 0; }
 .pr-sync .label { font-size: var(--fs-s); color: var(--muted-foreground); overflow-wrap: anywhere; }
-.page-header .actions { flex-wrap: wrap; }
 .card > section.pad { padding: 1rem; display: grid; gap: 0.75rem; }
-.card > header .card-actions { flex-wrap: wrap; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .label { font-size: var(--fs); font-weight: 400; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
 .label.small { font-size: var(--fs-s); }
-.muted { color: var(--muted-foreground); }
 .nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pre { white-space: pre-line; }
 
@@ -210,14 +204,13 @@ table.usage th { color: var(--muted-foreground); }
 table.usage .sub { padding: 0; }
 table.usage .warn { color: var(--amber-700); }
 
-/* ---------- buttons: keep the tooltip reason on a disabled button; plain .btn = outline; .primary / .flat-error toggled by the app ---------- */
+/* ---------- buttons: keep the tooltip reason on a disabled button; plain .btn = outline; .accent toggled by the app ---------- */
 .btn:disabled { pointer-events: auto; cursor: not-allowed; }
 .btn:not([data-variant]) { border-color: var(--border); background: var(--background); background-image: none; color: var(--foreground); }
 .btn:not([data-variant]):hover:not(:disabled) { background: var(--muted); filter: none; }
-.btn.primary[data-variant] { border-color: transparent; background: var(--primary); background-image: var(--primary-gradient); color: var(--primary-foreground); }
 /* secondary emphasis = the kit's soft variant, for an action that matters but is not THE primary of the view */
-.btn.accent[data-variant] { border-color: color-mix(in srgb, var(--primary) 25%, transparent); background: color-mix(in srgb, var(--primary) 10%, transparent); background-image: none; color: var(--primary); }
-.btn.accent[data-variant]:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 20%, transparent); filter: none; }
+.btn.accent[data-variant] { border-color: color-mix(in srgb, var(--primary) 25%, transparent); background-color: color-mix(in srgb, var(--primary) 10%, transparent); background-image: var(--primary-gradient-soft); color: var(--primary); }
+.btn.accent[data-variant]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--primary) 20%, transparent); filter: none; }
 .runs { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: auto; min-height: 3.5rem; }
 .pr-sync:not(:has(> :not([hidden]))) { display: none; }
 .sessions-panel { position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 30; width: min(20rem, 92vw); padding: 0.75rem; background: var(--popover); }
@@ -232,5 +225,4 @@ table.usage .warn { color: var(--amber-700); }
 .topbar #menu { margin-right: 0.75rem; }
 .topbar #collapse { margin: 0 0.5rem 0 -0.5rem; color: var(--muted-foreground); }
 .topbar #collapse:hover { color: var(--foreground); }
-#prTokenRow .tok-row .pw-wrap { flex: 1 1 16rem; min-width: 0; width: auto; }
 .item .body > :empty { display: none; }

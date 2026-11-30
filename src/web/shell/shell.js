@@ -4,8 +4,6 @@
 // "Mở dự án" opens a project as a session, the choice of tab is remembered.
 import { $, esc, icon, post, toast } from "/app/ui.js";
 import { renderNetworkCards } from "/app/net-settings.js";
-import { ICONS } from "/js/icons.js";
-ICONS.monitor ||= "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />"; // Lucide monitor (the kit icons.js has no System icon)
 
 const THEMES = ["light", "dark", "system"], THEME_VI = { light: "Sáng", dark: "Tối", system: "Theo máy" };
 const themeNow = () => { const m = document.cookie.match(/(?:^|; )hp-theme=([^;]*)/); return THEMES.includes(m?.[1]) ? m[1] : "system"; };
@@ -66,7 +64,7 @@ $("#menu").onclick = () => { const o = document.documentElement.dataset.drawer =
 $("#scrim").onclick = closeDrawer;
 addEventListener("keydown", (e) => { if (e.key === "Escape" && document.documentElement.dataset.drawer === "open" && !stack.length) { closeDrawer(); $("#menu")?.focus(); } });
 matchMedia("(min-width: 64rem)").addEventListener("change", (e) => { if (e.matches) closeDrawer(); });
-$("#collapse").onclick = () => { const c = document.documentElement.dataset.nav === "collapsed"; document.documentElement.dataset.nav = c ? "" : "collapsed"; store.set("regen.nav", c ? "" : "collapsed"); };
+$("#collapse").onclick = () => { const c = document.documentElement.dataset.nav === "collapsed"; document.documentElement.dataset.nav = c ? "" : "collapsed"; store.set(window.__navKey, c ? "" : "collapsed"); };
 $("#theme").onclick = () => { const next = THEMES[(THEMES.indexOf(themeNow()) + 1) % 3]; applyTheme(next); $("#theme").innerHTML = themeIcon(); $("#theme").title = `Giao diện: ${THEME_VI[next]}`; };
 $("#logout").onclick = async () => { await post("/shell/api/logout"); location.href = "/login"; };
 
@@ -151,15 +149,15 @@ async function refresh() {
   paint();
 }
 
-// ----- dialogs (the same classes as the app's own: .prm-*) -----
+// ----- dialogs (the kit's .dialog-overlay > .dialog-box, as in the app) -----
 const stack = [];
 function openWindow(title, width = 440) {
-  const overlay = el("div", "prm-overlay"), win = el("div", "prm-window"), head = el("div", "prm-head"), close = el("button", "btn"); close.type = "button"; close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.innerHTML = icon("x"); close.setAttribute("aria-label", "Đóng");
+  const overlay = el("div", "dialog-overlay"), win = el("div", "dialog-box prm"), head = el("header"), close = el("button", "btn"); close.type = "button"; close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.innerHTML = icon("x"); close.setAttribute("aria-label", "Đóng");
   head.append(el("h2", "", title), close);
-  const body = el("div", "prm-body");
+  const body = el("section", "dlg-body");
   win.classList.toggle("long", width > 480 && width <= 820); win.classList.toggle("wide", width > 820); win.setAttribute("role", "dialog"); win.setAttribute("aria-modal", "true"); win.setAttribute("aria-label", title);
   win.append(head, body); overlay.append(win); document.body.append(overlay);
-  const v = { body, win, closed: false, onClose: null };
+  const v = { body, win, setFoot: (f) => win.append(f), closed: false, onClose: null };
   v.close = () => { if (v.closed) return; v.closed = true; overlay.remove(); stack.splice(stack.indexOf(v), 1); v.onClose?.(); };
   close.onclick = () => v.close();
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) v.close(); });
@@ -172,9 +170,9 @@ function messageBox(text, title, buttons) {
   return new Promise((resolve) => {
     const v = openWindow(title || "Product Review", 420);
     let answer = -1;
-    const bar = el("div", "prm-foot");
+    const bar = el("footer", "dlg-foot");
     buttons.forEach((label, i) => { const b = btn(label, i === 0 ? "default" : "outline"); b.onclick = () => { answer = i; v.close(); }; bar.append(b); });
-    v.body.append(el("p", "prm-text", text), bar);
+    v.body.append(el("p", "prm-text", text)); v.setFoot(bar);
     v.onClose = () => resolve(answer);
     bar.firstChild.focus();
   });
@@ -212,8 +210,8 @@ async function openPicker() {
   const opt = el("label", "check"), box = el("input"); box.type = "checkbox"; box.checked = !!settings.openInTabs; opt.append(box, el("span", "", "Mở phiên mới trong tab, không mở cửa sổ riêng"));
   opt.title = "Bật (mặc định): nút Mở phiên trong Các phiên của mỗi tab mở phiên mới thành một tab ở đây. Tắt: mở cửa sổ riêng như trước. start-app.cmd --window luôn mở cửa sổ riêng.";
   const go = btn("Mở trong tab", "default"), shut = btn("Đóng", "outline");
-  const foot = el("div", "prm-foot"); foot.append(shut, go);
-  v.body.append(el("span", "field-label", "Dự án"), list, note, opt, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(shut, go);
+  v.body.append(el("span", "field-label", "Dự án"), list, note, opt); v.setFoot(foot);
   shut.onclick = () => v.close();
   box.onchange = async () => {
     const r = await post("/shell/api/settings", { openInTabs: box.checked }).catch(() => null);

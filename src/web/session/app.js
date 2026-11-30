@@ -31,8 +31,15 @@ function el(tag, cls = "", props = {}) {
 }
 // Layout is real flex / grid (hp.css + pr.css); nothing is positioned by pixel.
 const label = (text, cls = "") => el("div", "label " + cls, { text });
+// Status colour through the kit's .status-text[data-state]: the colour token picks the state; no colour = plain text (kit has no neutral state).
+const TONES = [["--primary", "running"], ["--emerald", "ok"], ["--destructive", "error"], ["--amber", "waiting"], ["--muted", "idle"]];
+function tone(node, color) {
+  const state = TONES.find(([k]) => String(color || "").includes(k));
+  node.classList.toggle("status-text", !!state);
+  if (state) node.dataset.state = state[1]; else delete node.dataset.state;
+}
 const button = (text, primary = false) => {
-  const b = el("button", "btn" + (primary ? " primary" : ""), { text, type: "button" });
+  const b = el("button", "btn", { text, type: "button" });
   b.dataset.variant = primary ? "default" : "outline";
   return b;
 };
@@ -122,21 +129,21 @@ function shortUrl(link) {
 // own buttons in the body. Width is a maximum (w px), never a fixed size: it shrinks to the page, so every control stays reachable at 320 px.
 const stack = [];
 function openWindow(title, w, h, { white = false } = {}) {
-  const modal = el("div", "prm-overlay");
-  const win = el("div", "prm-window");
-  const bar = el("div", "prm-head");
+  const modal = el("div", "dialog-overlay");
+  const win = el("div", "dialog-box prm");
+  const bar = el("header");
   const close = el("button", "btn", { type: "button" });
   close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.setAttribute("aria-label", "Đóng"); close.title = "Đóng";
   close.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
   bar.append(el("h2", "", { text: title }), close);
-  const body = el("div", "prm-body");
-  // Three widths only (hp-ecom): forms 36rem, long forms 42rem, wide previews 64rem (see pr.css .prm-window).
+  const body = el("section", "dlg-body");
+  // Three widths only (hp-ecom): forms 36rem, long forms 42rem, wide previews 64rem (see pr.css .dialog-box.prm).
   win.classList.toggle("long", w > 480 && w <= 820); win.classList.toggle("wide", w > 820);
   win.setAttribute("role", "dialog"); win.setAttribute("aria-modal", "true"); win.setAttribute("aria-label", title);
   win.append(bar, body);
   modal.append(win);
   document.body.append(modal);
-  const view = { body, win, onClose: null, closed: false, cancel: null };
+  const view = { body, win, setFoot: (f) => win.append(f), onClose: null, closed: false, cancel: null };
   view.close = () => {
     if (view.closed) return;
     view.closed = true;
@@ -176,7 +183,7 @@ function dropMenu(anchor, items) {
 function messageBox(text, title = "", buttons = ["OK"], labels = {}) {
   return new Promise((resolve) => {
     const view = openWindow(title || "Product Review", 440);
-    const bar = el("div", "prm-foot");
+    const bar = el("footer", "dlg-foot");
     const names = { OK: "OK", Yes: "Yes", No: "No", ...labels };
     let answer = buttons.includes("No") ? "No" : "OK";
     buttons.forEach((b, i) => {
@@ -185,7 +192,7 @@ function messageBox(text, title = "", buttons = ["OK"], labels = {}) {
       btn.onclick = () => { answer = b; view.close(); };
       bar.append(btn);
     });
-    view.body.append(el("p", "prm-text", { text }), bar);
+    view.body.append(el("p", "prm-text", { text })); view.setFoot(bar);
     view.onClose = () => resolve(answer);
     bar.firstChild.focus();
   });
@@ -281,7 +288,7 @@ function buildMain() {
     if (isNew) {
       const problem = nameProblem();
       ui.nameHint.textContent = ui.sessionName.value.trim() && problem ? problem : "Chữ thường a-z, số 0-9 và dấu -, tối đa 30 ký tự.";
-      ui.nameHint.style.color = ui.sessionName.value.trim() && problem ? "var(--destructive)" : "var(--muted-foreground)";
+      tone(ui.nameHint, ui.sessionName.value.trim() && problem ? "var(--destructive)" : "var(--muted-foreground)");
       ui.sessionName.style.borderColor = ui.sessionName.value.trim() && problem ? "var(--destructive)" : "";
       ui.btnSessionOpen.textContent = "Mở cửa sổ"; ui.btnSessionOpen.disabled = !!problem; ui.btnSessionOpen.title = problem;
       return;
@@ -321,7 +328,7 @@ function buildMain() {
 
   // Stat cards: queue size, progress of the run, state (read from what the page already knows; they change nothing).
   const stat = (key, text, iconPath) => {
-    const s = el("div", "stat");
+    const s = el("div", "stat no-foot");
     s.innerHTML = `<div class="row1"><span class="lbl"></span><span class="chipi"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPath}</svg></span></div><div class="num">–</div>`;
     s.querySelector(".lbl").textContent = text;
     ui["stat" + key] = s.querySelector(".num");
@@ -443,7 +450,7 @@ function syncResult(rs) {
   if (!r || ui.resultDismissed === r.key || ui.resultKey === r.key) return;
   showResult(r);
 }
-function setStatus(text, color) { ui.lblStatus.textContent = text; ui.lblStatus.style.color = color || "var(--muted-foreground)"; }
+function setStatus(text, color) { ui.lblStatus.textContent = text; tone(ui.lblStatus, color || "var(--muted-foreground)"); }
 function countUrls() { return new Set(state.rows.map((r) => r.url.trim()).filter(Boolean)).size; }
 function updateStatus() { if (!run.active) setStatus(`Sẵn sàng • ${countUrls()} sản phẩm`); updateStats(); }
 function updateStats() {
@@ -503,7 +510,7 @@ async function refreshLinkStates() {
     if (!status || !status.isConnected) return renderRows();
     const st = row.stage || rowStatus(row);
     if (status.textContent !== st.text) status.textContent = st.text;
-    status.style.color = st.color;
+    tone(status, st.color);
   }
 }
 setInterval(refreshLinkStates, 4000);
@@ -536,7 +543,7 @@ function renderRows() {
     pic.set(rowStatus(row).image);
     // Wide enough for the longest stage ("◔ Đang tạo ảnh, lượt gửi 1/3").
     const status = label(st.text, "qstatus");
-    status.style.color = st.color;
+    tone(status, st.color);
     statusOf.set(row, status);
     const open = small(button("Xem / sửa"));
     const remove = small(button("×"));
@@ -608,7 +615,7 @@ async function refreshRunLine() {
   ui.runLine.title = lines.join("\n");
   showOtherProgress(rs);
   syncResult(rs);
-  ui.runLine.style.color = rs.running && rs.running.length ? "var(--primary)" : !rs.last ? "var(--muted-foreground)" : rs.last.status === "done" ? "var(--emerald-700)" : rs.last.status === "stopped" ? "var(--muted-foreground)" : "var(--destructive)";
+  tone(ui.runLine, rs.running && rs.running.length ? "var(--primary)" : !rs.last ? "var(--muted-foreground)" : rs.last.status === "done" ? "var(--emerald-700)" : rs.last.status === "stopped" ? "var(--muted-foreground)" : "var(--destructive)");
   return rs;
 }
 setInterval(refreshRunLine, 3000);
@@ -697,8 +704,8 @@ function showImagePreview(path, title) {
   pic.set(path);
   const close = button("Đóng");
   close.onclick = view.close;
-  const foot = el("div", "prm-foot"); foot.append(close);
-  view.body.append(pic, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(close);
+  view.body.append(pic); view.setFoot(foot);
   close.focus();
 }
 
@@ -723,7 +730,7 @@ function showLibraryPicker() {
     sync.classList.add("has-chevron");
     const count = label("", "muted"); count.style.flex = "1 1 14rem";
     const note = label("");
-    note.style.color = "var(--destructive)";
+    tone(note, "var(--destructive)");
     // Background loading shows on a thin bar along the top of the grid: running while the library listing loads,
     // then filling as the thumbnails arrive.
     const loadBar = el("div", "progress");
@@ -732,8 +739,8 @@ function showLibraryPicker() {
     const grid = el("div", "box flowgrid"); grid.style.height = "min(52vh, 25rem)";
     const add = button("Thêm", true), cancel = button("Hủy");
     add.disabled = true;
-    const foot = el("div", "prm-foot"); foot.append(add, cancel);
-    view.body.append(rowOf(groups, isDefault, sync, count), loadBar, grid, note, foot);
+    const foot = el("footer", "dlg-foot"); foot.append(add, cancel);
+    view.body.append(rowOf(groups, isDefault, sync, count), loadBar, grid, note); view.setFoot(foot);
     let files = [], shown = 0, result = [], all = [], syncing = false, loads = 0, listing = false, summary = "";
     const picked = new Map();
     view.onClose = () => resolve(result);
@@ -795,7 +802,7 @@ function showLibraryPicker() {
     const load = async () => {
       const token = ++loads;
       clearGrid(); picked.clear(); files = []; listing = false; summary = "";
-      note.style.color = "var(--destructive)";
+      tone(note, "var(--destructive)");
       note.textContent = "";
       if (!groups.value) return refreshCount();
       const group = groups.value;
@@ -806,7 +813,7 @@ function showLibraryPicker() {
       const next = await api("sourceFiles", { group }).catch(() => ({ Files: files, Error: "Không kết nối được kho ảnh (mạng). Đang hiện ảnh có trên máy." }));
       if (token !== loads) return;
       listing = false;
-      note.style.color = "var(--destructive)";
+      tone(note, "var(--destructive)");
       note.textContent = next.Error || "";
       const nextFiles = list(next.Files);
       if (nextFiles.length !== files.length || nextFiles.some((f) => !f.local)) {
@@ -820,7 +827,7 @@ function showLibraryPicker() {
     // Tải về máy runs in the background of the main window (progress in its header); this window stays usable.
     const runSync = async (names) => {
       if (!names.length) return;
-      note.style.color = "var(--muted-foreground)";
+      tone(note, "var(--muted-foreground)");
       note.textContent = (await startSync(names)) ? "Đang tải ngầm, xem tiến độ ở thanh trên cùng. Vẫn làm việc bình thường." : "Đang có một lượt tải về máy, đợi xong rồi bấm lại.";
     };
     sync.onclick = () => dropMenu(sync, [
@@ -878,13 +885,13 @@ function showScanDialog() {
   const stop = button("Dừng");
   const close = button("Đóng");
   const form = gridOf("scan-form", field("Link trang chủ của web", siteBox), field("Hoặc chọn dự án có sẵn", projectBox), field("Tối đa", maxBox));
-  const foot = el("div", "prm-foot"); start.style.order = "2"; stop.style.order = "2"; close.style.order = "2";
+  const foot = el("footer", "dlg-foot"); start.style.order = "2"; stop.style.order = "2"; close.style.order = "2";
   const gap = el("span"); gap.style.flex = "1 1 auto"; gap.style.order = "1";
   foot.append(openDir, toImport, gap, start, stop, close);
-  view.body.append(hint, form, log, status, foot);
+  view.body.append(hint, form, log, status); view.setFoot(foot);
   openDir.hidden = toImport.hidden = true; stop.disabled = true;
   let timer = null, scan = null, startedAt = 0;
-  const say = (text, color = "") => { status.style.color = color; status.textContent = text; };
+  const say = (text, color = "") => { tone(status, color); status.textContent = text; };
   const clock = () => { const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   // Quét web uses the main runner (one run per window, the server refuses it during Bắt đầu): the button says so instead of failing on click.
   const setBusy = (on) => { start.disabled = on || run.active; start.title = !on && run.active ? "Đang chạy — Quét web dùng bộ chạy chính (một lượt một lần): chờ lượt tạo ảnh xong hoặc bấm Dừng." : ""; stop.disabled = !on; siteBox.readOnly = maxBox.readOnly = on; projectBox.disabled = on; };
@@ -1052,7 +1059,7 @@ function showProjectsDialog(pick = "") {
   // A window opened for a project (session named after it) shows only that project.
   // A window opened for a project stays on it; otherwise the popup opens on the FOCUSED project (or "Lẻ") and changing it is a change of the window's focus.
   const lockedProject = sessionState.locked ? sessionState.project : "";
-  const say = (text, color = "") => { status.style.color = color; status.textContent = text; };
+  const say = (text, color = "") => { tone(status, color); status.textContent = text; };
   const clock = () => { const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const KIND = { scan: "Đang quét cập nhật", reviews: "Đang đọc số review trên các trang sản phẩm", queue: "Đang thêm sản phẩm vào hàng chờ (chọn ảnh bối cảnh cho từng sản phẩm)", prep: "Đang chuẩn bị trước ảnh bối cảnh cho các sản phẩm", index: "Đang gắn nhãn kho ảnh (AI xem ảnh ghép, mỗi ảnh một lần)" };
   // Changing this window's project is refused while any run of it goes (POST /api/session/project: agent or light runner): the list and Bỏ chọn dự án say why.
@@ -1340,11 +1347,11 @@ async function showProductDialog(target = null) {
   const headRow = rowOf(label("Ảnh gốc", "muted"), label("Ảnh review của ảnh gốc đó", "muted")); headRow.style.gap = "1.5rem";
   rowsBox.style.height = "min(40vh, 22rem)";
   status.style.flex = "1 1 12rem";
-  const foot = el("div", "prm-foot"); foot.append(status, save, cancel);
-  b.append(field("Link sản phẩm", urlBox), headRow, rowsBox, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(status, save, cancel);
+  b.append(field("Link sản phẩm", urlBox), headRow, rowsBox); view.setFoot(foot);
   view.cancel = view.close;
   cancel.onclick = view.close;
-  const fail = (e) => { status.textContent = e.message; status.style.color = "var(--destructive)"; };
+  const fail = (e) => { status.textContent = e.message; tone(status, "var(--destructive)"); };
 
 
   // Paste and drop go to the row last used; -1 means "a new product image".
@@ -1424,10 +1431,10 @@ async function showProductDialog(target = null) {
     rowsBox.replaceChildren(...rows, addRow);
     const reviews = products.reduce((n, p) => n + p.scenes.length, 0);
     const missing = products.filter((p) => !p.scenes.length).length;
-    if (!url) { status.textContent = "Chưa có link"; status.style.color = "var(--muted-foreground)"; }
-    else if (!products.length) { status.textContent = "● Chưa có ảnh"; status.style.color = "var(--amber-700)"; }
-    else if (missing) { status.textContent = `● ${missing} ảnh gốc chưa có ảnh review`; status.style.color = "var(--amber-700)"; }
-    else { status.textContent = `● ${products.length} ảnh gốc · ${reviews} ảnh review → ${reviews} ảnh kết quả`; status.style.color = "var(--emerald-700)"; }
+    if (!url) { status.textContent = "Chưa có link"; tone(status, "var(--muted-foreground)"); }
+    else if (!products.length) { status.textContent = "● Chưa có ảnh"; tone(status, "var(--amber-700)"); }
+    else if (missing) { status.textContent = `● ${missing} ảnh gốc chưa có ảnh review`; tone(status, "var(--amber-700)"); }
+    else { status.textContent = `● ${products.length} ảnh gốc · ${reviews} ảnh review → ${reviews} ảnh kết quả`; tone(status, "var(--emerald-700)"); }
   };
   // Clipboard: an image goes to the active row (or becomes a product image when none); text in the link box stays text.
   // Nút Dán: images from the clipboard (the browser asks once for clipboard access).
@@ -1507,10 +1514,10 @@ function showBulkDialog(preset = null) {
   const save = button("Nhập", true);
   const cancel = button("Hủy");
   text.rows = 14;
-  const foot = el("div", "prm-foot"); foot.append(save, cancel);
-  view.body.append(hint, rowOf(pick), text, bar, status, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(save, cancel);
+  view.body.append(hint, rowOf(pick), text, bar, status); view.setFoot(foot);
   let timer = null, folder = "";
-  const fail = (message) => { status.style.color = "var(--destructive)"; status.textContent = message; };
+  const fail = (message) => { tone(status, "var(--destructive)"); status.textContent = message; };
   const busy = (on) => { text.readOnly = on; save.disabled = on; pick.disabled = on; bar.hidden = !on; };
   pick.onclick = async () => {
     try {
@@ -1523,7 +1530,7 @@ function showBulkDialog(preset = null) {
         text.value = await api("importFile", { path });
         folder = path.slice(0, path.lastIndexOf("/"));
       }
-      status.style.color = ""; status.textContent = "";
+      tone(status, ""); status.textContent = "";
     } catch (err) { fail(err.message); }
   };
   // Kéo thả the product-import folder: products.csv is read here, the images/ files are copied for the import.
@@ -1539,7 +1546,7 @@ function showBulkDialog(preset = null) {
     if (zip) {
       // A packed product-import folder (.zip like the sample, .rar, .7z): unpacked by the app, then read like the folder.
       try {
-        status.style.color = ""; status.textContent = "Đang giải nén…";
+        tone(status, ""); status.textContent = "Đang giải nén…";
         const up = await fetch(`/api/upload?import=${Date.now().toString(36)}&name=${encodeURIComponent(zip.name)}`, { method: "POST", body: await fileOf(zip) }).then((x) => x.json());
         if (!up.path) throw new Error(up.error || "Chưa nhận được file nén.");
         const r = await api("importArchive", { path: up.path });
@@ -1558,7 +1565,7 @@ function showBulkDialog(preset = null) {
       const files = images ? (await entries(images)).filter((x) => x.isFile && /\.(jpe?g|png)$/i.test(x.name)) : [];
       if (!files.length) throw new Error("Thư mục images/ chưa có ảnh JPG/PNG.");
       const id = Date.now().toString(36);
-      status.style.color = ""; folder = "";
+      tone(status, ""); folder = "";
       for (let i = 0; i < files.length; i++) {
         status.textContent = `Đang chép ảnh ${i + 1}/${files.length}…`;
         const r = await fetch(`/api/upload?import=${id}&name=${encodeURIComponent(files[i].name)}`, { method: "POST", body: await fileOf(files[i]) }).then((x) => x.json());
@@ -1580,7 +1587,7 @@ function showBulkDialog(preset = null) {
     text.value = ["# Ảnh chưa nhập được (sửa rồi nhập lại các dòng này):", ...failed.map((f) => `# Dòng ${f.line}: ${f.image} - ${f.reason}`)].join("\n");
   };
   save.onclick = async () => {
-    status.style.color = ""; status.textContent = "";
+    tone(status, ""); status.textContent = "";
     try {
       if (!text.value.trim()) throw new Error("Dán link hoặc bảng nhập trước.");
       const parsed = await api("importParse", { text: text.value, folder });
@@ -1610,7 +1617,7 @@ function showBulkDialog(preset = null) {
       try {
         text.value = await api("importFile", { path: preset.csv });
         folder = preset.csv.slice(0, preset.csv.lastIndexOf("/"));
-        status.style.color = ""; status.textContent = "Đã nạp bảng quét. Dòng used = T được bỏ qua. Bấm Nhập.";
+        tone(status, ""); status.textContent = "Đã nạp bảng quét. Dòng used = T được bỏ qua. Bấm Nhập.";
       } catch (err) { fail(err.message); }
     })();
   }
@@ -1648,8 +1655,8 @@ async function showReviewDialog() {
   // Export never opens anything by itself; this opens the folder of the Loox files (the same as Mở kết quả on the main screen).
   const openBtn = button("Mở thư mục xuất");
   openBtn.onclick = () => api("openPath", { path: state.exports });
-  const foot = el("div", "prm-foot"); foot.append(status, openBtn, exportBtn);
-  b.append(rowOf(heading, pickAll, pickNone), runsBox, grip, hint, flow, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(status, openBtn, exportBtn);
+  b.append(rowOf(heading, pickAll, pickNone), runsBox, grip, hint, flow); view.setFoot(foot);
   try { const h = Number(localStorage.getItem("pr.reviewRunsHeight")); if (Number.isFinite(h) && h >= 60) setRunsHeight(h); else localStorage.removeItem("pr.reviewRunsHeight"); } catch {}
   let items = [], runs = [];
   const chosen = () => runs.filter((r) => r.input.checked).map((r) => r.path);
@@ -1790,8 +1797,8 @@ function showReviewPreview(item, decide) {
   const left = el("div", "col"); left.append(original, product, sceneLabel, scene);
   const right = el("div", "col"); right.append(resultLabel, result);
   state_.style.flex = "1 1 12rem";
-  const foot = el("div", "prm-foot"); foot.append(state_, keep, textOnly, skip);
-  b.append(gridOf("review-pics", left, right), body, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(state_, keep, textOnly, skip);
+  b.append(gridOf("review-pics", left, right), body); view.setFoot(foot);
 }
 
 // ----- Cấu hình: core/setup/page.html; "← Quay lại" comes back here -----
@@ -1808,8 +1815,8 @@ function showUpdateDialog() {
   go.hidden = true;
   close.onclick = () => { if (!close.disabled) view.close(); };
   view.cancel = close.onclick;
-  const foot = el("div", "prm-foot"); foot.append(go, close);
-  view.body.append(status, bar, foot);
+  const foot = el("footer", "dlg-foot"); foot.append(go, close);
+  view.body.append(status, bar); view.setFoot(foot);
   const current = state.version || "bản hiện tại";
   let next = "";
   const check = async () => {
@@ -1897,7 +1904,7 @@ function updateRunDisplay() {
   for (const row of state.rows) {
     const status = statusOf.get(row), st = row.stage || rowStatus(row);
     if (status.textContent !== st.text) status.textContent = st.text;
-    status.style.color = st.color;
+    tone(status, st.color);
   }
 }
 const usage = { quota: "Hạn mức: đang lấy…", at: 0, reading: false };
@@ -1940,7 +1947,7 @@ function updateModelLine() {
   const engine = modelInfo.claude?.browserEngine === "devtools" ? " · Trình duyệt: Chrome DevTools" : "";
   ui.lblModel.textContent = `Review: ${cfg.reviewAi !== "auto" ? TEXT_NAMES[cfg.reviewAi] : flowRun ? IMAGE_NAMES[image] : "Codex"} · Ảnh: ${IMAGE_NAMES[image]} · Luồng ${cfg.threads} · ${parts.join("  |  ")}${engine}${warn}`;
   ui.lblModel.title = ui.lblModel.textContent + "\nBấm để đổi trong Cấu hình";
-  ui.lblModel.style.color = warn ? "var(--amber-700)" : "var(--muted-foreground)";
+  tone(ui.lblModel, warn ? "var(--amber-700)" : "var(--muted-foreground)");
 }
 async function refreshModelInfo() {
   try { const r = await (await fetch("/api/run-settings")).json(); modelInfo.claude = r; } catch {}
@@ -2307,7 +2314,7 @@ async function pollSync() {
   ui.syncLabel.textContent = ok
     ? `✓ Đã tải về máy ${s.groups.length > 1 ? `${ok} danh mục` : s.group}: ${formatCount(s.total)} ảnh (vừa tải ${formatCount(s.downloaded)})${failed.length ? ` · chưa tải được: ${failed.join(", ")}` : ""}`
     : `Chưa tải được về máy: ${failed.join(", ")}. Kiểm tra mạng và mật khẩu app.`;
-  ui.syncLabel.style.color = failed.length ? "var(--destructive)" : "var(--emerald-700)";
+  tone(ui.syncLabel, failed.length ? "var(--destructive)" : "var(--emerald-700)");
   syncView.hide = setTimeout(() => { ui.syncLabel.hidden = true; }, 12000);
 }
 

@@ -1,24 +1,34 @@
-// Access control for Regen Image. The UI and every API route ALWAYS need a login (localhost and LAN alike).
-// Default bind 127.0.0.1; LAN mode (REGEN_HOST=0.0.0.0 or `--lan`) only changes the bind address, never the login rule.
-// Secrets (session key + scrypt password hash) live in workspace/secrets/auth.json (gitignored). Nothing here logs a secret.
+// Access control. The UI and every API route ALWAYS need a login (localhost and LAN alike).
+// Default bind 127.0.0.1; LAN mode (<hostEnv> or `--lan`) only changes the bind address, never the login rule.
+// Secrets (session key + scrypt password hash) live in <workspace>/<secretsDir>/<authFile> (gitignored). Nothing here logs a secret.
 // First run seeds the file with the documented default password; only its salted scrypt hash is kept in source (never the plain text).
+// PORTABLE: everything specific to one tool is in the APP block below. A copy in another tool edits only that block.
+const APP = {
+  cookie: "pr_session",           // session cookie name
+  hostEnv: "PR_HOST",            // env var that sets the bind address (0.0.0.0 = LAN mode)
+  lanFlag: "--lan",              // command-line flag for LAN mode
+  secretsDir: "secrets",         // folder inside the workspace (workspace/secrets)
+  authFile: "auth.json",
+  sessionHours: 12,
+  defaultSalt: "567bb58a1087b34aab1942cfa510556b",  // first-run password (documented in the README), salted scrypt hash only
+  defaultHash: "d46cd1a0e0c9a5ebc48e806779951a01074b413a8e3389dd0b4bb90ed09d9bfc",
+};
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 
-export const COOKIE = "regen_session";
-const SESSION_MS = 12 * 3600 * 1000;
-const DEFAULT_SALT = "567bb58a1087b34aab1942cfa510556b", DEFAULT_HASH = "d46cd1a0e0c9a5ebc48e806779951a01074b413a8e3389dd0b4bb90ed09d9bfc";
+export const COOKIE = APP.cookie;
+const SESSION_MS = APP.sessionHours * 3600 * 1000;
 
 export function createAuth(workspace, env = process.env, argv = process.argv) {
-  const file = join(workspace, "secrets", "auth.json");
+  const file = join(workspace, APP.secretsDir, APP.authFile);
   const read = () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return {}; } };
   const write = (v) => { mkdirSync(dirname(file), { recursive: true }); const t = `${file}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(v), { mode: 0o600 }); renameSync(t, file); };
-  if (!read().hash) write({ hash: DEFAULT_HASH, salt: DEFAULT_SALT, key: randomBytes(32).toString("hex"), isDefault: true });
+  if (!read().hash) write({ hash: APP.defaultHash, salt: APP.defaultSalt, key: randomBytes(32).toString("hex"), isDefault: true });
 
-  const lan = env.REGEN_HOST ? !["127.0.0.1", "localhost", "::1"].includes(env.REGEN_HOST) : argv.includes("--lan");
-  const host = env.REGEN_HOST || (lan ? "0.0.0.0" : "127.0.0.1");
+  const bindEnv = env[APP.hostEnv], lan = bindEnv ? !["127.0.0.1", "localhost", "::1"].includes(bindEnv) : argv.includes(APP.lanFlag);
+  const host = bindEnv || (lan ? "0.0.0.0" : "127.0.0.1");
   const hash = (pw, salt) => scryptSync(String(pw), Buffer.from(salt, "hex"), 32);
   const checkPassword = (pw) => { const a = read(); if (!a.hash) return false; const got = hash(pw, a.salt), want = Buffer.from(a.hash, "hex"); return got.length === want.length && timingSafeEqual(got, want); };
   function setPassword(pw) {
