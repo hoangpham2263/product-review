@@ -732,7 +732,12 @@ switch ($Command) {
             # The links to read next (never checked first). Claude opens each one and reports the number it sees with set-reviews.
             $dir = Get-ScanDir $ProjectId
             $todo = @(Get-ReviewsTodo $dir $Limit)
-            Write-ScanJson ([ordered]@{ project = $ProjectId; count = $todo.Count; never_checked = @($todo | Where-Object { -not $_.reviews_checked_at }).Count; links = $todo })
+            # pending = links still to read in this round: never checked, or (when reviews-remaining.json is fresh) not checked since it was written. The app uses it to start the agent again while it falls.
+            $remFile = Join-Path $dir 'reviews-remaining.json'
+            $stampOf = $null
+            if ((Test-Path -LiteralPath $remFile) -and (((Get-Date) - (Get-Item -LiteralPath $remFile).LastWriteTime).TotalHours -lt 6)) { $stampOf = (Get-Item -LiteralPath $remFile).LastWriteTime.ToString('yyyy-MM-ddTHH:mm:ss') }
+            $pending = @($todo | Where-Object { (-not [string]$_.reviews_checked_at) -or ($stampOf -and ([string]$_.reviews_checked_at -lt $stampOf)) }).Count
+            Write-ScanJson ([ordered]@{ project = $ProjectId; count = $todo.Count; pending = $pending; never_checked = @($todo | Where-Object { -not $_.reviews_checked_at }).Count; links = $todo })
         }
         'set-reviews' {
             # Stores the review number Claude read on the product page (and, when it saw them, the rating and where it is shown). Nothing here
