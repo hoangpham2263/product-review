@@ -607,7 +607,8 @@ async function startOrderClaude(need) {
   if (o2.threads > 1) {
     const top = await runScan(["queue-todo", "-Project", o2.project, "-TopUp", "-SceneCount", String(o2.scenes), "-Limit", String(need), ...o2.filters], 90000);
     const fresh = await runScan(["queue-todo", "-Project", o2.project, "-Limit", String(need), ...o2.filters], 90000);
-    const list = [...(top.ok ? top.products || [] : []), ...(fresh.ok ? fresh.products || [] : [])].map((x) => x.url);
+    // fewest reviews first across both lists (stable: ties keep top-ups before new products)
+    const list = [...(top.ok ? top.products || [] : []), ...(fresh.ok ? fresh.products || [] : [])].map((x, i) => ({ url: x.url, c: Number(x.reviews_count) || 0, i })).sort((a, b) => a.c - b.c || a.i - b.i).map((x) => x.url);
     urls = [...new Set(list)].slice(0, need);
   }
   const r = startLightShards({ mode: "queue", project: o2.project, options, threads: o2.threads, urls });
@@ -1504,5 +1505,17 @@ function listen(attempt = 0) {
   });
   server.listen(PORT, "127.0.0.1", () => { try { self = registerSession(root, { session, port: PORT, extra: { profile_label: profileLabel(), running: false, project: /^[a-z0-9][a-z0-9-]{1,60}$/.test(process.env.PR_PROJECT || "") ? process.env.PR_PROJECT : "" } }); setInterval(syncRegistry, 5000).unref(); initFocus(); } catch (e) { logError("Sessions", e.message); } startMenuBar(); if (!process.argv.includes("--no-open")) openWindow(); });
 }
+// Run end: the queue map (references.json) keeps only the links still in urls.txt. ONE place for every run type (Codex, Claude / Antigravity agent runs, light runs,
+// stopped or failed ones): the moment nothing runs any more, and once at start-up (a previous server may have ended mid-run). Under the queue mutex (rpc pruneMap).
+// A resumable run is not affected: its prepared items live in its own run folder (agent-items.json, refs/) and a continuation only takes links still in urls.txt.
+const anyRunBusy = () => !!(run.proc || agent.isActive() || light.isActive() || (queueOrder && queueOrder.active) || sync.proc || imports.proc);
+let mapWasBusy = true;
+function pruneIdleMap() {
+  if (anyRunBusy()) { mapWasBusy = true; return; }
+  if (!mapWasBusy) return;
+  mapWasBusy = false;
+  rpc("pruneMap").catch(() => { mapWasBusy = true; });
+}
+setInterval(pruneIdleMap, 5000).unref();
 startRpc();
 listen();

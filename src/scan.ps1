@@ -216,16 +216,14 @@ if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-direct', 'queue-to
 }
 if ($Command -in @('queue-todo', 'prep-todo', 'scene-index-todo', 'scene-candidates', 'contact-sheet')) { . (Join-Path $PSScriptRoot 'infrastructure/contact-sheet.ps1') }
 function Import-QueueLibs { }
-# The links already waiting (urls.txt) or already holding images (references.json), as url keys.
+# The links really waiting in the queue (urls.txt), as url keys.
 function Get-QueuedKeys {
     $keys = New-Object System.Collections.Generic.HashSet[string]
     if (Test-Path -LiteralPath $QueueUrlsPath) {
         foreach ($line in @(Get-Content -LiteralPath $QueueUrlsPath -Encoding UTF8)) { $t = $line.Trim().TrimStart([char]0xFEFF); if ($t -and -not $t.StartsWith('#')) { [void]$keys.Add((Get-ScanUrlKey $t)) } }
     }
-    if (Test-Path -LiteralPath $QueueMapPath) {
-        $saved = Get-Content -LiteralPath $QueueMapPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        foreach ($entry in @($saved.entries)) { if ($entry.product_url) { [void]$keys.Add((Get-ScanUrlKey ([string]$entry.product_url))) } }
-    }
+    # references.json is NOT counted: its entries are only the images of queued links, and a stale entry (a run ended without pruning the map) must never hide
+    # a product from Thêm vào hàng chờ. Add-QueueEntry writes the map entry and the urls.txt line together under the queue mutex, so no caller needs a map-only entry.
     return , $keys
 }
 # PR_SCAN_TRACE=1: timing lines on stderr (where a slow command spends its time).
@@ -759,7 +757,7 @@ switch ($Command) {
             $todoRows = @(Select-OnlyFile $todoRows { param($r) $r.product_url })
             if ($Limit -gt 0) { $todoRows = @($todoRows | Select-Object -First $Limit) }
             $answer = ([ordered]@{ project = $ProjectId; top_up = [bool]$TopUp; count = $todoRows.Count; products = @($todoRows | ForEach-Object {
-                        $item = [ordered]@{ url = $_.product_url; title = $_.title; collection = $_.collection; image = (Join-Path (Join-Path $dir 'images') $_.product_image) }
+                        $item = [ordered]@{ url = $_.product_url; title = $_.title; collection = $_.collection; image = (Join-Path (Join-Path $dir 'images') $_.product_image); reviews_count = $($rc = 0; [void][int]::TryParse(([string]$_.reviews_count).Trim(), [ref]$rc); $rc) }
                         if ($TopUp) { $pr = $readyRows[(Get-ScanUrlKey $_.product_url)]; $have = @(([string]$pr.scenes) -split '\|' | Where-Object { $_ }); $item['group'] = [string]$pr.group; $item['scenes'] = $have; $item['missing'] = [Math]::Max(0, $SceneCount - $have.Count) }
                         $item
                     }) })
@@ -836,7 +834,7 @@ switch ($Command) {
             if (-not $row.Count) { Fail-Scan "The link is not in project $ProjectId." 'UNKNOWN_URL' }
             $productFile = Join-Path (Join-Path $dir 'images') $row[0].product_image
             if (-not $row[0].product_image -or -not (Test-Path -LiteralPath $productFile)) { Fail-Scan 'The project has no product photo for this link.' 'IMAGE_MISSING' }
-            if ((Get-QueuedKeys).Contains($key)) { Fail-Scan 'This link is already in the queue (urls.txt or references.json); it was left as it is.' 'ALREADY_QUEUED' }
+            if ((Get-QueuedKeys).Contains($key)) { Fail-Scan 'This link is already in the queue (urls.txt); it was left as it is.' 'ALREADY_QUEUED' }
             $wanted = @($SceneNames -split '[,|]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             if ($wanted.Count -lt 1 -or $wanted.Count -gt 4 -or @($wanted | Sort-Object -Unique).Count -ne $wanted.Count) { Fail-Scan 'Pass 1 to 4 different photos: -SceneNames a.jpg,b.jpg.' 'BAD_SCENES' }
             if ($SceneCount -gt 0 -and $SceneCount -ne $wanted.Count) { Fail-Scan "Pass exactly $SceneCount photos in -SceneNames (got $($wanted.Count))." 'BAD_SCENES' }
@@ -875,7 +873,7 @@ switch ($Command) {
             # queued this link or taken one of these scenes meanwhile, so both are checked again here.
             $addLock = Enter-QueueAddLock
             try {
-                if ((Get-QueuedKeys).Contains($key)) { Save-PHashCache; Fail-Scan 'This link is already in the queue (urls.txt or references.json); it was left as it is.' 'ALREADY_QUEUED' }
+                if ((Get-QueuedKeys).Contains($key)) { Save-PHashCache; Fail-Scan 'This link is already in the queue (urls.txt); it was left as it is.' 'ALREADY_QUEUED' }
                 if (-not $AllowReuse) {
                     foreach ($wantedName in $wanted) {
                         $reused = @(Find-UsedScenes $hashes[$wantedName] $Url)
