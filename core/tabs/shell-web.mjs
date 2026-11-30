@@ -2,18 +2,19 @@
 // single entry. It holds the login (core/tabs/kit/auth.mjs, always required), serves the UI (src/web), lists the live sessions as tabs, and
 // reverse-proxies each session's API under /s/<session>/ (default session = /s/_default/). Session servers (src/mac/server.mjs) are not touched:
 // they stay on their own loopback ports (47000-48019) and keep answering the agents, flow-pace.mjs, agent.ps1, launch.ps1 ... directly, no login.
-// `--lan` (or PR_HOST=0.0.0.0) only changes the bind address of THIS server; the login still applies and the Host/Origin checks learn the
-// machine's own addresses. Without --lan only 127.0.0.1 / localhost answer. See RUNBOOK.md "Web app".
+// Default (2026-11-30): LAN mode ON, the server listens on 0.0.0.0 and the Host/Origin checks accept this machine's own IPv4 addresses plus
+// 127.0.0.1 / localhost; the login always applies. `--local` (or PR_LOCAL=1) restricts it to loopback; `--lan` is accepted (the default).
+// See RUNBOOK.md "Web app".
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { execFile } from "node:child_process";
-import { hostname, networkInterfaces } from "node:os";
+import { createSocket } from "node:dgram";
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, mkdirSync, createReadStream } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listSessions, sessionWorkspace, projectBusyBy, readJsonFile, SESSION_RE } from "../setup/session.mjs";
 import { shellPort, shellBase, readTabsSettings, saveTabsSettings, startHeadlessSession } from "./shell-port.mjs";
-import { COOKIE, clientIp, createAuth, lanUrls, parseCookies, viaProxy } from "./kit/auth.mjs";
+import { COOKIE, clientIp, createAuth, lanIps, lanUrls, parseCookies, viaProxy } from "./kit/auth.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
@@ -21,21 +22,31 @@ const web = join(root, "src", "web");
 const workspace = join(root, "workspace");
 const PORT = shellPort(root);
 const SERVICE = "product-review-tabs"; // the name the session servers and launchers already look for (shellRunning in shell-port.mjs)
+// The kit auth decides the mode: network ON by default, `--local` or PR_LOCAL=1 = loopback only, `--lan` accepted (no-op).
 const auth = createAuth(workspace);
+const isPrivate = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a);
+// Primary address = the private IPv4 of the interface that routes to the outside (a UDP connect sends nothing); else the first private one; else none.
+async function primaryIp() {
+  const all = lanIps();
+  const routed = await new Promise((ok) => {
+    let s; try { s = createSocket("udp4"); } catch { return ok(""); }
+    const done = (v) => { try { s.close(); } catch {} ok(v); };
+    s.once("error", () => done("")); setTimeout(() => done(""), 800);
+    try { s.connect(9, "203.0.113.1", () => { try { done(s.address().address); } catch { done(""); } }); } catch { done(""); }
+  });
+  return [routed, ...all].find((a) => a && all.includes(a) && isPrivate(a)) || "";
+}
+async function addressSet() {
+  if (!auth.lan) return { primary: "", urls: [], local: `http://127.0.0.1:${PORT}/` };
+  const p = await primaryIp(), others = lanUrls(PORT).filter((u) => new URL(u).hostname !== p);
+  return { primary: p ? `http://${p}:${PORT}/` : "", urls: [...(p ? [`http://${p}:${PORT}/`] : []), ...others], local: `http://127.0.0.1:${PORT}/` };
+}
 // Test only: PR_ONLY_SESSIONS="zz-verify,zz-verify2" lists and proxies just those sessions (a verification shell never touches the live ones).
 const ONLY = process.env.PR_ONLY_SESSIONS ? new Set(process.env.PR_ONLY_SESSIONS.split(",")) : null;
 const listLive = () => listSessions(root).filter((e) => !ONLY || ONLY.has(String(e.session || "")));
 
 // ---------- who may talk to this server ----------
-// Local mode: only the loopback names of this port (DNS-rebinding guard). LAN mode: also this machine's own addresses and host name.
-const ownHosts = () => {
-  const set = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
-  if (auth.lan) {
-    for (const list of Object.values(networkInterfaces())) for (const n of list || []) if (n.family === "IPv4") set.add(`${n.address}:${PORT}`);
-    const h = hostname().toLowerCase(); set.add(`${h}:${PORT}`); set.add(`${h}.local:${PORT}`); set.add(`${h}.lan:${PORT}`);
-  }
-  return set;
-};
+// auth.hostAllowed (kit): 127.0.0.1 / localhost always; in network mode also this machine's own IPv4 addresses (PR_ALLOWED_HOSTS = extra names).
 
 // ---------- static files ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json; charset=utf-8", ".ico": "image/x-icon" };
@@ -198,7 +209,7 @@ function proxy(req, res, session, rest, search) {
 // ---------- the server ----------
 const server = createServer(async (req, res) => {
   const hostHeader = String(req.headers.host || "").toLowerCase();
-  if (!ownHosts().has(hostHeader)) { res.writeHead(403, { "content-type": "application/json" }); return res.end('{"error":"Host not allowed"}'); }
+  if (!auth.hostAllowed(hostHeader)) { res.writeHead(403, { "content-type": "application/json" }); return res.end('{"error":"Host not allowed"}'); }
   const url = new URL(req.url, "http://localhost"), path = url.pathname;
   const ip = clientIp(req), loopback = ip === "::1" || ip.startsWith("127."), origin = req.headers.origin;
   const unsafe = req.method !== "GET" && req.method !== "HEAD";
@@ -243,7 +254,7 @@ const server = createServer(async (req, res) => {
       res.setHeader("Set-Cookie", auth.cookieHeader(auth.makeCookie(), 12 * 3600));
       return { ok: true };
     });
-    if (path === "/shell/api/network" && req.method === "GET") return send(res, 200, { lan: auth.lan, host: auth.host, port: PORT, defaultPassword: auth.usingDefault(), urls: auth.lan ? lanUrls(PORT) : [], local: `http://127.0.0.1:${PORT}/` });
+    if (path === "/shell/api/network" && req.method === "GET") return send(res, 200, { lan: auth.lan, host: auth.host, port: PORT, defaultPassword: auth.usingDefault(), ...(await addressSet()) });
     if (path === "/shell/api/tabs" && req.method === "GET") {
       const tabs = await snapshotTabs();
       let focus = null;
@@ -333,8 +344,13 @@ server.once("error", async (e) => {
   }
   throw e;
 });
-server.listen(PORT, auth.host, () => {
-  try { mkdirSync(workspace, { recursive: true }); writeFileSync(join(workspace, "shell-address.json"), JSON.stringify({ service: SERVICE, port: PORT, root, lan: auth.lan })); } catch {}
-  console.log(`Product Review: http://127.0.0.1:${PORT}/${auth.lan ? "  (LAN mode, login required)" : ""}`);
-  if (auth.lan) for (const u of lanUrls(PORT)) console.log(`  LAN: ${u}`);
+server.listen(PORT, auth.host, async () => {
+  const a = await addressSet();
+  try {
+    mkdirSync(workspace, { recursive: true });
+    const f = join(workspace, "shell-address.json"); let old = {}; try { old = JSON.parse(readFileSync(f, "utf8")); } catch {}
+    writeFileSync(f, JSON.stringify({ ...old, service: SERVICE, port: PORT, root, lan: auth.lan, urls: [...a.urls, a.local] }));
+  } catch {}
+  console.log(`Product Review: ${a.primary || a.local}${auth.lan ? "  (LAN mode, login required)" : "  (--local, loopback only)"}`);
+  for (const u of [...a.urls, a.local]) console.log(`  ${u}`);
 });
