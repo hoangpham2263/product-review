@@ -6,9 +6,11 @@ import { $, esc, icon, post, toast } from "/app/ui.js";
 import { renderNetworkCards } from "/app/net-settings.js";
 
 const THEMES = ["light", "dark", "system"], THEME_VI = { light: "Sáng", dark: "Tối", system: "Theo máy" };
-const themeNow = () => { const m = document.cookie.match(/(?:^|; )hp-theme=([^;]*)/); return THEMES.includes(m?.[1]) ? m[1] : "system"; };
-const themeIcon = () => icon({ light: "sun", dark: "moon", system: "monitor" }[themeNow()]); // the icon shows the CHOSEN mode, like theme-switch.tsx
-const applyTheme = (v) => { document.cookie = `hp-theme=${v}; Path=/; Max-Age=31536000; SameSite=Lax`; document.documentElement.classList.toggle("dark", v === "dark" || (v === "system" && matchMedia("(prefers-color-scheme: dark)").matches)); };
+// Theme logic lives in boot.js (window.applyTheme / themeMode, live OS + cross-document sync). The button only mirrors the chosen mode.
+const themeNow = () => window.themeMode();
+const themeIcon = (m = themeNow()) => icon({ light: "sun", dark: "moon", system: "monitor" }[m]); // the icon shows the CHOSEN mode, like theme-switch.tsx
+const paintThemeButton = (m) => { const b = document.getElementById("theme"); if (!b) return; b.innerHTML = themeIcon(m); b.title = `Giao diện: ${THEME_VI[m]}`; };
+document.addEventListener("hp-theme-change", (e) => paintThemeButton(e.detail.mode));
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
 const theme = themeNow();
@@ -64,7 +66,7 @@ $("#scrim").onclick = closeDrawer;
 addEventListener("keydown", (e) => { if (e.key === "Escape" && document.documentElement.dataset.drawer === "open" && !stack.length) { closeDrawer(); $("#menu")?.focus(); } });
 matchMedia("(min-width: 64rem)").addEventListener("change", (e) => { if (e.matches) closeDrawer(); });
 $("#collapse").onclick = () => { const c = document.documentElement.dataset.nav === "collapsed"; document.documentElement.dataset.nav = c ? "" : "collapsed"; store.set(window.__navKey, c ? "" : "collapsed"); };
-$("#theme").onclick = () => { const next = THEMES[(THEMES.indexOf(themeNow()) + 1) % 3]; applyTheme(next); $("#theme").innerHTML = themeIcon(); $("#theme").title = `Giao diện: ${THEME_VI[next]}`; };
+$("#theme").onclick = () => { const next = THEMES[(THEMES.indexOf(themeNow()) + 1) % 3]; window.applyTheme(next); };
 $("#logout").onclick = async () => { await post("/shell/api/logout"); location.href = "/login"; };
 
 function crumbs() {
@@ -110,6 +112,12 @@ function add(t) {
   link.onclick = (e) => { e.preventDefault(); if (x.contains(e.target)) closeTab(key); else select(key, true); };
   link.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(key); });
   const frame = el("iframe", "sframe"); frame.dataset.src = t.path; // loaded when its tab is first shown (the browser allows few connections per host)
+  // A session that is still starting or busy answers the proxy with a JSON error (502) instead of the page: that would stay a blank frame. Load again until the page's #client exists.
+  let tries = 0;
+  frame.addEventListener("load", () => {
+    let ok = true; try { ok = !!frame.contentDocument?.getElementById("client"); } catch {}
+    if (!ok && frame.getAttribute("src") && tries++ < 12) setTimeout(() => { if (frame.isConnected) frame.src = frame.dataset.src; }, 1500);
+  });
   stage.append(frame);
   const entry = { link, dot, name, frame, row: t, missing: 0 };
   link.hidden = hidden.has(key);

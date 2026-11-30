@@ -4,6 +4,8 @@
 
 /* ---- tokens (system-admin-surface values; light) ---- */
 :root {
+  /* gap scale (one for every group of controls): xs 4, sm 8 (header controls, button groups, card actions), md 12 (card grids), lg 16 (stacks) */
+  --gap-xs: 0.25rem; --gap-sm: 0.5rem; --gap-md: 0.75rem; --gap-lg: 1rem;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
@@ -103,14 +105,29 @@ a { color: inherit; text-decoration: none; }
 h1, h2, h3, h4, strong, b, th { font-weight: 500; margin: 0; }
 p { margin: 0; }
 ::selection { background: var(--primary); color: var(--primary-foreground); }
-/* No shadows anywhere: state is a border/background change (system.css). Keyboard focus is the one exception: a visible 2px ring (var(--ring)) on every focusable control, light and dark. */
-:where(*, *::before, *::after) { box-shadow: none !important; text-shadow: none !important; }
-:where(input, textarea, select, button, [role="button"], [role="tab"]):focus-visible { border-color: var(--ring) !important; }
-:where(a[href]):focus-visible { text-decoration: underline; text-underline-offset: 4px; }
-:where(a[href], button, input, select, textarea, summary, [tabindex], [role="button"], [role="tab"], [role="menuitem"], .nav-link):focus-visible { outline: 2px solid var(--ring) !important; outline-offset: 2px; }
-.nav-link:focus-visible, .hp-sidebar :focus-visible { outline-offset: -2px; }
-button, [role="button"], a, select, summary, label[for] { cursor: pointer; }
-button:disabled { cursor: not-allowed; }
+/* Global reset (system.css ~365): no shadows, no outlines, no text shadows anywhere. State is a border/background change; focus is a border colour (controls) or an underline (links), never an outline or ring. */
+:where(*, *::before, *::after) { box-shadow: none !important; outline: none !important; text-shadow: none !important; }
+:where([class*="drop-shadow"]) { filter: none !important; }
+/* Focus cue for controls (system.css ~568). */
+:where(input, textarea, select, button, [role="button"], [role="tab"]):focus-visible { border-color: var(--ring) !important; border-style: solid !important; border-width: 1px !important; }
+/* Kit items that are not form controls but carry a border: same border-colour cue. */
+.media-tile:focus-visible, .zoomcanvas:focus-visible, summary:focus-visible { border-color: var(--ring) !important; }
+/* Text links: underline (system.css ~630). The reference keeps it in the base layer so a link styled as a row/button can replace it; here hp.css is unlayered (beats the plain `a { text-decoration: none }` above), so the rule is unlayered with the same zero-specificity :where() and skips links that are already buttons, rows or tiles (nav rows use the hover fill instead). */
+:where(a[href]:not(.btn, .nav-link, .media-tile, .hc)):focus-visible { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+/* Tap highlight off on touch (system.css ~543). */
+@media (hover: none) { :where(a, button, summary, [role="button"], [role="tab"]) { -webkit-tap-highlight-color: transparent; } }
+/* Tabs / toggles switch state instantly (system.css ~513). */
+:where([role="tab"], [aria-pressed="true"], [aria-pressed="false"]), :where([role="tab"], [aria-pressed="true"], [aria-pressed="false"])::before, :where([role="tab"], [aria-pressed="true"], [aria-pressed="false"]) * { transition: none !important; }
+/* Pointer cursor on everything clickable, not-allowed on disabled (system.css ~1025). */
+button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], a[href], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="file"], input[type="submit"], input[type="button"], input[type="date"] { cursor: pointer; }
+button:disabled, [role="button"][aria-disabled="true"], [role="menuitem"][data-disabled], select:disabled, input:disabled { cursor: not-allowed; }
+/* Match native checkboxes to the custom control used by sign-in (system.css ~575). */
+:where(input[type="checkbox"]:not(.sr-only)) { appearance: none; display: inline-grid; inline-size: 1rem; block-size: 1rem; flex: 0 0 auto; place-content: center; border: 1px solid var(--input); border-radius: 5px; background: var(--background); color: var(--primary-foreground); cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease; }
+:where(input[type="checkbox"]:not(.sr-only))::after { content: ""; inline-size: 0.5rem; block-size: 0.28rem; margin-block-start: -0.08rem; border-block-end: 2px solid currentColor; border-inline-start: 2px solid currentColor; transform: rotate(-45deg) scale(0); transform-origin: center; transition: transform 120ms ease; }
+:where(input[type="checkbox"]:not(.sr-only)):hover:not(:disabled) { border-color: color-mix(in oklab, var(--primary) 70%, transparent); }
+:where(input[type="checkbox"]:not(.sr-only)):checked { border-color: var(--primary); background: var(--primary); }
+:where(input[type="checkbox"]:not(.sr-only)):checked::after { transform: rotate(-45deg) scale(1); }
+:where(input[type="checkbox"]:not(.sr-only)):disabled { cursor: not-allowed; opacity: 0.5; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 [hidden] { display: none !important; }
 .muted { color: var(--muted-foreground); }
@@ -118,7 +135,7 @@ button:disabled { cursor: not-allowed; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (width < 48rem) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
 
 /* ---- shell (app-shell.tsx) ---- */
 .shell { min-height: 100vh; background: var(--background); color: var(--foreground); }
@@ -136,7 +153,7 @@ button:disabled { cursor: not-allowed; }
 .nav-link:hover, .nav-link:focus-visible { color: var(--sidebar-primary-foreground); text-decoration: none; }
 .nav-link[aria-current="page"] { background-color: var(--sidebar-primary); color: var(--sidebar-primary-foreground); }
 .nav-link[aria-current="page"]::before { opacity: 1; }
-/* Plain size-4 (17px at 2xl) icon in the row, no chip and no ring (the reference ring is a box-shadow, which system.css switches off). */
+/* Plain size-4 (17px at 2xl) icon in the row, no chip and no ring (the reference ring is a box-shadow, which the global reset switches off). */
 .nav-icon { display: block; width: 1rem; height: 1rem; flex: none; }
 .tint-blue { background: color-mix(in srgb, var(--blue-500) 10%, transparent); color: var(--blue-600); border-color: color-mix(in srgb, var(--blue-500) 20%, transparent); }
 .tint-emerald { background: color-mix(in srgb, var(--emerald-500) 10%, transparent); color: var(--emerald-600); border-color: color-mix(in srgb, var(--emerald-500) 20%, transparent); }
@@ -145,15 +162,17 @@ button:disabled { cursor: not-allowed; }
 .tint-slate { background: color-mix(in srgb, var(--slate-500) 10%, transparent); color: var(--slate-600); border-color: color-mix(in srgb, var(--slate-500) 20%, transparent); }
 
 .brand { display: flex; align-items: center; gap: 0.75rem; }
-.brand-tile { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; background: var(--primary); background-image: var(--primary-gradient); color: var(--primary-foreground); border-radius: 14px 14px 5px 14px; }
-.brand-tile svg { width: 1.25rem; height: 1.25rem; }
+/* Brand tile = the standard icon image itself (icon.svg already has the squircle): no background, border, padding or extra radius. */
+.brand-tile { display: block; width: 2.5rem; height: 2.5rem; flex: none; padding: 0; border: 0; background: none; border-radius: 0; }
+.brand-tile img { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; border-radius: 0; }
 .brand-name { display: block; font-size: 0.96rem; font-weight: 500; letter-spacing: -0.025em; }
 .brand-sub { display: block; margin-top: 0.125rem; font-size: 0.62rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.16em; }
 
 .main-col { min-width: 0; }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: 68px; padding: 0 1rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 90%, transparent); backdrop-filter: blur(24px); }
 .topbar .crumbs { flex: 1; min-width: 0; padding-right: 0.5rem; }
-.topbar .controls { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; flex: none; }
+.topbar .controls { margin-left: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gap-sm); flex: none; }
+.topbar .controls > * { flex: none; }
 .page { min-height: calc(100vh - 68px); min-width: 0; padding: 1rem 1rem calc(4rem + env(safe-area-inset-bottom)); }
 .stack { display: grid; gap: 1rem; align-content: start; }
 .stack > * { min-width: 0; }
@@ -202,6 +221,15 @@ html.dark .hc.t-theme { border-color: color-mix(in srgb, var(--indigo-400) 25%, 
 html.dark .hc.t-theme:hover { background: color-mix(in srgb, var(--indigo-400) 15%, transparent); }
 .hc.t-theme:hover { background: color-mix(in srgb, var(--amber-500) 15%, transparent); }
 .hc.round { border-radius: 999px; }
+/* Text + icon header control (Reload, Update 1.2, ...): same 32px height, radius and tint rules as the icon-only ones. Label hides to icon-only at <= 520px. */
+.hc.has-text { padding: 0 0.75rem; gap: var(--gap-sm); white-space: nowrap; }
+.hc.has-text .lbl { overflow: hidden; text-overflow: ellipsis; }
+.hc.t-emerald { border-color: color-mix(in srgb, var(--emerald-500) 25%, transparent); background: color-mix(in srgb, var(--emerald-500) 10%, transparent); color: var(--emerald-600); }
+.hc.t-emerald:hover { background: color-mix(in srgb, var(--emerald-500) 15%, transparent); }
+@media (max-width: 520px) { .hc.has-text { width: 2rem; padding: 0; } .hc.has-text .lbl { display: none; } }
+/* One group for any row of actions (page header, card header, toolbars, table action cells): uniform gap, wraps cleanly, never glued. */
+.actions, .card-actions, .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
+td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 
 /* Basecoat dropdown menu, tuned to the hoangpham popover */
 .dropdown-menu [data-popover] { min-width: 14rem; right: 0; left: auto; }
@@ -215,14 +243,12 @@ html.dark .hc.t-theme:hover { background: color-mix(in srgb, var(--indigo-400) 1
 /* ---- page frame (page-layout.tsx, system-ui.tsx) ---- */
 .page-header { display: flex; flex-direction: column; gap: 0.75rem; }
 .page-header h1 { font-size: var(--fs-page); line-height: 1.25; font-weight: 500; }
-.page-header .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 @media (min-width: 40rem) { .page-header { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
 
 /* cards (card.tsx + SystemSectionCard): rounded-xl border bg-card, header row with border-b */
 .card { display: flex; min-width: 0; flex-direction: column; gap: 0; overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); color: var(--card-foreground); font-size: var(--fs); line-height: var(--lh); }
 .card > header { display: grid; grid-template-columns: 1fr; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); border-radius: 0; }
 .card > header h2, .card > header h3 { font-size: var(--fs-title); line-height: 1.375; font-weight: 500; }
-.card > header .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .card > section { min-width: 0; padding: 1rem; }
 .card > section.flush { padding: 0; }
 .card > section.toolbar { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
@@ -400,7 +426,7 @@ pre.code { display: block; padding: 0.75rem; border-radius: 0.5rem; overflow: au
 @media (min-width: 80rem) { .mgrid { grid-template-columns: repeat(5, 1fr); } }
 @media (min-width: 100rem) { .mgrid { grid-template-columns: repeat(6, 1fr); } }
 .media-tile { display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); text-align: left; padding: 0; font: inherit; color: inherit; }
-.media-tile:hover, .media-tile:focus-visible { border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+.media-tile:hover { border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
 .media-tile .im { position: relative; aspect-ratio: 1; display: grid; place-items: center; background: var(--muted); color: var(--muted-foreground); overflow: hidden; }
 .media-tile .im img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .media-tile .cap { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.625rem; }

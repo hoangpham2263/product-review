@@ -44,6 +44,22 @@ const button = (text, primary = false) => {
   return b;
 };
 const small = (b) => { b.dataset.size = "sm"; return b; };
+// Header control of the kit (hp.css .hc.has-text): icon + label; the label hides at <= 520px (the button is then a 32px square), so aria-label keeps the name.
+const HC_ICONS = {
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+};
+const hcButton = (iconName, text, toneCls = "") => {
+  const b = el("button", ("hc has-text " + toneCls).trim(), { type: "button" });
+  b.setAttribute("aria-label", text);
+  b.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + HC_ICONS[iconName] + '</svg><span class="lbl"></span>';
+  b.lbl = b.querySelector(".lbl");
+  b.lbl.textContent = text;
+  return b;
+};
+const hcText = (b, text) => { b.lbl.textContent = text; b.setAttribute("aria-label", text); };
 // Secondary emphasis (soft tint): used where an action matters but must not compete with THE primary button of the view.
 const accent = (b) => { b.classList.add("accent"); return b; };
 function picture(cls = "") {
@@ -234,9 +250,9 @@ function buildMain() {
   const head = el("section", "page-header");
   const titleBox = el("div"); titleBox.append(el("h1", "", { text: "Product Review" }));
   const actions = el("div", "actions"); actions.style.position = "relative";
-  ui.btnUpdate = small(button("Cập nhật"));
+  ui.btnUpdate = hcButton("download", "Cập nhật");
   // Cấu hình (core/setup page), next to Cập nhật.
-  ui.btnSetup = small(button("Cấu hình"));
+  ui.btnSetup = hcButton("settings", "Cấu hình");
   // Tải về máy runs in the background (src/sync-source.ps1); its progress shows here, in the header, so work goes on.
   ui.syncLabel = label("", "muted");
   ui.syncBar = el("div", "progress");
@@ -244,10 +260,10 @@ function buildMain() {
   ui.syncLabel.hidden = ui.syncBar.hidden = true;
   const sync = el("div", "pr-sync"); sync.append(ui.syncLabel, ui.syncBar);
   // Tải lại: this tool's server starts again on the files as they are now and the page loads afresh.
-  ui.btnReload = small(button("Tải lại"));
+  ui.btnReload = hcButton("refresh", "Tải lại", "t-emerald");
   // Sessions (several windows from one source, core/setup/session.mjs): the badge tells which window this is (number, session, Chrome profile)
   // and which Chrome tab group the next run will open, so a window can be matched to its tab group.
-  ui.btnSessions = small(button("Các phiên"));
+  ui.btnSessions = hcButton("layers", "Các phiên");
   // Inside the web app's tabs (the page is framed by the shell) the "Mở dự án" of the sidebar opens and switches projects: one function, one place,
   // so this button is hidden there. A page in its own window keeps it.
   ui.inTabs = (() => { try { return window.self !== window.top; } catch { return true; } })();
@@ -321,7 +337,7 @@ function buildMain() {
   ui.sessionName.addEventListener("keydown", (e) => { if (e.key === "Enter") openPicked(); });
   ui.btnSessionOpen.onclick = openPicked;
   ui.btnSessions.onclick = () => { const open = ui.sessionsPanel.style.display !== "none"; ui.sessionsPanel.style.display = open ? "none" : ""; if (!open) loadSessionPicker(); };
-  document.addEventListener("mousedown", (e) => { if (ui.sessionsPanel.style.display !== "none" && !ui.sessionsPanel.contains(e.target) && e.target !== ui.btnSessions) ui.sessionsPanel.style.display = "none"; });
+  document.addEventListener("mousedown", (e) => { if (ui.sessionsPanel.style.display !== "none" && !ui.sessionsPanel.contains(e.target) && !ui.btnSessions.contains(e.target)) ui.sessionsPanel.style.display = "none"; });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") ui.sessionsPanel.style.display = "none"; });
   actions.append(ui.btnSessions, ui.btnReload, ui.btnSetup, ui.btnUpdate, ui.sessionsPanel); // Tab follows the visual left-to-right order
   head.append(titleBox, actions);
@@ -1859,7 +1875,7 @@ function updateActionAvailability() {
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
   setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
   setBtn(ui.btnUpdate, busy, runBusy ? "Đang chạy — Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng: chờ xong hoặc bấm Dừng." : MODAL_WHY);
-  if (ui.btnReload && ui.btnReload.textContent !== "Đang tải…") setBtn(ui.btnReload, runBusy, "Đang chạy — Tải lại khởi động lại app, lượt đang chạy sẽ dừng: chờ xong hoặc bấm Dừng.");
+  if (ui.btnReload && ui.btnReload.lbl.textContent !== "Đang tải…") setBtn(ui.btnReload, runBusy, "Đang chạy — Tải lại khởi động lại app, lượt đang chạy sẽ dừng: chờ xong hoặc bấm Dừng.");
   for (const b of [ui.btnSetup, ui.btnLogs, ui.btnOut, ui.btnClearLog, ui.btnProjects]) setBtn(b, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
   const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";
@@ -2259,7 +2275,7 @@ function wire() {
   ui.btnReload.onclick = async () => {
     if (run.active) return messageBox("Đang chạy. Dừng hoặc chờ xong rồi tải lại.");
     ui.btnReload.disabled = true;
-    ui.btnReload.textContent = "Đang tải…";
+    hcText(ui.btnReload, "Đang tải…");
     const r = await fetch("/api/reload", { method: "POST" }).catch(() => null);
     if (!r || !r.ok) return location.reload();
     const wait = () => fetch("/api/rpc", { method: "POST", body: JSON.stringify({ cmd: "state", args: {} }) })
@@ -2275,8 +2291,8 @@ function wire() {
 async function checkUpdate() {
   const next = await api("updateCheck").catch(() => null);
   if (next === null) return;
-  ui.btnUpdate.textContent = next ? `Cập nhật ${next}` : "Cập nhật";
-  ui.btnUpdate.classList.toggle("accent", !!next);
+  hcText(ui.btnUpdate, next ? `Cập nhật ${next}` : "Cập nhật");
+  ui.btnUpdate.classList.toggle("t-primary", !!next);
 }
 
 const syncView = { timer: 0, hide: 0 };

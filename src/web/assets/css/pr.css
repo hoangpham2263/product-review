@@ -62,7 +62,7 @@ div.status-text { display: block; white-space: normal; }
 select.select.combo { width: auto; min-width: 8rem; max-width: 100%; }
 .numbox { display: inline-flex; align-items: stretch; height: 2.25rem; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: var(--card); overflow: hidden; width: 6rem; max-width: 100%; }
 .numbox:focus-within { border-color: var(--ring); }
-.numbox input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: var(--fs); text-align: center; outline: none; padding: 0; }
+.numbox input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: var(--fs); text-align: center; padding: 0; }
 .numbox .spin { display: grid; grid-template-rows: 1fr 1fr; width: 1.25rem; border-left: 1px solid var(--border); }
 .numbox .spin button { border: 0; padding: 0; background: transparent; color: var(--muted-foreground); font: 0/0 a; position: relative; }
 .numbox .spin button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 0.3rem; height: 0.3rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
@@ -206,6 +206,7 @@ table.usage .warn { color: var(--amber-700); }
 
 /* ---------- buttons: keep the tooltip reason on a disabled button; plain .btn = outline; .accent toggled by the app ---------- */
 .btn:disabled { pointer-events: auto; cursor: not-allowed; }
+.hc:disabled { opacity: 0.5; cursor: not-allowed; } /* header controls locked by a run / dialog (the reason stays in the tooltip) */
 .btn:not([data-variant]) { border-color: var(--border); background: var(--background); background-image: none; color: var(--foreground); }
 .btn:not([data-variant]):hover:not(:disabled) { background: var(--muted); filter: none; }
 /* secondary emphasis = the kit's soft variant, for an action that matters but is not THE primary of the view */
@@ -226,7 +227,3 @@ table.usage .warn { color: var(--amber-700); }
 .topbar #collapse { margin: 0 0.5rem 0 -0.5rem; color: var(--muted-foreground); }
 .topbar #collapse:hover { color: var(--foreground); }
 .item .body > :empty { display: none; }
-
-/* brand tile: shows the tool icon (/icon.svg, it carries its own squircle), so the tile has no background of its own */
-.brand-tile { background: transparent; background-image: none; padding: 0; border-radius: 0; overflow: visible; }
-.brand-tile img { display: block; width: 100%; height: 100%; }
