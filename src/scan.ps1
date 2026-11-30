@@ -743,6 +743,14 @@ switch ($Command) {
             if (-not (Set-ProjectReviews $dir $Url $Count $Rating $Source)) { Fail-Scan "The link is not in project $ProjectId." 'UNKNOWN_URL' }
             Write-ScanJson ([ordered]@{ project = $ProjectId; url = $Url; reviews_count = $Count; checked_at = (Get-Stamp) })
         }
+        'set-reviews-many' {
+            # -File = JSON array [{url, count, rating, source}] (reviews-fast.mjs): the same storage as set-reviews, one lock and one write for the whole array.
+            $dir = Get-ScanDir $ProjectId
+            if (-not $File -or -not (Test-Path -LiteralPath $File)) { Fail-Scan '-File (a JSON array of {url,count,rating,source}) is required.' 'BAD_FILE' }
+            $items = @([IO.File]::ReadAllText($File).TrimStart([char]0xFEFF) | ConvertFrom-Json)
+            $r = Set-ProjectReviewsMany $dir $items
+            Write-ScanJson ([ordered]@{ project = $ProjectId; saved = $r.saved; rejected = @($r.rejected); checked_at = (Get-Stamp) })
+        }
         'queue-todo' {
             # The products to queue: the project's own rows, fewest reviews first (Sort-FewestReviews), not queued yet; -Collection (a category) and -UnusedOnly narrow it, -Limit caps it.
             # Products that already have a READY prepared row are left out (Thêm vào hàng chờ takes them from the stock); -TopUp -SceneCount S lists instead the
@@ -1268,7 +1276,7 @@ switch ($Command) {
             $sheets = @(New-ContactSheets $list $(if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'sheet' }) $Cols 20)
             Write-ScanJson ([ordered]@{ count = $list.Count; sheets = $sheets; legend = @($list | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
         }
-        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | set-used | reviews-todo | set-reviews | queue-direct | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
+        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | set-used | reviews-todo | set-reviews | set-reviews-many | queue-direct | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
     }
 } catch {
     Fail-Scan $_.Exception.Message 'TOOL_ERROR'

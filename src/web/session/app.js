@@ -1102,7 +1102,7 @@ function buildProjectCard() {
         const ss = await fetch("/api/scan/status").then((x) => x.json()).catch(() => null);
         const sc = ss?.scan;
         if (sc) text = `${ok ? "Quét xong" : "Quét dừng"}: ${sc.rows} sản phẩm trong dự án (mới ${sc.added ?? 0}, đã có ${sc.already_known ?? 0}).${ok ? "" : st.error ? " " + st.error : ""}`;
-      } else if (ok) text = "Đã cập nhật số review.";
+      } else if (ok) text = (st.fast && st.last_text) || "Đã cập nhật số review.";
       await choose(current, true);
       if (!runningLight) say(text, ok ? "var(--emerald-700)" : "var(--destructive)");
     }

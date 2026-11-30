@@ -4,6 +4,8 @@ The only source of this prompt: the app ("Cập nhật số review" in the Dự 
 
 It is READ ONLY and has no code that finds or parses numbers: Claude opens each link in the tool's own Chrome and reads the number the page itself shows, whatever widget or wording shows it; `src/scan.ps1 set-reviews` only stores the number Claude reports (and the time), `reviews-todo` only lists the links.
 
+**Fast path first (no agent):** the button first runs `scripts/reviews-fast.mjs` (Loox widget API; recipe and product-id map in `workspace/projects/<id>/reviews-recipe.json`, stored with `src/scan.ps1 set-reviews-many`). Only the links the code could not read are left in `workspace/projects/<id>/reviews-remaining.json`; `reviews-todo` then lists just those (while the file is under 6 hours old), and this prompt runs for them. When everything is read by code, no agent run starts. The prompt below is unchanged.
+
 ```text
 TASK: Product Review — read the number of reviews each product page of a project shows (read only) — agent: Claude Code
 RUN: {{RUN}}

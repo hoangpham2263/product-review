@@ -786,6 +786,41 @@ function runScan(args, timeout = 180000) {
 }
 const projectArgs = (given) => [...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : []), ...(given.unused_only ? ["-UnusedOnly"] : [])];
 
+// "Cập nhật số review": the numbers are read by code first (scripts/reviews-fast.mjs: Loox API, seconds, no agent, no tokens); only the links
+// the code could not read go to the agent run (docs/reviews-count-prompt.md, restricted to them through reviews-remaining.json).
+// It runs in a child process (own isolated headless browser only if a shop refuses plain requests): it never uses the tool's own Chrome profile.
+const fastJob = { active: false, project: "", child: null, started: 0, finished: 0, status: "idle", text: "", error: "", stopped: false };
+const fastView = () => {
+  if (fastJob.active) return { active: true, status: "running", run_id: "reviews-fast", mode: "reviews", project: fastJob.project, started: new Date(fastJob.started).toISOString(), elapsed_s: Math.round((Date.now() - fastJob.started) / 1000), last_text: fastJob.text, error: "", fast: true };
+  if (fastJob.finished && Date.now() - fastJob.finished < 600000 && !agent.isActive()) {
+    const st = agent.status(); if (Date.parse(st.updated || st.started || 0) > fastJob.finished) return null;
+    return { active: false, status: fastJob.status, run_id: "reviews-fast", mode: "reviews", project: fastJob.project, started: new Date(fastJob.started).toISOString(), elapsed_s: Math.round((fastJob.finished - fastJob.started) / 1000), last_text: fastJob.text, error: fastJob.error, fast: true };
+  }
+  return null;
+};
+function startFastReviews(id) {
+  Object.assign(fastJob, { active: true, project: id, started: Date.now(), finished: 0, status: "running", text: "Đọc nhanh bằng API: đang bắt đầu…", error: "", stopped: false });
+  let doneLine = null, errLine = "", buf = "";
+  const child = spawn(process.execPath, [join(root, "scripts", "reviews-fast.mjs"), "--project", id], { cwd: root, env: toolEnv, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  fastJob.child = child;
+  const line = (l) => { try { const o = JSON.parse(l); if (o.type === "progress" || o.type === "note") fastJob.text = o.text; else if (o.type === "done") doneLine = o; else if (o.type === "error") errLine = o.error; } catch { /* not JSON */ } };
+  child.stdout.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf(String.fromCharCode(10))) >= 0) { line(buf.slice(0, i)); buf = buf.slice(i + 1); } });
+  child.stderr.on("data", () => {});
+  const end = (code) => {
+    if (!fastJob.active) return; line(buf); buf = "";
+    fastJob.child = null;
+    const finish = (status, text, error = "") => Object.assign(fastJob, { active: false, finished: Date.now(), status, text, error });
+    if (fastJob.stopped) return finish("stopped", "Đã dừng.", "");
+    const left = doneLine ? doneLine.remaining : null;
+    // the fast path itself failed (no done line): the agent reads every link, as before
+    if (left === null && code !== 0) fastJob.text = "Đọc nhanh không chạy được" + (errLine ? " (" + errLine.slice(0, 120) + ")" : "") + ": agent đọc cả dự án.";
+    if (left === 0) return finish("done", doneLine.text || ("Xong: " + doneLine.resolved + "/" + doneLine.total + ", 0 dùng agent."));
+    const r = agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id });
+    if (r.ok) { Object.assign(fastJob, { active: false, finished: 0, status: "handoff" }); return; }
+    return finish("failed", fastJob.text, "Còn " + (left === null ? "cả dự án" : left + " link") + " cần agent đọc nhưng chưa chạy được agent: " + r.error);
+  };
+  child.on("error", () => end(1)); child.on("close", end);
+}
 async function handle(req, res) {
   const url = new URL(req.url, "http://localhost");
   const path = url.pathname;
@@ -1004,6 +1039,7 @@ async function handle(req, res) {
     return send(res, 200, { resumable: true, run: id, items: items.length, left, left_reviews: leftReviews, left_finish: leftFinish, status: st.status || "", updated: st.updated || st.started || "" });
   }
   if (path === "/api/agent/status" && req.method === "GET") {
+    { const fv = fastView(); if (fv) return send(res, 200, { ...fv, tail: [], result_folder: "" }); }
     const st = agent.status(), dir = st.run_id ? join(workspace, "output", st.run_id) : "";
     return send(res, 200, { ...withProgress(st), result_folder: dir && existsSync(dir) ? dir : "" });
   }
@@ -1039,15 +1075,18 @@ async function handle(req, res) {
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     if (run.proc) return send(res, 409, { error: "Đang chạy." });
     if (agent.isActive()) return send(res, 409, { error: "Đã có một lượt AI đang chạy (tạo ảnh, quét hoặc cập nhật review). Chờ xong hoặc bấm Dừng." });
-    const r = agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id });
-    return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
+    if (fastJob.active) return send(res, 409, { error: "Đang đọc nhanh số review." });
+    startFastReviews(id);
+    return send(res, 200, { ok: true, run: "reviews-fast", started: new Date(fastJob.started).toISOString(), fast: true });
   }
   if (path === "/api/project/reviews/status" && req.method === "GET") {
+    { const fv = fastView(); if (fv) return send(res, 200, { ...fv, reviews_run: true, other_active: false, tail: [] }); }
     const st = agent.status();
     if (st.mode !== "reviews") return send(res, 200, { mode: st.mode, reviews_run: false, other_active: st.active, active: false, status: "idle", tail: [] });
     return send(res, 200, { ...withProgress(st), reviews_run: true, other_active: false });
   }
   if (path === "/api/project/reviews/stop" && req.method === "POST") {
+    if (fastJob.active) { fastJob.stopped = true; try { fastJob.child && killTree(fastJob.child); } catch { /* gone */ } return send(res, 200, { ok: true }); }
     if (agent.status().mode !== "reviews") return send(res, 409, { error: "Không có lượt cập nhật review nào đang chạy." });
     const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }

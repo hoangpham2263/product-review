@@ -27,7 +27,11 @@
   const HINT = "Bấm ảnh để xem lớn. Phím: ← → chuyển đánh giá, G hoặc K = Giữ, C = Chỉ lấy nội dung, B = Bỏ.";
   const exportBtn = $(".export"), openBtn = $(".open-out"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
 
-  let items = [], runs = [], labels = {}, activeRun = "", filter = "all", current = -1;
+  // The place is kept per session in this browser (runs ticked, filter, the review you were on), so a reload comes back to it. Decisions themselves are saved on the server at once.
+  const KEY = "pr.review:" + location.pathname;
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { return {}; } })();
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ runs: runs.filter((r) => r.input.checked).map((r) => r.path), filter, item: cards[current]?.item.id || saved.item || "" })); } catch {} };
+  let items = [], runs = [], labels = {}, activeRun = "", filter = ["all","new","ok","text","bad"].includes(saved.filter) ? saved.filter : "all", current = -1;
   const cards = []; // { item, card, n, paint }
   const chosen = () => runs.filter((r) => r.input.checked).map((r) => r.path);
   const good = () => items.filter((i) => KEEP.includes(i.decision)).length;
@@ -41,12 +45,12 @@
     filterBar.replaceChildren(...FILTERS.map(([key, text, test]) => {
       const b = el("button", "", `${text} ${items.filter(test).length}`); b.type = "button";
       b.setAttribute("aria-pressed", String(filter === key));
-      b.onclick = () => { filter = key; drawFilters(); applyFilter(); };
+      b.onclick = () => { filter = key; drawFilters(); applyFilter(); persist(); };
       return b;
     }));
   };
   const refresh = () => {
-    drawFilters();
+    drawFilters(); persist();
     if (!chosen().length) { setStatus("Tích chọn ít nhất một lần chạy trong danh sách để duyệt."); exportBtn.disabled = true; return; }
     setStatus(`Đã chọn ${chosen().length} lần chạy • Đã duyệt ${done()}/${items.length} đánh giá • Giữ ${good()} • Bỏ ${done() - good()}`);
     exportBtn.disabled = !(items.length > 0 && done() === items.length && good() > 0);
@@ -81,6 +85,18 @@
   };
 
   // ----- pictures: lazy, with an explicit aspect ratio -----
+  // Zoom: hold Shift and hover to magnify around the pointer, a click keeps it zoomed (click again to release).
+  const zoomable = (box) => {
+    if (!box.querySelector("img")) return;
+    box.classList.add("zoomable"); box.title = "Giữ Shift và rê chuột để phóng to, bấm để giữ";
+    const at = (e) => { const r = box.getBoundingClientRect(); box.style.setProperty("--zx", ((e.clientX - r.left) / r.width * 100) + "%"); box.style.setProperty("--zy", ((e.clientY - r.top) / r.height * 100) + "%"); };
+    const ctl = (e) => box.classList.toggle("zooming", e.shiftKey);
+    box.addEventListener("mousemove", (e) => { at(e); ctl(e); }); box.addEventListener("mouseenter", (e) => { at(e); ctl(e); });
+    box.addEventListener("mouseleave", () => box.classList.remove("zooming"));
+    const key = (e) => { if (e.key === "Shift" && box.matches(":hover")) box.classList.toggle("zooming", e.type === "keydown"); };
+    addEventListener("keydown", key); addEventListener("keyup", key);
+    box.addEventListener("click", (e) => { at(e); box.classList.toggle("locked"); });
+  };
   const pic = (path, cls, emptyText) => {
     const p = el("div", "pic rv-pic " + cls);
     if (path) { const img = el("img"); img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.src = fileUrl(path); img.onerror = () => { img.remove(); p.append(el("div", "empty", "Không tải được ảnh")); }; p.append(img); }
@@ -105,7 +121,7 @@
       const text = el("p", "rv-text", item.body);
       const seg = segmented(c, "card");
       c.paint = () => { seg.paint(); card.classList.toggle("ok", KEEP.includes(item.decision)); card.classList.toggle("bad", item.decision === "bad"); };
-      card.addEventListener("focusin", () => { current = n; });
+      card.addEventListener("focusin", () => { current = n; persist(); });
       card.append(media, head, text, seg.nav);
       c.paint();
       cards.push(c);
@@ -146,8 +162,9 @@
       row.append(input, nameCell, el("span", "rc-when", info.when || ""), el("span", "rc-size", size), el("span", "rc-state " + status[1], status[0]));
       row.title = [main, info.when, size, status[0]].filter(Boolean).join(" · ") + "\n" + x.name + (info.handles && info.handles.length ? "\nSản phẩm đầu: " + info.handles.join(", ") : "");
       nameCell.style.cursor = "pointer";
-      // Click the text = look at this run: it gets selected if it was not (never unselected) and the list jumps to its first review. Only the checkbox itself toggles.
-      nameCell.onclick = async () => { if (input.disabled) return; if (!input.checked) { input.checked = true; await load(); } showRun(x.path); runs.forEach((r) => r.row.classList.toggle("active", r.path === x.path)); };
+      // Click anywhere on the row = tick / untick this run (the checkbox itself works as before). A ticked run jumps the list to its first review.
+      row.classList.add("clickable");
+      row.onclick = async (e) => { if (input.disabled || e.target === input) return; input.checked = !input.checked; await load(); if (input.checked) { showRun(x.path); runs.forEach((r) => r.row.classList.toggle("active", r.path === x.path)); } };
       return { path: x.path, input, row, day: info.day || "", started: info.started || "" };
     });
     runs.sort((a, b) => String(b.started).localeCompare(String(a.started)));
@@ -186,10 +203,13 @@
         renderMedia: (c2) => {
           const item = c2.item, big = el("div", "pp-photo"), photos = [big];
           big.append(pic(item.review_only ? "" : item.image, "pp-pic", "Chỉ review, không có ảnh"));
+          const pair = el("div", "pp-pair"); // the two originals side by side, 50 / 50
           for (const [path, text] of [[item.product, "Ảnh sản phẩm gốc"], [item.scene, "Ảnh review ban đầu"]]) {
             if (!path) continue;
-            const f = el("div", "pp-photo"); f.append(el("div", "pp-cap", text), pic(path, "pp-pic small", "")); photos.push(f);
+            const f = el("div", "pp-photo"); f.append(el("div", "pp-cap", text), pic(path, "pp-pic small", "")); pair.append(f);
           }
+          if (pair.children.length) photos.push(pair);
+          photos.forEach((p) => p.querySelectorAll(".pp-pic").forEach(zoomable));
           return photos;
         },
         renderDetails: (c2) => {
@@ -227,9 +247,13 @@
     try {
       await loadLabels(); await loadActive();
       const all = list(await api("reviewBatches"));
-      drawRuns(all);
+      drawRuns(all, new Set(saved.runs || []));
       if (!all.some((x) => x.images > 0)) setStatus("Chưa có lần chạy nào để duyệt. Lần chạy tạo ra ảnh sẽ hiện ở đây.");
-      else await load();
+      else {
+        await load();
+        const c = saved.item && cards.find((x) => x.item.id === saved.item && !x.card.hidden);
+        if (c) { current = c.n; c.card.scrollIntoView({ block: "start" }); }
+      }
     } catch (e) { setStatus(e.message, true); }
   })();
   fetch("/api/root").then((r) => r.json()).then((r) => { if (r.version) document.title = `Duyệt kết quả ${r.version}`; }).catch(() => {});

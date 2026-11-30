@@ -224,12 +224,56 @@ function Set-ProjectReviewsCore([string]$Dir, [string]$Url, [int]$Count, [string
     Set-ProjectField $Dir 'last_reviews_check' $stamp
     return $true
 }
+# Batch of Set-ProjectReviews (reviews-fast.mjs, set-reviews-many): the same fields and files, ONE lock and ONE write for all numbers.
+# $Items = objects {url, count, rating, source}; a count that is not a whole number >= 0 or a link that is not in the project is reported, never written.
+function Set-ProjectReviewsMany([string]$Dir, $Items) { return (Use-ProjectLock $Dir { Set-ProjectReviewsManyCore $Dir @($Items) }) }
+function Set-ProjectReviewsManyCore([string]$Dir, $Items) {
+    $csv = Join-Path $Dir 'products.csv'
+    $rows = @(Read-ScanRows $csv)
+    $byKey = @{}
+    foreach ($row in $rows) { $k = Get-ScanUrlKey $row.product_url; if (-not $byKey.ContainsKey($k)) { $byKey[$k] = New-Object Collections.Generic.List[object] }; $byKey[$k].Add($row) }
+    $path = Join-Path $Dir 'reviews.json'
+    $seen = [ordered]@{}
+    $old = Read-ProjectJson $path $null
+    if ($old) { foreach ($p in $old.PSObject.Properties) { $seen[$p.Name] = $p.Value } }
+    $stamp = Get-Stamp; $saved = 0; $bad = @()
+    foreach ($it in $Items) {
+        $n = 0
+        if (-not $it -or -not [int]::TryParse(([string]$it.count).Trim(), [ref]$n) -or $n -lt 0) { $bad += [string]$it.url; continue }
+        $key = Get-ScanUrlKey ([string]$it.url)
+        if (-not $byKey.ContainsKey($key)) { $bad += [string]$it.url; continue }
+        foreach ($row in $byKey[$key]) { $row | Add-Member NoteProperty reviews_count ([string]$n) -Force; $row | Add-Member NoteProperty reviews_checked_at $stamp -Force }
+        $seen[$key] = [ordered]@{ count = $n; rating = [string]$it.rating; source = [string]$it.source; checked_at = $stamp }
+        $saved++
+    }
+    if ($saved) {
+        Write-ScanRows $csv $rows
+        Write-ProjectJson $path $seen
+        Set-ProjectField $Dir 'last_reviews_check' $stamp
+    }
+    return [pscustomobject]@{ saved = $saved; rejected = @($bad) }
+}
 # Links to read next: never checked first (table order), then the oldest check.
+# After the fast path (scripts/reviews-fast.mjs) the links it could not read are listed in reviews-remaining.json (written by it): the agent run then
+# gets only those (the file counts only while it is fresh, under 6 hours, and some of its links are still not checked after it was written).
 function Get-ReviewsTodo([string]$Dir, [int]$Limit = 0) {
     $rows = @(Read-ScanRows (Join-Path $Dir 'products.csv'))
     $never = @($rows | Where-Object { -not [string]$_.reviews_checked_at })
     $done = @($rows | Where-Object { [string]$_.reviews_checked_at } | Sort-Object { [string]$_.reviews_checked_at })
     $list = @($never) + @($done)
+    $rem = Join-Path $Dir 'reviews-remaining.json'
+    if (Test-Path -LiteralPath $rem) {
+        try {
+            $info = Get-Item -LiteralPath $rem
+            if (((Get-Date) - $info.LastWriteTime).TotalHours -lt 6) {
+                $keys = New-Object Collections.Generic.HashSet[string]
+                foreach ($u in @([IO.File]::ReadAllText($rem).TrimStart([char]0xFEFF) | ConvertFrom-Json)) { [void]$keys.Add((Get-ScanUrlKey ([string]$u))) }
+                $stampOf = $info.LastWriteTime.ToString('yyyy-MM-ddTHH:mm:ss')
+                $only = @($list | Where-Object { $keys.Contains((Get-ScanUrlKey $_.product_url)) -and ((-not [string]$_.reviews_checked_at) -or ([string]$_.reviews_checked_at -lt $stampOf)) })
+                if ($only.Count) { $list = $only }
+            }
+        } catch { }
+    }
     if ($Limit -gt 0) { $list = @($list | Select-Object -First $Limit) }
     return @($list | ForEach-Object { [pscustomobject]@{ url = [string]$_.product_url; title = [string]$_.title; collection = [string]$_.collection; reviews_count = [string]$_.reviews_count; reviews_checked_at = [string]$_.reviews_checked_at } })
 }

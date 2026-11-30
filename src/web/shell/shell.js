@@ -54,7 +54,18 @@ const tabsEl = $("#tabs"), stage = $("#stage"), empty = $("#empty"), netview = $
 const tabs = new Map(); // key = session -> { link, dot, name, frame, row, missing }
 let current = "", picked = false, starting = [], refreshes = 0, view = "tabs";
 const keyOf = (t) => `${t.session}`;
+// The address keeps the place: ?s=<session>&p=<page> (page: review | setup) or ?v=net. A reload or a shared link comes back to the same page.
+const qs0 = new URLSearchParams(location.search), PAGES = ["review", "setup"];
+if (qs0.has("s")) store.set("pr.tabs.current", qs0.get("s") === "_default" ? "" : qs0.get("s"));
+const startPage = PAGES.includes(qs0.get("p")) ? qs0.get("p") : "";
+let startNet = qs0.get("v") === "net";
 const remembered = () => store.get("pr.tabs.current");
+function syncUrl() {
+  const q = new URLSearchParams();
+  if (view === "net") q.set("v", "net");
+  else { const t = tabs.get(current); if (t) { q.set("s", t.row.session || "_default"); if (t.page) q.set("p", t.page); } }
+  const s = q.toString(); history.replaceState(null, "", location.pathname + (s ? "?" + s : ""));
+}
 const hidden = new Set((() => { try { return JSON.parse(store.get("pr.tabs.hidden") || "[]"); } catch { return []; } })());
 const saveHidden = () => store.set("pr.tabs.hidden", JSON.stringify([...hidden]));
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -88,7 +99,7 @@ function paint() {
   netview.hidden = view !== "net";
   empty.hidden = view !== "tabs" || visible().length > 0;
   if (view === "net") $("#navnet").setAttribute("aria-current", "page"); else $("#navnet").removeAttribute("aria-current");
-  crumbs();
+  crumbs(); syncUrl();
 }
 function select(key, byPerson = false) {
   if (!tabs.has(key)) return;
@@ -111,15 +122,18 @@ function add(t) {
   ico.append(dot); link.append(ico, name, x);
   link.onclick = (e) => { e.preventDefault(); if (x.contains(e.target)) closeTab(key); else select(key, true); };
   link.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(key); });
-  const frame = el("iframe", "sframe"); frame.dataset.src = t.path; // loaded when its tab is first shown (the browser allows few connections per host)
+  const frame = el("iframe", "sframe"); const page0 = (t.session || "_default") === qs0.get("s") ? startPage : "";
+  frame.dataset.src = t.path + (page0 ? page0 + "?back=" + encodeURIComponent(t.path) : ""); // loaded when its tab is first shown (the browser allows few connections per host)
+  const entry = { link, dot, name, frame, row: t, missing: 0, page: page0 };
   // A session that is still starting or busy answers the proxy with a JSON error (502) instead of the page: that would stay a blank frame. Load again until the page's #client exists.
   let tries = 0;
   frame.addEventListener("load", () => {
-    let ok = true; try { ok = !!frame.contentDocument?.getElementById("client"); } catch {}
+    let ok = true, page = "";
+    try { const d = frame.contentDocument; ok = /html/.test(d.contentType || "") ; page = PAGES.find((p) => frame.contentWindow.location.pathname.endsWith("/" + p)) || ""; } catch {}
+    if (ok && entry.page !== page) { entry.page = page; if (tabs.get(current) === entry) syncUrl(); }
     if (!ok && frame.getAttribute("src") && tries++ < 12) setTimeout(() => { if (frame.isConnected) frame.src = frame.dataset.src; }, 1500);
   });
   stage.append(frame);
-  const entry = { link, dot, name, frame, row: t, missing: 0 };
   link.hidden = hidden.has(key);
   tabs.set(key, entry);
   update(entry, t);
@@ -255,7 +269,9 @@ async function openPicker() {
 $("#plus").onclick = () => { closeDrawer(); openPicker(); };
 
 // Cấu hình belongs to a session, so it is NOT in this menu: it opens from the "Cấu hình" button in the header of the session's own page.
-$("#navnet").onclick = async () => { closeDrawer(); view = "net"; paint(); try { await renderNetworkCards($("#netbody")); } catch (e) { toast(e.message, true); } };
+const openNet = async () => { closeDrawer(); view = "net"; paint(); try { await renderNetworkCards($("#netbody")); } catch (e) { toast(e.message, true); } };
+$("#navnet").onclick = openNet;
+if (startNet) { startNet = false; openNet(); }
 
 // Arrow keys move between tabs (tablist pattern).
 tabsEl.addEventListener("keydown", (e) => {
