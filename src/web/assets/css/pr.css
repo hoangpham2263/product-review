@@ -226,3 +226,7 @@ table.usage .warn { color: var(--amber-700); }
 .topbar #collapse { margin: 0 0.5rem 0 -0.5rem; color: var(--muted-foreground); }
 .topbar #collapse:hover { color: var(--foreground); }
 .item .body > :empty { display: none; }
+
+/* brand tile: shows the tool icon (/icon.svg, it carries its own squircle), so the tile has no background of its own */
+.brand-tile { background: transparent; background-image: none; padding: 0; border-radius: 0; overflow: visible; }
+.brand-tile img { display: block; width: 100%; height: 100%; }

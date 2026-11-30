@@ -9,7 +9,7 @@ import { connect } from "node:net";
 import { execFile } from "node:child_process";
 import { hostname, networkInterfaces } from "node:os";
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, mkdirSync, createReadStream } from "node:fs";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listSessions, sessionWorkspace, projectBusyBy, readJsonFile, SESSION_RE } from "../setup/session.mjs";
 import { shellPort, shellBase, readTabsSettings, saveTabsSettings, startHeadlessSession } from "./shell-port.mjs";
@@ -41,12 +41,14 @@ const ownHosts = () => {
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json; charset=utf-8", ".ico": "image/x-icon" };
 // url prefix -> folder under src/web
 const MOUNTS = [["/css/", "assets/css"], ["/js/", "assets/js"], ["/fonts/", "assets/fonts"], ["/vendor/", "assets/vendor"], ["/app/", "session"], ["/shell/", "shell"]];
-const PUBLIC_FILES = new Set(["/login", "/icon.svg", "/star.svg", "/shell/login.js", "/app/ui.js"]);
+const PUBLIC_FILES = new Set(["/login", "/icon.svg", "/star.svg", "/favicon.ico", "/icon.png", "/icon-32.png", "/icon-16.png", "/shell/login.js", "/app/ui.js"]);
+const ICON_FILES = new Set(["icon.svg", "icon.png", "icon-32.png", "icon-16.png", "favicon.ico"]);
 const isPublicStatic = (p) => PUBLIC_FILES.has(p) || p.startsWith("/css/") || p.startsWith("/js/") || p.startsWith("/fonts/") || p.startsWith("/vendor/");
 function staticFile(p) {
   if (p === "/login") return join(web, "shell", "login.html");
   if (p === "/icon.svg") return join(web, "assets", "icon.svg");
-  if (p === "/star.svg") return join(web, "assets", "star.svg");
+  if (p === "/star.svg") return join(web, "assets", "icon.svg"); // old name, same icon
+  if (p === "/favicon.ico" || p === "/icon.png" || p === "/icon-32.png" || p === "/icon-16.png") return join(web, "assets", p.slice(1));
   if (p === "/") return join(web, "shell", "shell.html");
   for (const [prefix, dir] of MOUNTS) if (p.startsWith(prefix)) { const base = join(web, dir), f = resolve(base, decodeURIComponent(p.slice(prefix.length))); return f.startsWith(base + sep) ? f : null; }
   return null;
@@ -303,7 +305,7 @@ const server = createServer(async (req, res) => {
 function sendFile(res, file) {
   const type = TYPES[extname(file).toLowerCase()];
   if (!type) return send(res, 404, { error: "Not found" });
-  res.writeHead(200, { "content-type": type, ...SEC, ...(extname(file) === ".woff2" ? { "cache-control": "public, max-age=86400" } : {}) });
+  res.writeHead(200, { "content-type": type, ...SEC, ...(extname(file) === ".woff2" || ICON_FILES.has(basename(file)) ? { "cache-control": "public, max-age=86400" } : {}) });
   createReadStream(file).pipe(res);
 }
 

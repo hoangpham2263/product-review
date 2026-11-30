@@ -1,4 +1,4 @@
-import { icon, post, $ } from "/app/ui.js";
+import { post, $ } from "/app/ui.js";
 
 // Same-site relative path only: one leading "/", not "//", no backslash, no scheme, no control characters, never back to /login (copy of regen-image ui/js/login.js).
 export function safeNext(n) {
@@ -11,7 +11,7 @@ function nextUrl() {
   return safeNext(new URLSearchParams(location.search).get("next") || (location.hash.startsWith("#/") ? location.hash.slice(1) : ""));
 }
 $("#root").innerHTML = `<main class="login-wrap"><form class="login-card" id="f" autocomplete="on">
-  <div class="brand"><span class="brand-tile" aria-hidden="true">${icon("images")}</span><strong class="brand-name">Product Review</strong></div>
+  <div class="brand"><span class="brand-tile" aria-hidden="true"><img src="/icon.svg" alt="" width="40" height="40"></span><strong class="brand-name">Product Review</strong></div>
   <input class="pw-user" type="text" name="username" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true">
   <label class="field-label" for="pw">Mật khẩu</label>
   <input class="input" id="pw" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="err" aria-invalid="false">

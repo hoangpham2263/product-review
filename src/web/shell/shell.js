@@ -15,7 +15,7 @@ const theme = themeNow();
 $("#root").innerHTML = `
 <div class="shell">
   <aside class="hp-sidebar" id="sidebar">
-    <div class="brandwrap"><a class="brand" href="/" aria-label="Product Review"><span class="brand-tile" aria-hidden="true">${icon("images")}</span><span class="brand-text"><strong class="brand-name">Product Review</strong><small class="brand-sub">Review ảnh sản phẩm</small></span></a></div>
+    <div class="brandwrap"><a class="brand" href="/" aria-label="Product Review"><span class="brand-tile" aria-hidden="true"><img src="/icon.svg" alt="" width="40" height="40"></span><span class="brand-text"><strong class="brand-name">Product Review</strong><small class="brand-sub">Review ảnh sản phẩm</small></span></a></div>
     <nav aria-label="Các phiên">
       <div><p class="nav-label">Các phiên</p><div class="nav-list" id="tabs" role="tablist" aria-label="Các phiên"></div></div>
       <div><p class="nav-label">Dự án</p><div class="nav-list"><button class="nav-link" type="button" id="plus" title="Mở dự án trong tab">${icon("plus", "nav-icon")}<span class="nav-text truncate">Mở dự án</span></button></div></div>
