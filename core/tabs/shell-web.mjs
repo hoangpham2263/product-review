@@ -301,6 +301,7 @@ const server = createServer(async (req, res) => {
       const rest = m[2];
       if (req.method === "GET" && rest === "/") return sendFile(res, join(web, "session", "index.html"));
       if (req.method === "GET" && rest === "/setup") return sendFile(res, join(web, "session", "setup.html"));
+      if (req.method === "GET" && rest === "/review") return sendFile(res, join(web, "session", "review.html"));
       return proxy(req, res, session, rest, url.search);
     }
 

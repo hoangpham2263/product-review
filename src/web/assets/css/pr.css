@@ -56,7 +56,6 @@ div.status-text { display: block; white-space: normal; }
 .row.fields { align-items: flex-start; gap: var(--gap-md); }
 .row.fields > .field { width: auto; }
 .grow-10 { flex: 1 1 10rem; } .grow-12 { flex: 1 1 12rem; } .grow-14 { flex: 1 1 14rem; } .grow-16 { flex: 1 1 16rem; }
-.h-52 { height: min(52vh, 25rem); } .h-60 { height: min(60vh, 32rem); }
 /* the project card's product table: kit .tablewrap > table.table, compact, sticky header, scrolls inside */
 .ptable { max-height: min(38vh, 18rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .ptable table.table { table-layout: fixed; min-width: 30rem; font-size: var(--fs-s); }
@@ -129,7 +128,6 @@ textarea.lograw { width: 100%; resize: vertical; font-family: ui-monospace, Menl
 .pic.has:hover .x { display: flex; }
 .pic.sm { width: 2.75rem; height: 2.75rem; }
 .pic.thumb { width: 3.5rem; height: 3.5rem; cursor: pointer; }
-.pic.fit { width: 100%; height: 100%; min-height: 8rem; }
 
 /* queue list: one row per product, a real grid */
 .qlist { display: grid; gap: 0.5rem; max-height: min(60vh, 34rem); overflow: auto; padding: 0.25rem; }
@@ -163,27 +161,90 @@ textarea.lograw { width: 100%; resize: vertical; font-family: ui-monospace, Menl
 .ptile.btn { display: grid; place-items: center; }
 .btn.more { width: 6.25rem; height: 6.25rem; }
 
-/* dialog layouts */
-.rrow { display: grid; gap: 0.5rem 0.75rem; align-items: center; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "pic text" "act act"; padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-.rrow .rpic { grid-area: pic; } .rrow .rtext { grid-area: text; min-width: 0; display: grid; gap: 0.125rem; } .rrow .ract { grid-area: act; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-@media (min-width: 48rem) { .rrow { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "pic text act"; } }
-.rrow.ok { border-color: color-mix(in srgb, var(--emerald-500) 50%, var(--border)); background: color-mix(in srgb, var(--emerald-500) 7%, var(--card)); }
-.rrow.bad { border-color: color-mix(in srgb, var(--destructive) 40%, var(--border)); background: color-mix(in srgb, var(--destructive) 6%, var(--card)); }
-.check.runrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.25rem 0.625rem; align-items: center; padding: 0.375rem 0.5rem; font-size: var(--fs-s); }
-.check.runrow .rc-name { grid-column: 2 / -1; }
+/* ---------- Duyệt kết quả page (review.html): runs on the left (sticky), review cards on the right, sticky filter bar and footer; the preview is a near-fullscreen dialog ---------- */
+.rv-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.rv-runs { min-width: 0; display: flex; flex-direction: column; }
+.rv-runs > header { flex: none; }
+.rv-runlist { overflow: auto; min-height: 0; max-height: 16rem; }
+@media (min-width: 64rem) {
+  .rv-layout { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
+  .rv-runs { position: sticky; top: 1rem; max-height: calc(100dvh - 8rem); }
+  .rv-runlist { max-height: none; flex: 1 1 auto; }
+}
+.check.runrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.625rem; align-items: start; padding: 0.5rem 0.75rem; font-size: var(--fs-s); border-bottom: 1px solid var(--border); }
+.check.runrow > input { grid-row: 1 / span 4; margin-top: 0.2rem; }
+.check.runrow > span { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
 .check.runrow .rc-when, .check.runrow .rc-size { color: var(--muted-foreground); }
-.check.runrow .rc-state { text-align: right; }
 .check.runrow .rc-state.warn { color: var(--amber-700); } .check.runrow .rc-state.info { color: var(--primary); } .check.runrow .rc-state.ok { color: var(--emerald-700); }
-.check.runrow > span { min-width: 0; overflow-wrap: anywhere; }
-@media (min-width: 48rem) { .check.runrow { grid-template-columns: auto minmax(0, 1fr) 6rem 9rem 7rem; } .check.runrow .rc-name { grid-column: auto; } }
-.check.runrow:hover { background: var(--accent); }
-.check.runrow.active { background: var(--accent); }
-.grip { height: 6px; border-radius: 3px; background: var(--border); cursor: ns-resize; touch-action: none; }
-.review-pics { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 48rem) { .review-pics { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
-.review-pics .col { display: grid; gap: 0.5rem; align-content: start; min-width: 0; }
-.review-pics .pic { height: clamp(10rem, 28vh, 16rem); }
-.review-pics .pic.tall { height: clamp(14rem, 50vh, 32rem); }
+.check.runrow:hover, .check.runrow.active { background: var(--accent); }
+.rv-runlist .runday { padding: 0.5rem 0.75rem 0.25rem; }
+.rv-main { min-width: 0; display: grid; gap: 0.75rem; align-content: start; }
+.rv-filter { position: sticky; top: 0; z-index: 5; display: grid; gap: 0.375rem; justify-items: start; padding: 0.5rem 0; background: var(--background); }
+.rv-filter .segmented { flex-wrap: wrap; }
+.rv-hint, .rv-empty { margin: 0; color: var(--muted-foreground); font-size: var(--fs-s); }
+.rv-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 48rem) { .rv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 96rem) { .rv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 128rem) { .rv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.rv-card { display: grid; gap: 0.625rem; align-content: start; min-width: 0; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.rv-card[hidden] { display: none; }
+.rv-card:focus-visible { border-color: var(--primary); }
+.rv-card.ok { border-color: color-mix(in srgb, var(--emerald-500) 50%, var(--border)); background: color-mix(in srgb, var(--emerald-500) 7%, var(--card)); }
+.rv-card.bad { border-color: color-mix(in srgb, var(--destructive) 40%, var(--border)); background: color-mix(in srgb, var(--destructive) 6%, var(--card)); }
+.rv-media { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; gap: 0.5rem; align-items: start; }
+.rv-media:not(:has(.rv-side)) { grid-template-columns: minmax(0, 1fr); }
+.rv-side { display: grid; gap: 0.5rem; align-content: start; }
+.rv-pic { width: 100%; }
+.rv-pic img { width: 100%; height: 100%; object-fit: contain; }
+.rv-main-pic { aspect-ratio: 4 / 5; }
+.rv-main-pic.noimg { aspect-ratio: 2 / 1; }
+.rv-main-pic.has { cursor: zoom-in; }
+.rv-main-pic:focus-visible { border-color: var(--primary); }
+.rv-thumb { aspect-ratio: 1 / 1; }
+.rv-head { display: grid; gap: 0.125rem; min-width: 0; }
+.rv-title { overflow-wrap: anywhere; }
+.rv-meta { color: var(--muted-foreground); font-size: var(--fs-s); overflow-wrap: anywhere; }
+.rv-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs); line-height: 1.5; user-select: text; }
+.rv-seg { display: flex; flex-wrap: wrap; width: 100%; }
+.rv-seg button { flex: 1 1 auto; }
+.rv-seg button[data-k="bad"][aria-pressed="true"] { border-color: color-mix(in srgb, var(--destructive) 30%, transparent); background: color-mix(in srgb, var(--destructive) 10%, transparent); background-image: none; color: var(--destructive); }
+.rv-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.rv-status { flex: 1 1 14rem; min-width: 0; font-size: var(--fs); overflow-wrap: anywhere; }
+.rv-export { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rv-export .btn[data-variant="default"] { order: 2; }
+/* ===== Preview panel (the kit's names: .preview-panel .pp-head .pp-body .pp-media .pp-details .pp-dl .pp-actions; delete with the block in ui.js when hp.css has them) =====
+   In-page panel filling the page area it is opened in (the session iframe), small gap, no dimming; media column and details column scroll on their own from 64rem, stacked under it. */
+.preview-panel { position: fixed; inset: 0.5rem; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); color: var(--card-foreground); font-size: var(--fs); line-height: var(--lh); --pp-pad: 1rem; }
+@media (min-width: 40rem) { .preview-panel { --pp-pad: 1.25rem; } }
+.pp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem var(--pp-pad); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.pp-head > h2 { flex: 1 1 8rem; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-title); line-height: 1.375; font-weight: 500; }
+.pp-nav { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+.pp-count { min-width: 3rem; text-align: center; color: var(--muted-foreground); font-size: var(--fs-s); }
+.pp-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 0; overflow: auto; }
+.pp-media { display: grid; gap: 0.75rem; align-content: start; min-width: 0; padding: var(--pp-pad); }
+.pp-details { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-top: 1px solid var(--border); }
+.pp-content { display: grid; gap: 0.75rem; align-content: start; flex: 1 1 auto; min-width: 0; padding: var(--pp-pad); }
+.pp-actions { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; flex: none; padding: 0.75rem var(--pp-pad); border-top: 1px solid var(--border); background: var(--card); }
+.pp-actions:empty { display: none; }
+.pp-actions .btn[data-variant="default"] { order: 2; margin-left: auto; }
+.pp-dl { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.375rem 0.75rem; margin: 0; }
+.pp-dl dt { color: var(--muted-foreground); }
+.pp-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pp-photo { display: grid; gap: 0.375rem; min-width: 0; }
+.pp-cap { color: var(--muted-foreground); font-size: var(--fs-s); }
+.pp-pic { min-height: 10rem; }
+.pp-pic img { width: auto; height: auto; max-width: 100%; max-height: 70dvh; }
+.pp-pic.small img { max-height: 14rem; }
+.pp-content .prm-text { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  .pp-body { grid-template-columns: minmax(20rem, 5fr) minmax(0, 7fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  .preview-panel.wide-media .pp-body { grid-template-columns: minmax(0, 7fr) minmax(18rem, 5fr); }
+  .preview-panel.single .pp-body { grid-template-columns: minmax(0, 1fr); }
+  .pp-media, .pp-details { overflow: auto; min-height: 0; }
+  .pp-details { border-top: 0; border-left: 1px solid var(--border); }
+  .pp-pic img { max-height: calc(100dvh - 11rem); }
+}
+/* ===== end of the preview panel ===== */
 
 /* Cấu hình page (setup.html) */
 .items { display: grid; gap: 0.5rem; padding: 0.75rem 1rem; }
@@ -226,11 +287,9 @@ table.usage .warn { color: var(--amber-700); }
 /* secondary emphasis = the kit's soft variant, for an action that matters but is not THE primary of the view */
 .btn.accent[data-variant] { border-color: color-mix(in srgb, var(--primary) 25%, transparent); background-color: color-mix(in srgb, var(--primary) 10%, transparent); background-image: var(--primary-gradient-soft); color: var(--primary); }
 .btn.accent[data-variant]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--primary) 20%, transparent); filter: none; }
-.runs { display: grid; align-content: start; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: auto; min-height: 3.5rem; }
 .pr-sync:not(:has(> :not([hidden]))) { display: none; }
 .scan-form { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 40rem) { .scan-form { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 6rem; } }
-.col { display: grid; gap: 0.5rem; align-content: start; min-width: 0; }
 
 .fld .row .pw-wrap { flex: 1 1 auto; min-width: 0; width: auto; }
 .srow .ctl .pw-wrap { flex: 1 1 12rem; min-width: 0; width: auto; }

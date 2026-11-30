@@ -155,7 +155,7 @@ function shortUrl(link) {
 // A dialog is an overlay with one window: head (title + close), a body that scrolls inside the window when it is taller than the page, and its
 // own buttons in the body. Width is a maximum (w px), never a fixed size: it shrinks to the page, so every control stays reachable at 320 px.
 const stack = [];
-function openWindow(title, w, h, { white = false } = {}) {
+function openWindow(title, w, h) {
   const modal = el("div", "dialog-overlay");
   const win = el("div", "dialog-box prm");
   const bar = el("header");
@@ -188,6 +188,17 @@ addEventListener("keydown", (e) => {
   const top = stack.at(-1);
   if (e.key === "Escape" && top) { e.preventDefault(); (top.cancel || top.close)(); }
 });
+// Large dialog for content to inspect, compare or pick from (images, scenes, the photo library): the shared PRPanel (openPreviewPanel) of ui.js, registered in the same stack as openWindow
+// (so the action locks, Esc and paste work the same). view.media = the big column, view.body = the details column, view.bar = the sticky actions.
+function openLargeWindow(title, opts = {}) {
+  const h = PRPanel({ title, ...opts });
+  const view = { h, media: h.media, body: h.content, bar: h.actions, win: h.root, closed: false, onClose: null, cancel: null, close: () => h.close() };
+  h.cancel = () => (view.cancel || view.close)();
+  h.onClose = () => { view.closed = true; stack.splice(stack.indexOf(view), 1); updateActionAvailability(); view.onClose?.(); };
+  stack.push(view);
+  updateActionAvailability();
+  return view;
+}
 // Menu shown under a button: [{ text, disabled, onClick }]; a click elsewhere closes it.
 function dropMenu(anchor, items) {
   const menu = el("div", "menu");
@@ -615,14 +626,10 @@ async function updateReviewButton() {
 // ----- product dialog: one row per product image, its review images beside it -----
 // Small thumbnails only; clicking one opens it large. Each pair becomes one generated image.
 function showImagePreview(path, title) {
-  const view = openWindow(title, 760, 560);
-  const pic = picture("fit h-60");
-  pic.set(path);
-  const close = button("Đóng");
-  close.onclick = view.close;
-  const foot = el("footer", "dlg-foot"); foot.append(close);
-  view.body.append(pic); view.setFoot(foot);
-  close.focus();
+  const view = openLargeWindow(title, { single: true });
+  const photo = el("div", "pp-photo"), p = picture("pp-pic"); // the same picture box as the review preview: as large as the dialog allows
+  p.set(path);
+  photo.append(p); view.media.append(photo);
 }
 
 // Native macOS file dialog opened at a folder; returns the picked files' real paths.
@@ -636,8 +643,8 @@ async function chooseImages(folder, table = false) {
 // every danh mục, over in one go. Either way nothing is fetched twice.
 function showLibraryPicker() {
   return new Promise((resolve) => {
-    const view = openWindow("Chọn ảnh review từ kho ảnh", 820, 540);
-    // One toolbar row: danh mục, Mặc định, Tải về máy and the count.
+    const view = openLargeWindow("Chọn ảnh review từ kho ảnh", { wide: true });
+    // Photos in the big column; danh mục, Mặc định, Tải về máy and the count in the details column.
     const groups = combo(); groups.classList.add("grow-12");
     // Mặc định: the picker opens on this danh mục next time (and loads it at once).
     const isDefault = checkbox("Mặc định");
@@ -652,11 +659,11 @@ function showLibraryPicker() {
     const loadBar = el("div", "progress");
     loadBar.append(el("span"));
     loadBar.hidden = true;
-    const grid = el("div", "box flowgrid h-52");
+    const grid = el("div", "box flowgrid");
     const add = button("Thêm", true), cancel = button("Hủy");
     add.disabled = true;
-    const foot = el("footer", "dlg-foot"); foot.append(add, cancel);
-    view.body.append(rowOf(groups, isDefault, sync, count), loadBar, grid, note); view.setFoot(foot);
+    view.bar.append(add, cancel);
+    view.media.append(grid); view.body.append(field("Danh mục ảnh review", groups), isDefault, sync, count, loadBar, note);
     let files = [], shown = 0, result = [], all = [], syncing = false, loads = 0, listing = false, summary = "";
     const picked = new Map();
     view.onClose = () => resolve(result);
@@ -1181,22 +1188,17 @@ function buildProjectCard() {
 async function showProductDialog(target = null) {
   let root;
   try { root = await api("draftOpen"); } catch (e) { return appendLog(e.message); }
-  const view = openWindow("Ảnh sản phẩm gốc & ảnh review", 760, 430, { white: true });
-  const b = view.body;
+  const view = openLargeWindow("Ảnh sản phẩm gốc & ảnh review", { wide: true });
   let saved = false;
   view.onClose = () => { document.removeEventListener("paste", onPaste); if (!saved) api("draftDiscard", { root }).catch(() => {}); };
   const urlBox = el("input", "text", { value: target ? target.url : "" });
   const rowsBox = el("div", "box");
-  Object.assign(rowsBox.style, { border: "1px solid var(--border)" });
   const status = label("");
-  status.style.lineHeight = "26px";
-  const save = button("Lưu sản phẩm");
+  const save = button("Lưu sản phẩm", true);
   const cancel = button("Hủy");
   const headRow = rowOf(label("Ảnh gốc", "muted"), label("Ảnh review của ảnh gốc đó", "muted")); headRow.style.gap = "1.5rem";
-  rowsBox.style.height = "min(40vh, 22rem)";
-  status.style.flex = "1 1 12rem";
-  const foot = el("footer", "dlg-foot"); foot.append(status, save, cancel);
-  b.append(field("Link sản phẩm", urlBox), headRow, rowsBox); view.setFoot(foot);
+  view.bar.append(save, cancel);
+  view.media.append(headRow, rowsBox); view.body.append(field("Link sản phẩm", urlBox), status);
   view.cancel = view.close;
   cancel.onclick = view.close;
   const fail = (e) => { status.textContent = e.message; tone(status, "var(--destructive)"); };
@@ -1475,182 +1477,8 @@ function showBulkDialog(preset = null) {
   text.focus();
 }
 
-// ----- Duyệt kết quả (New-BatchReviewDialog) -----
-async function showReviewDialog() {
-  const view = openWindow("Duyệt kết quả", 924, 721);
-  const b = view.body;
-  const heading = label("Chọn các lần chạy cần duyệt. Tích nhiều ô để duyệt chung một danh sách và xuất một file Loox.", "muted");
-  heading.style.flex = "1 1 16rem";
-  const pickAll = small(button("Chọn hết"));
-  const pickNone = small(button("Bỏ chọn"));
-  const runsBox = el("div", "runs"); runsBox.style.height = "116px";
-  // Drag the bar under the run list to give it more or less room; the review list below follows.
-  const grip = el("div", "grip");
-  grip.title = "Kéo lên xuống để đổi chiều cao danh sách lần chạy";
-  const setRunsHeight = (h, save = false) => {
-    const max = Math.max(116, (b.clientHeight || 600) - 330), v = Math.max(60, Math.min(max, Math.round(h)));
-    runsBox.style.height = v + "px";
-    if (save) { try { localStorage.setItem("pr.reviewRunsHeight", String(v)); } catch {} }
-  };
-  grip.onpointerdown = (e) => {
-    e.preventDefault(); grip.setPointerCapture(e.pointerId);
-    const y0 = e.clientY, h0 = runsBox.offsetHeight;
-    grip.onpointermove = (m) => setRunsHeight(h0 + m.clientY - y0);
-    grip.onpointerup = (u) => { grip.onpointermove = null; grip.onpointerup = null; setRunsHeight(h0 + u.clientY - y0, true); };
-  };
-  const hint = label("Mỗi dòng một đánh giá. Bấm ảnh để xem lớn; Giữ cả ảnh, chỉ lấy nội dung hoặc bỏ từng dòng.", "muted");
-  const flow = el("div", "box pad list"); flow.style.height = "min(42vh, 24rem)"; flow.style.alignContent = "start";
-  const status = label(""); status.style.flex = "1 1 14rem";
-  const exportBtn = button("Xuất file Loox", true);
-  exportBtn.disabled = true;
-  // Export never opens anything by itself; this opens the folder of the Loox files (the same as Mở kết quả on the main screen).
-  const openBtn = button("Mở thư mục xuất");
-  openBtn.onclick = () => api("openPath", { path: state.exports });
-  const foot = el("footer", "dlg-foot"); foot.append(status, openBtn, exportBtn);
-  b.append(rowOf(heading, pickAll, pickNone), runsBox, grip, hint, flow); view.setFoot(foot);
-  try { const h = Number(localStorage.getItem("pr.reviewRunsHeight")); if (Number.isFinite(h) && h >= 60) setRunsHeight(h); else localStorage.removeItem("pr.reviewRunsHeight"); } catch {}
-  let items = [], runs = [];
-  const chosen = () => runs.filter((r) => r.input.checked).map((r) => r.path);
-  const refresh = () => {
-    const done = items.filter((i) => i.decision).length, good = items.filter((i) => ["ok", "text"].includes(i.decision)).length;
-    if (!chosen().length) { status.textContent = "Tích chọn ít nhất một lần chạy ở trên để duyệt."; exportBtn.disabled = true; return; }
-    status.textContent = `Đã chọn ${chosen().length} lần chạy • Đã duyệt ${done}/${items.length} đánh giá • Giữ ${good} • Bỏ ${done - good}`;
-    exportBtn.disabled = !(items.length > 0 && done === items.length && good > 0);
-  };
-  const decideFor = (item, paint) => async (value, toggle = true) => {
-    const next = toggle && item.decision === value ? "" : value; // the row buttons toggle; the preview window always sets what was clicked
-    await api("reviewDecide", { batch: item.batch, id: item.id, decision: next, reason: "" });
-    item.decision = next;
-    paint();
-    refresh();
-  };
-  const showRun = (path) => { const n = items.findIndex((i) => i.batch === path); if (n >= 0 && flow.children[n]) flow.children[n].scrollIntoView({ block: "start" }); };
-  const load = async () => {
-    const picked = chosen();
-    items = picked.length ? list(await api("reviewItemsMany", { batches: picked })) : [];
-    const width = 0; // rows are grid cells now
-    flow.replaceChildren(...items.map((item, n) => {
-      const row = el("div", "rrow");
-      const thumb = picture("rpic"); thumb.style.width = thumb.style.height = "3rem";
-      thumb.style.background = "var(--muted)";
-      thumb.style.cursor = "pointer";
-      thumb.set(item.image);
-      const title = label(`#${n + 1} · ${item.run.slice(11)} · ${item.handle}${item.review_only ? " · review không ảnh" : ""}`);
-      const bodyText = label(item.body, "muted");
-      const ok = button("Giữ"), textOnly = button("Chỉ lấy nội dung"), bad = button("Bỏ");
-      const paint = () => {
-        ok.setAttribute("aria-pressed", String(item.decision === "ok"));
-        textOnly.setAttribute("aria-pressed", String(item.decision === "text"));
-        bad.dataset.variant = item.decision === "bad" ? "destructive" : "outline";
-        row.classList.toggle("ok", ["ok", "text"].includes(item.decision));
-        row.classList.toggle("bad", item.decision === "bad");
-      };
-      const decide = decideFor(item, paint);
-      ok.onclick = () => decide("ok");
-      textOnly.onclick = () => decide("text");
-      bad.onclick = () => decide("bad");
-      thumb.onclick = () => showReviewPreview(item, decide);
-      paint();
-      const rtext = el("div", "rtext"); rtext.append(title, bodyText); const ract = el("div", "ract"); ract.append(ok, textOnly, bad);
-      row.append(thumb, rtext, ract);
-      return row;
-    }));
-    refresh();
-  };
-  // One checkbox per run (newest first); none is chosen when Duyệt opens; the ones already chosen stay chosen when the list is drawn again.
-  let labels = {};
-  const loadLabels = async () => { labels = (await fetch("/api/runs/labels").then((r) => r.json()).catch(() => ({}))).runs || {}; };
-  const dayText = (day) => { if (!day) return "Không rõ ngày"; const d = new Date(day + "T00:00:00"), t = new Date(); t.setHours(0, 0, 0, 0); const diff = Math.round((t - d) / 86400000); return diff === 0 ? "Hôm nay" : diff === 1 ? "Hôm qua" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"); };
-  let activeRun = "";
-  // the run going now in this window (Codex or agent; /api/run/active-links), else the agent status as before
-  const loadActive = async () => {
-    const a = await fetch("/api/run/active-links").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (a && typeof a.active === "boolean") { activeRun = a.active ? String(a.run || "") : ""; return; }
-    const st = await fetch("/api/agent/status").then((r) => r.json()).catch(() => null); activeRun = st && st.active && st.mode === "flow" ? String(st.run_id || "") : "";
-  };
-  const drawRuns = (all, keep) => {
-    // A run with no picture has nothing to review or export: it is not listed. Newest first, grouped by day, each row named by its site / time / size (the raw id is the grey tail).
-    runs = all.filter((x) => x.images > 0).map((x) => {
-      const row = el("div", "check runrow");
-      const input = el("input", "", { type: "checkbox" });
-      input.checked = !!keep && keep.has(x.path) && x.name !== activeRun;
-      input.disabled = x.name === activeRun; // a run that is still going is reviewed and exported once it has finished
-      input.onchange = load;
-      const info = labels[x.name] || {};
-      const main = info.site || info.short || x.name; // the site, else "Lượt cũ lan-N", else the folder name; the raw id is only a dim tail when nothing nicer exists
-      const idTail = el("span", "runid", { text: (info.site || main === x.name ? "" : "  " + x.name) + (x.name === activeRun ? "  đang chạy, duyệt khi xong" : "") });
-      const status = x.exported ? ["đã xuất", "ok"] : x.pending ? ["chưa duyệt " + x.pending, "warn"] : ["đã duyệt hết", "info"];
-      const nameCell = el("span", "runtext rc-name"); nameCell.append(document.createTextNode(main), idTail);
-      const text = nameCell;
-      const whenCell = el("span", "rc-when", { text: info.when || "" }), sizeCell = el("span", "rc-size", { text: `${info.items || x.images} mục · ${x.images} ảnh` }), stateCell = el("span", "rc-state " + status[1], { text: status[0] });
-      row.title = [main, info.when, `${info.items || x.images} mục · ${x.images} ảnh`, status[0]].filter(Boolean).join(" · ") + String.fromCharCode(10) + x.name;
-      text.style.cursor = "pointer";
-      // Click the text = look at this run: it gets selected if it was not (never unselected) and the list jumps to its first review. Only the checkbox itself toggles.
-      text.onclick = async () => { if (!input.checked) { input.checked = true; await load(); } showRun(x.path); runs.forEach((r) => r.row.classList.toggle("active", r.path === x.path)); };
-      row.append(input, nameCell, whenCell, sizeCell, stateCell);
-      row.title += (info.handles && info.handles.length ? String.fromCharCode(10) + "Sản phẩm đầu: " + info.handles.join(", ") : "");
-      return { path: x.path, input, row, day: info.day || "", started: info.started || "" };
-    });
-    runs.sort((a, b) => String(b.started).localeCompare(String(a.started)));
-    const kids = []; let lastDay = null;
-    for (const r of runs) { if (r.day !== lastDay) { lastDay = r.day; kids.push(el("div", "runday", { text: dayText(r.day) })); } kids.push(r.row); }
-    runsBox.replaceChildren(...kids);
-  };
-  pickAll.onclick = () => { runs.forEach((r) => { r.input.checked = true; }); load(); };
-  pickNone.onclick = () => { runs.forEach((r) => { r.input.checked = false; }); load(); };
-  // Export shows its progress on the button itself; no extra message windows. One file for every chosen run.
-  exportBtn.onclick = async () => {
-    exportBtn.disabled = true; exportBtn.textContent = "Đang xuất…";
-    try {
-      const picked = chosen();
-      const file = await api("reviewExportAll", { batches: picked });
-      exportBtn.replaceChildren(); exportBtn.insertAdjacentHTML("beforeend", ico("check")); exportBtn.append("Đã xuất");
-      hint.textContent = "Đã xuất 1 file: " + file;
-      await loadLabels();
-      drawRuns(list(await api("reviewBatches")), new Set(picked));
-      setTimeout(() => { exportBtn.textContent = "Xuất file Loox"; refresh(); }, 2000);
-    } catch (e) { status.textContent = e.message; exportBtn.textContent = "Xuất file Loox"; refresh(); }
-  };
-  await loadLabels(); await loadActive();
-  const all = list(await api("reviewBatches"));
-  drawRuns(all);
-  if (!all.some((x) => x.images > 0)) status.textContent = "Chưa có lần chạy nào để duyệt. Lần chạy tạo ra ảnh sẽ hiện ở đây.";
-  else await load();
-  return new Promise((resolve) => { view.onClose = resolve; });
-}
-
-function showReviewPreview(item, decide) {
-  const view = openWindow("Xem ảnh đánh giá", 1080, 720);
-  const b = view.body;
-  // Left: the product photo above the review photo the image was made from; right: the result.
-  const original = label("Ảnh sản phẩm gốc");
-  const product = picture();
-  const sceneLabel = label("Ảnh review ban đầu");
-  const scene = picture();
-  const result = picture();
-  for (const p of [product, scene, result]) p.style.background = "var(--muted)";
-  product.set(item.product);
-  scene.set(item.scene);
-  // Review-only item: no generated image, the result pane stays empty (the original review photo is in the pane on the left).
-  result.set(item.review_only ? "" : item.image, item.review_only ? "Chỉ review, không có ảnh" : "");
-  if (!item.product) original.textContent = "Ảnh sản phẩm gốc · không có";
-  if (!item.scene) sceneLabel.textContent = "Ảnh review ban đầu · không có";
-  const body = el("textarea", "text", { readOnly: true, value: item.body });
-  const state_ = label("");
-  // Giữ or Bỏ decides and closes the window, so there is no separate Đóng; Esc closes without deciding.
-  const keep = button("Giữ cả ảnh"), textOnly = button("Chỉ lấy nội dung"), skip = button("Bỏ đánh giá");
-  state_.textContent = { ok: "Đang giữ đánh giá và ảnh", text: "Chỉ giữ nội dung, CSV không có ảnh", bad: "Đang bỏ đánh giá này khỏi CSV" }[item.decision] || "Chưa chọn giữ hoặc bỏ";
-  keep.onclick = async () => { await decide("ok", false); view.close(); };
-  textOnly.onclick = async () => { await decide("text", false); view.close(); };
-  skip.onclick = async () => { await decide("bad", false); view.close(); };
-  const resultLabel = label(item.review_only ? "Chỉ review · không có ảnh kết quả" : "Ảnh kết quả");
-  result.classList.add("tall"); body.rows = 3;
-  const left = el("div", "col"); left.append(original, product, sceneLabel, scene);
-  const right = el("div", "col"); right.append(resultLabel, result);
-  state_.style.flex = "1 1 12rem";
-  const foot = el("footer", "dlg-foot"); foot.append(state_, keep, textOnly, skip);
-  b.append(gridOf("review-pics", left, right), body); view.setFoot(foot);
-}
+// ----- Duyệt kết quả: its own page (review.html + review.js), "← Quay lại" comes back here -----
+function showReviewPage() { location.href = PR.url(`/review?back=${encodeURIComponent(location.pathname + location.search)}`); }
 
 // ----- Cấu hình: core/setup/page.html; "← Quay lại" comes back here -----
 function showSetupDialog() { location.href = PR.url(`/setup?back=${encodeURIComponent(location.pathname + location.search)}`); }
@@ -2078,7 +1906,7 @@ function wire() {
   // Kết quả = the Loox files Duyệt & xuất file made, one per export, named by time (workspace/exports). Each run keeps its own images in workspace/output/<run>.
   ui.btnOut.onclick = () => api("openPath", { path: state.exports });
   // Duyệt & xuất file stays open during a run: only the run still going is closed in it (and on the server).
-  ui.btnReview.onclick = async () => { await showReviewDialog(); updateReviewButton(); };
+  ui.btnReview.onclick = () => showReviewPage();
   ui.btnSetup.onclick = showSetupDialog;
   ui.btnUpdate.onclick = () => (run.active ? messageBox("Đang xử lý sản phẩm. Chờ chạy xong rồi cập nhật.", "Cập nhật") : showUpdateDialog());
 
