@@ -24,7 +24,8 @@ import { findLooxWidgetId, parseLooxRatings, parseLooxReviewsData, parseHtmlCoun
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const LOOX = "https://loox.io/widget";
-const BATCH = 50, BATCH_PARALLEL = 6, SINGLE_PARALLEL = 16, SHOP_PARALLEL = 8;
+// Gentle on purpose: loox.io blocks (Cloudflare 429 / 1015) a client that bursts. Few requests at once, a pause between them, long back-off.
+const BATCH = 50, BATCH_PARALLEL = 2, SINGLE_PARALLEL = 2, SHOP_PARALLEL = 4, GAP_MS = { loox: 450, shop: 150 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (ms) => ms * (0.6 + Math.random() * 0.8);
 
@@ -53,18 +54,25 @@ const progress = (done, total, text, force = false) => { const n = Date.now(); i
 
 // ---------- polite HTTP: keep-alive (Node fetch = undici), jitter back-off on 429 / 5xx, stop when a block persists ----------
 const state = { blocked: "" };
+const nextSlot = { loox: 0, shop: 0 };
+async function gate(kind) { // a minimum gap between two requests to the same host, with jitter
+  const gap = GAP_MS[kind] || 0; if (!gap) return;
+  const now = Date.now(), at = Math.max(now, nextSlot[kind] || 0); nextSlot[kind] = at + jitter(gap);
+  if (at > now) await sleep(at - now);
+}
 async function getJson(url, headers = {}, kind = "loox") {
   for (let attempt = 0; attempt < 5; attempt++) {
     if (state.blocked) return { status: 0, json: null };
-    counts[kind]++;
+    await gate(kind); counts[kind]++;
     let res;
     try { res = await fetch(url, { headers: { "user-agent": UA, accept: "application/json,*/*", ...headers }, signal: AbortSignal.timeout(20000) }); }
     catch { if (attempt === 4) return { status: 0, json: null }; counts.retries++; await sleep(jitter(300 * 2 ** attempt)); continue; }
     if (res.status === 429 || res.status >= 500) {
       counts.retries++;
       if (attempt === 4) { if (res.status === 429) state.blocked = "HTTP 429 (" + new URL(url).host + ")"; return { status: res.status, json: null }; }
-      const wait = Number(res.headers.get("retry-after")) * 1000 || 400 * 2 ** attempt;
-      await sleep(jitter(Math.min(wait, 6000))); continue;
+      const wait = Number(res.headers.get("retry-after")) * 1000 || 2000 * 2 ** attempt; // 2, 4, 8, 16 s
+      nextSlot[kind] = Math.max(nextSlot[kind] || 0, Date.now() + wait); // everyone waits, not only this request
+      await sleep(jitter(Math.min(wait, 30000))); continue;
     }
     if (res.status === 403) { state.blocked = "HTTP 403 (" + new URL(url).host + ")"; return { status: 403, json: null }; }
     let json = null; if (res.ok) { try { json = await res.json(); } catch { json = null; } }
