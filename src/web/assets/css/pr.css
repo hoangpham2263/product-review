@@ -424,3 +424,8 @@ table.usage .warn { color: var(--amber-700); }
 .qrow .qstatus { display: flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; }
 /* An empty action area (all its buttons hidden) takes no row: no gap and no margin under the text */
 .item > .side:not(:has(> :not([hidden]))) { display: none; }
+/* No spare space under content: a row whose children are all hidden and an empty grid take no gap; cards in a grid keep their own height instead of stretching to the tallest neighbour */
+.pad > .row:not(:has(> :not([hidden], [style*="display: none"]))) { display: none; }
+.rv-grid:empty { display: none; }
+.runsplit { align-items: start; }
+.projcol > .cardgrid { align-items: start; grid-auto-rows: auto; }
