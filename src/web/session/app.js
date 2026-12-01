@@ -76,7 +76,7 @@ function picture(cls = "") {
     else if (emptyText) p.append(el("div", "empty", { text: emptyText }));
   };
   // A small × on hover removes the shown image (Add-RemoveOverlay).
-  p.onRemove = (fn) => { const x = el("button", "x", { type: "button", title: "Xóa ảnh" }); x.setAttribute("aria-label", "Xóa ảnh"); x.innerHTML = ico("x"); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); p.append(x); };
+  p.onRemove = (fn) => { const x = el("button", "x", { type: "button", title: "Remove image" }); x.setAttribute("aria-label", "Remove image"); x.innerHTML = ico("x"); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); p.append(x); };
   return p;
 }
 function numeric(min, max, value) {
@@ -132,7 +132,7 @@ addEventListener("unhandledrejection", (e) => reportError(e.reason?.message || e
 function shortUrl(link) {
   let u;
   try { u = new URL(link.trim()); } catch { return link.trim(); }
-  if (u.hostname === "local.invalid") return "Sản phẩm tự thêm (không có link)";
+  if (u.hostname === "local.invalid") return "Added product (no link)";
   const site = u.hostname.replace(/^www\./, "");
   const parts = u.pathname.split("/").filter(Boolean);
   if (!parts.length) return site;
@@ -150,7 +150,7 @@ function openWindow(title, w, h) {
   const win = el("div", "dialog-box prm");
   const bar = el("header");
   const close = el("button", "btn", { type: "button" });
-  close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.setAttribute("aria-label", "Đóng"); close.title = "Đóng";
+  close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.setAttribute("aria-label", "Close"); close.title = "Close";
   close.innerHTML = ico("x");
   bar.append(el("h2", "", { text: title }), close);
   const body = el("section", "dlg-body");
@@ -178,7 +178,7 @@ addEventListener("keydown", (e) => {
   const top = stack.at(-1);
   if (e.key === "Escape" && top) { e.preventDefault(); (top.cancel || top.close)(); }
 });
-// Large dialog for content to inspect, compare or pick from (images, scenes, the photo library): the shared PRPanel (openPreviewPanel) of ui.js, registered in the same stack as openWindow
+// Large dialog for content to inspect, compare or pick from (images, scenes, the image library): the shared PRPanel (openPreviewPanel) of ui.js, registered in the same stack as openWindow
 // (so the action locks, Esc and paste work the same). view.media = the big column, view.body = the details column, view.bar = the sticky actions.
 function openLargeWindow(title, opts = {}) {
   const h = PRPanel({ title, ...opts });
@@ -232,7 +232,7 @@ const state = { rows: [], fallback: false, library: "remote", group: "Áo", vers
 const run = { active: false, since: 0, total: 0, done: 0, index: 0, stages: new Map(), jobRows: [], stage: "", stopped: false, failure: false, started: 0, resultFolder: "", anim: 0 };
 
 // What the next run uses, read from the server (run-settings.json + flow-browser); edited in Cấu hình.
-const TEXT_NAMES = { auto: "Tự động", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude" };
+const TEXT_NAMES = { auto: "Auto", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude" };
 const IMAGE_NAMES = { codex: "Codex", agent: "Claude (Flow)", "agent-agy": "Antigravity", "agent-agy-flow": "Antigravity (Flow)" };
 const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "" };
 async function loadCfg() {
@@ -281,18 +281,18 @@ function buildMain() {
   const stat = (key, text, iconPath) => { const t = statTile(text, iconPath); ui["stat" + key] = t.num; return t.el; };
   const stats = el("div", "cardgrid c3");
   stats.append(
-    stat("Queue", "Link trong hàng chờ", "link"),
-    stat("Progress", "Ảnh đã xong", "circleCheck"),
-    stat("State", "Trạng thái", "clock"),
+    stat("Queue", "Links in queue", "link"),
+    stat("Progress", "Images done", "circleCheck"),
+    stat("State", "Status", "clock"),
   );
 
   // Link sản phẩm & ảnh (full width). Every setting lives in Cấu hình; this window only holds what is needed to RUN.
   const cardList = el("div", "card");
-  const listHead = el("header"); listHead.append(el("h2", "", { text: "Link sản phẩm & ảnh" }));
+  const listHead = el("header"); listHead.append(el("h2", "", { text: "Product links & images" }));
   const listActions = el("div", "card-actions");
-  ui.btnAdd = accent(small(button("Thêm sản phẩm"))); ui.btnAdd.insertAdjacentHTML("afterbegin", ico("plus"));
-  ui.btnBulk = small(button("Nhập hàng loạt"));
-  ui.btnClear = small(button("Xóa tất cả"));
+  ui.btnAdd = accent(small(button("Add products"))); ui.btnAdd.insertAdjacentHTML("afterbegin", ico("plus"));
+  ui.btnBulk = small(button("Bulk import"));
+  ui.btnClear = small(button("Clear all"));
   listActions.append(ui.btnAdd, ui.btnBulk, ui.btnClear);
   listHead.append(listActions);
   ui.flow = el("div", "qlist");
@@ -302,20 +302,20 @@ function buildMain() {
   // Run card: row 1 = Bắt đầu / Chạy tiếp / Dừng + status, row 2 = the four result and support buttons, then ONE read-only summary of what the
   // next run uses (click = Cấu hình) and the Codex token / quota lines (Codex only).
   const cardRun = el("div", "card"); ui.cardRun = cardRun;
-  const runHead = el("header"); runHead.append(el("h2", "", { text: "Chạy" }));
+  const runHead = el("header"); runHead.append(el("h2", "", { text: "Run" }));
   const runBody = el("section", "pad");
-  ui.btnRun = button("Bắt đầu", true);
+  ui.btnRun = button("Start", true);
   // Chạy tiếp: continues the last stopped / unfinished Flow run (Claude or Antigravity) with its own items, context and sign wording.
-  ui.btnResume = button("Chạy tiếp");
+  ui.btnResume = button("Resume");
   ui.btnResume.disabled = true;
-  ui.btnStop = button("Dừng");
+  ui.btnStop = button("Stop");
   ui.btnStop.disabled = true;
   ui.lblStatus = label("", "muted grow-10");
   // Bắt đầu / Chạy tiếp / Dừng sit in the sticky page header, always within reach; the status line stays in the Chạy card.
   const runKeys = el("div", "runkeys"); runKeys.append(ui.btnRun, ui.btnResume, ui.btnStop); actions.prepend(runKeys);
   const row1 = rowOf(ui.lblStatus);
   // In the order they are used: review the results, open them, then support. Cấu hình is in the header.
-  ui.btnReview = button("Duyệt & xuất file"); ui.btnClearLog = button("Xóa thông báo");
+  ui.btnReview = button("Review & export"); ui.btnClearLog = button("Clear messages");
   const row2 = rowOf(ui.btnReview, ui.btnClearLog);
   // What the next run uses (read-only; everything is chosen in Cấu hình): one compact line.
   ui.lblModel = label("");
@@ -332,9 +332,9 @@ function buildMain() {
 
   // Tiến trình & thông báo.
   const cardLog = el("div", "card");
-  const logHead = el("header"); logHead.append(el("h2", "", { text: "Tiến trình & thông báo" }));
-  ui.btnDetail = small(button("Chi tiết"));
-  ui.btnDetail.title = "Hiện tất cả dòng chi tiết của lượt chạy";
+  const logHead = el("header"); logHead.append(el("h2", "", { text: "Progress & messages" }));
+  ui.btnDetail = small(button("Details"));
+  ui.btnDetail.title = "Show every detail line of the run";
   const logActions = el("div", "card-actions"); logActions.append(ui.btnDetail); logHead.append(logActions);
   const logBody = el("section", "pad");
   // always-visible run line: which feature runs (or ran last), for which project, since when, last step
@@ -344,12 +344,12 @@ function buildMain() {
   setTimeout(refreshRunLine, 500);
   ui.bar = el("div", "progress");
   ui.bar.append(el("span"));
-  ui.lblProgress = label("Thêm sản phẩm và ảnh đi kèm để bắt đầu.");
-  // the log shows only meaningful events (coloured status words / icons); the raw lines, nothing lost, are behind "Chi tiết"
+  ui.lblProgress = label("Add products and their images to start.");
+  // the log shows only meaningful events (coloured status words / icons); the raw lines, nothing lost, are behind "Details"
   ui.logView = el("div", "logview");
   ui.txtLog = el("textarea", "text lograw", { readOnly: true });
   ui.txtLog.hidden = true;
-  ui.btnDetail.onclick = () => { ui.showDetail = !ui.showDetail; ui.txtLog.hidden = !ui.showDetail; ui.logView.hidden = !!ui.showDetail; ui.btnDetail.textContent = ui.showDetail ? "Gọn" : "Chi tiết"; };
+  ui.btnDetail.onclick = () => { ui.showDetail = !ui.showDetail; ui.txtLog.hidden = !ui.showDetail; ui.logView.hidden = !!ui.showDetail; ui.btnDetail.textContent = ui.showDetail ? "Compact" : "Details"; };
   logBody.append(ui.runLine, ui.resultBox, ui.bar, ui.lblProgress, ui.logView, ui.txtLog);
   cardLog.append(logHead, logBody);
 
@@ -359,18 +359,18 @@ function buildMain() {
 }
 
 // ----- log: clean view + raw details, and the result line -----
-const NOISE = /Đọc dữ liệu của lượt chạy|Chạy lệnh của công cụ|Xem ảnh sản phẩm|Xem tấm ảnh ghép|Xem ảnh để lập|Kiểm tra bảng dự án|Ghi file tạm|^Đang xử lý:|Kiểm tra tab trình duyệt|Đọc nội dung trang|Chờ trang tải|Mở trang Google Flow|Mở trang web|Bấm (nút )?trên|Nhập (nội dung )?(vào )?(Flow|trang)|Nhấn phím|Chờ Flow xử lý|Thao tác trên|Chụp (màn hình|ảnh trang)|Đọc trạng thái trang|Tải ảnh tham chiếu|Chờ nhịp rồi gửi|Khóa \/ mở khóa tải|Chuẩn bị nội dung gửi|Lưu ngữ cảnh sản phẩm|Lấy (lô|danh sách|ảnh)|Xem danh sách ảnh|Antigravity (đã xử lý xong các bước|tạo ảnh$)|(Claude|Antigravity) đã xử lý xong các bước|Lượt chạy kết thúc|Lượt chạy dừng vì lỗi|Lượt chạy: /;
-const KEEP = /⚠|✖|Lỗi|lỗi|Bắt đầu|Model đang dùng|Mục \d|Hoàn tất|thử lại|Chi tiết lỗi|Ngữ cảnh|Review|Chia việc/;
+const NOISE = /Read run data|Run a tool command|View (the )?product image|View contact sheet|View images to build context|Check the project table|Write run temp file|^Working on:|Check browser tabs|Read (the )?(Flow )?page content|Wait for the page|Open (the )?Google Flow page|Open the web ?(page|site)|Click on|Type into|Press a key|Wait for Flow|Act on|Take a Flow screenshot|Capture the page|Read the (Flow )?page state|Upload reference images|Wait for pacing|Lock \/ unlock|Prepare the (image prompt|prompt to send)|Save product context|Get (a batch|the list|images)|View the image list|Antigravity (finished all steps|generates images?$)|(Claude|Antigravity) finished all steps|Run ended|Run stopped with an error|^Run: /;
+const KEEP = /⚠|✖|Error|error|Started|Model in use|Item \d|Finished|retry|Error details|Context|Review|Split work/;
 const isNoise = (line) => {
   const msg = line.replace(/^\S+\s+(\[[^\]]*\]\s*)?/, "");
   if (/^(Claude|Antigravity): /.test(msg)) return msg.length > 140 || /^(Claude|Antigravity): ([#*|>-]|\d+\.|-)/.test(msg); // the agent's long markdown summary stays under Chi tiết
-  if (KEEP.test(msg) && !/Mục \d+ · (Chờ nhịp|Chuẩn bị nội dung|Lưu ngữ cảnh)/.test(msg)) return false;
+  if (KEEP.test(msg) && !/Item \d+ · (Wait for pacing|Prepare the|Save product context)/.test(msg)) return false;
   return NOISE.test(msg) || /\(×\d+\)\s*$/.test(msg);
 };
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 function paintLine(line) {
   const m = line.match(/^(\S+\s+(?:\[[^\]]*\]\s*)?)([\s\S]*)$/), head = m ? m[1] : "", body = m ? m[2] : line;
-  const html = esc(head) + esc(body).replace(/(✔|Xong|Hoàn tất)/g, (m) => '<b class="ok">' + (m === "✔" ? ico("circleCheck", "ic ic-mark") : m) + '</b>').replace(/(⚠|Đã dừng|Xong một phần|thử lại)/g, (m) => '<b class="warn">' + (m === "⚠" ? ico("triangleAlert", "ic ic-mark") : m) + '</b>').replace(/(✖|Lỗi|lỗi|Chi tiết lỗi)/g, (m) => '<b class="bad">' + (m === "✖" ? ico("circleX", "ic ic-mark") : m) + '</b>').replace(/(Bắt đầu|Model đang dùng)/g, '<b class="info">$1</b>');
+  const html = esc(head) + esc(body).replace(/(✔|Done|Finished)/g, (m) => '<b class="ok">' + (m === "✔" ? ico("circleCheck", "ic ic-mark") : m) + '</b>').replace(/(⚠|Stopped|Partly done|retry)/g, (m) => '<b class="warn">' + (m === "⚠" ? ico("triangleAlert", "ic ic-mark") : m) + '</b>').replace(/(✖|Error|error|Error details)/g, (m) => '<b class="bad">' + (m === "✖" ? ico("circleX", "ic ic-mark") : m) + '</b>').replace(/(Started|Model in use)/g, '<b class="info">$1</b>');
   return '<div>' + html + '</div>';
 }
 function setLog(lines) {
@@ -397,12 +397,12 @@ function syncResult(rs) {
 }
 function setStatus(text, color) { ui.lblStatus.textContent = text; tone(ui.lblStatus, color || "var(--muted-foreground)"); }
 function countUrls() { return new Set(state.rows.map((r) => r.url.trim()).filter(Boolean)).size; }
-function updateStatus() { if (!run.active) setStatus(`Sẵn sàng • ${countUrls()} sản phẩm`); updateStats(); }
+function updateStatus() { if (!run.active) setStatus(`Ready • ${countUrls()} products`); updateStats(); }
 function updateStats() {
   if (!ui.statQueue) return;
   ui.statQueue.textContent = String(countUrls());
   ui.statProgress.textContent = run.total ? `${run.done}/${run.total}` : "0";
-  ui.statState.textContent = run.active ? (run.stopped ? "Đang dừng" : "Đang chạy") : "Sẵn sàng";
+  ui.statState.textContent = run.active ? (run.stopped ? "Stopping" : "Running") : "Ready";
 }
 setInterval(updateStats, 1000);
 function setBar(value, max, marquee = false, fail = false, state = "") {
@@ -422,10 +422,10 @@ function normInfo(info) {
 function rowStatus(row) {
   const products = row.info?.products || [], scenes = row.info?.scenes || [];
   const image = products.find((p) => p.ok)?.file || scenes.find((s) => s.ok)?.file || "";
-  if (scenes.some((s) => !s.ok) || products.some((p) => p.file && !p.ok)) return { text: "Không đọc được ảnh, hãy gắn lại.", color: "var(--destructive)", image };
-  if (products.some((p) => !p.scenes.length)) return { text: "● Có ảnh gốc chưa có review", color: "var(--amber-700)", image };
-  if (scenes.length) return { text: (products.length > 1 ? `● ${products.length} mẫu · ${scenes.length} ảnh` : scenes.length > 1 ? `● ${scenes.length} ảnh` : "● Đã có ảnh"), color: "var(--emerald-700)", image };
-  return row.url.trim() ? { text: "● Chưa có ảnh", color: "var(--amber-700)", image: "" } : { text: "Chưa có link", color: "var(--muted-foreground)", image: "" };
+  if (scenes.some((s) => !s.ok) || products.some((p) => p.file && !p.ok)) return { text: "Could not read the images, attach them again.", color: "var(--destructive)", image };
+  if (products.some((p) => !p.scenes.length)) return { text: "● Original image without review", color: "var(--amber-700)", image };
+  if (scenes.length) return { text: (products.length > 1 ? `● ${products.length} samples · ${scenes.length} images` : scenes.length > 1 ? `● ${scenes.length} images` : "● Has images"), color: "var(--emerald-700)", image };
+  return row.url.trim() ? { text: "● No images yet", color: "var(--amber-700)", image: "" } : { text: "No link yet", color: "var(--muted-foreground)", image: "" };
 }
 // Each row's status label, so a run can update it without rebuilding the row (a rebuild reloads every thumbnail).
 let statusOf = new WeakMap();
@@ -433,10 +433,10 @@ let statusOf = new WeakMap();
 const normLink = (u) => String(u || "").trim().replace(/[#?].*$/, "").replace(/\/+$/, "").toLowerCase();
 function linkStage(l) {
   if (!l || l.state === "todo") return null;
-  if (l.state === "done") return { text: `✔ Xong · ${l.img} ảnh · ${l.rev} review`, color: "var(--emerald-700)", link: true };
-  if (l.state === "running") return { text: `◔ Đang làm · ${l.img}/${l.total} ảnh · ${l.rev}/${l.total} review`, color: "var(--primary)", link: true };
-  if (l.state === "failed") return { text: `✖ Thiếu ${l.fail}/${l.total} ảnh · ${l.img} ảnh`, color: "var(--destructive)", link: true };
-  return { text: `◑ Chưa xong · ${l.img}/${l.total} ảnh · ${l.rev}/${l.total} review`, color: "var(--amber-700)", link: true };
+  if (l.state === "done") return { text: `✔ Done · ${l.img} images · ${l.rev} reviews`, color: "var(--emerald-700)", link: true };
+  if (l.state === "running") return { text: `◔ In progress · ${l.img}/${l.total} images · ${l.rev}/${l.total} reviews`, color: "var(--primary)", link: true };
+  if (l.state === "failed") return { text: `✖ Missing ${l.fail}/${l.total} images · ${l.img} images`, color: "var(--destructive)", link: true };
+  return { text: `◑ Not finished · ${l.img}/${l.total} images · ${l.rev}/${l.total} reviews`, color: "var(--amber-700)", link: true };
 }
 async function refreshLinkStates() {
   if (document.hidden) return; // also while a run goes: after a reload the rows get their state from the server (a row with a live stage of the local runner is skipped below)
@@ -462,7 +462,7 @@ setInterval(refreshLinkStates, 4000);
 // While a run goes ONLY the rows of the links it works on are locked (GET /api/run/active-links: the run's own copy of its links); every other row can be
 // opened, edited or removed. keys = null while a run goes and the list is not known yet: every row waits until it is.
 const runLinks = { keys: null, sig: "", run: "" };
-const ROW_WHY = "Đang chạy — sản phẩm này đang được lượt chạy dùng: chờ xong hoặc bấm Dừng để sửa / xóa.";
+const ROW_WHY = "Running — this product is used by the current run: wait for it to finish or click Stop to edit / remove it.";
 const rowLocked = (row) => run.active && (!runLinks.keys || runLinks.keys.has(normLink(row.url)));
 async function refreshRunLinks() {
   if (!run.active) return;
@@ -480,7 +480,7 @@ async function refreshRunLinks() {
 setInterval(() => { if (run.active && !document.hidden) refreshRunLinks(); }, 3000);
 function renderRows() {
   statusOf = new WeakMap();
-  if (!state.rows.length) { ui.flow.replaceChildren(el("div", "qempty", { text: "Chưa có sản phẩm. Bấm + Thêm sản phẩm hoặc Nhập hàng loạt." })); return; }
+  if (!state.rows.length) { ui.flow.replaceChildren(el("div", "qempty", { text: "No products yet. Click + Add products or Bulk import." })); return; }
   ui.flow.replaceChildren(...state.rows.map((row, i) => {
     const card = el("div", "qrow");
     const st = row.stage ? { text: row.stage.text, color: row.stage.color } : rowStatus(row);
@@ -490,9 +490,9 @@ function renderRows() {
     const status = label(st.text, "qstatus");
     tone(status, st.color);
     statusOf.set(row, status);
-    const open = small(button("Xem / sửa")); open.insertAdjacentHTML("afterbegin", ico("pencil"));
-    const remove = el("button", "btn", { type: "button" }); remove.dataset.variant = "outline"; remove.dataset.size = "icon-sm"; remove.setAttribute("aria-label", "Xóa sản phẩm"); remove.innerHTML = ico("x");
-    remove.title = "Xóa sản phẩm";
+    const open = small(button("View / edit")); open.insertAdjacentHTML("afterbegin", ico("pencil"));
+    const remove = el("button", "btn", { type: "button" }); remove.dataset.variant = "outline"; remove.dataset.size = "icon-sm"; remove.setAttribute("aria-label", "Remove product"); remove.innerHTML = ico("x");
+    remove.title = "Remove product";
     // Shown short ("shop.com › product-name"); the full link on hover.
     const url = el("div", "qurl nowrap", { text: shortUrl(row.url) }); markify(url);
     url.title = row.url.trim();
@@ -506,7 +506,7 @@ function renderRows() {
     pic.addEventListener("dragover", (e) => e.preventDefault());
     pic.addEventListener("drop", async (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (rowLocked(row)) return messageBox(ROW_WHY, "Đang chạy");
+      if (rowLocked(row)) return messageBox(ROW_WHY, "Running");
       try {
         const files = imageFiles(e.dataTransfer.files);
         if (!files.length) return;
@@ -524,12 +524,12 @@ function renderRows() {
 const hhmm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 function runLines(rs) {
   if (!rs) return [];
-  if (rs.running && rs.running.length) return rs.running.map((r) => "Đang chạy: " + r.feature + (r.project ? " · " + r.project : "") + " · " + mmss(r.elapsed_s || 0) + (r.last_text ? " · " + r.last_text.replace(/\s+/g, " ").slice(0, 140) : ""));
+  if (rs.running && rs.running.length) return rs.running.map((r) => "Running: " + r.feature + (r.project ? " · " + r.project : "") + " · " + mmss(r.elapsed_s || 0) + (r.last_text ? " · " + r.last_text.replace(/\s+/g, " ").slice(0, 140) : ""));
   const l = rs.last;
-  if (!l) return ["Đang rảnh: không có lượt nào đang chạy"];
-  const what = l.feature + (l.project ? " · " + l.project : ""), at = " lúc " + hhmm(l.updated || l.started);
-  const result = l.status === "done" ? "đã xong" : l.status === "stopped" ? "đã dừng" : "dừng vì lỗi";
-  return ["Đang rảnh · Lượt trước: " + what + " · " + result + at + (l.status !== "done" && l.status !== "stopped" && l.error ? " (" + l.error.slice(0, 120) + ")" : "")];
+  if (!l) return ["Idle: no run in progress"];
+  const what = l.feature + (l.project ? " · " + l.project : ""), at = " at " + hhmm(l.updated || l.started);
+  const result = l.status === "done" ? "done" : l.status === "stopped" ? "stopped" : "stopped with an error";
+  return ["Idle · Last run: " + what + " · " + result + at + (l.status !== "done" && l.status !== "stopped" && l.error ? " (" + l.error.slice(0, 120) + ")" : "")];
 }
 // Same bar and line for every other run type (Quét web, Cập nhật số review, Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn): the first running one with counts.
 // The image run of this window draws its own (pollAgent).
@@ -540,14 +540,14 @@ function showOtherProgress(rs) {
     ui.extProgress = true; const pr = live.progress;
     // no counts (e.g. after a server restart): a neutral moving bar with the status word and the elapsed time, never the previous run's numbers
     if (pr && pr.total > 0) setBar(pr.done, pr.total, false); else setBar(0, 1, true);
-    ui.lblProgress.textContent = pr && pr.label ? pr.label : (live.feature || "Đang chạy") + ": đang chạy · " + mmss(live.elapsed_s || 0);
+    ui.lblProgress.textContent = pr && pr.label ? pr.label : (live.feature || "Running") + ": running · " + mmss(live.elapsed_s || 0);
     return;
   }
   if (ui.extProgress && rs.last && rs.last.mode !== "flow" && rs.last.kind !== "codex") {
     const pr = rs.last.progress || { total: 0, done: 0, label: (rs.last.feature || "") + ": " + mmss(rs.last.elapsed_s || 0) }, ok = rs.last.status === "done";
     ui.extProgress = false;
     setBar(ok ? 1 : pr.total > 0 ? pr.done : 0, ok || !(pr.total > 0) ? 1 : pr.total, false, rs.last.status === "failed", ok ? "done" : rs.last.status === "stopped" ? "warn" : "");
-    ui.lblProgress.textContent = (pr.label || "").replace(/ · \d\d:\d\d.*$/, "") + (ok ? " • xong" : rs.last.status === "stopped" ? " • đã dừng" : " • chưa hoàn tất");
+    ui.lblProgress.textContent = (pr.label || "").replace(/ · \d\d:\d\d.*$/, "") + (ok ? " • xong" : rs.last.status === "stopped" ? " • stopped" : " • not finished");
   }
 }
 async function refreshRunLine() {
@@ -606,7 +606,7 @@ async function reloadQueueRows() {
 
 async function updateReviewButton() {
   const pending = run.resultFolder ? await api("pending", { batch: run.resultFolder }).catch(() => 0) : 0;
-  ui.btnReview.textContent = pending > 0 ? `Duyệt & xuất file (${pending})` : "Duyệt & xuất file";
+  ui.btnReview.textContent = pending > 0 ? `Review & export (${pending})` : "Review & export";
   ui.btnReview.classList.toggle("accent", pending > 0);
 }
 
@@ -630,13 +630,13 @@ async function chooseImages(folder, table = false) {
 // every danh mục, over in one go. Either way nothing is fetched twice.
 function showLibraryPicker() {
   return new Promise((resolve) => {
-    const view = openLargeWindow("Chọn ảnh review từ kho ảnh", { wide: true });
+    const view = openLargeWindow("Pick review images from the image library", { wide: true });
     // Photos in the big column; danh mục, Mặc định, Tải về máy and the count in the details column.
     const groups = combo(); groups.classList.add("grow-12");
     // Mặc định: the picker opens on this danh mục next time (and loads it at once).
-    const isDefault = checkbox("Mặc định");
+    const isDefault = checkbox("Default");
     isDefault.input.disabled = true;
-    const sync = button("Tải về máy");
+    const sync = button("Download to this computer");
     sync.insertAdjacentHTML("beforeend", ico("chevronDown"));
     const count = label("", "muted grow-14");
     const note = label("");
@@ -647,10 +647,10 @@ function showLibraryPicker() {
     loadBar.append(el("span"));
     loadBar.hidden = true;
     const grid = el("div", "box flowgrid");
-    const add = button("Thêm", true), cancel = button("Hủy");
+    const add = button("Add", true), cancel = button("Cancel");
     add.disabled = true;
     view.bar.append(add, cancel);
-    view.media.append(grid); view.body.append(field("Danh mục ảnh review", groups), isDefault, sync, count, loadBar, note);
+    view.media.append(grid); view.body.append(field("Review image category", groups), isDefault, sync, count, loadBar, note);
     let files = [], shown = 0, result = [], all = [], syncing = false, loads = 0, listing = false, summary = "";
     const picked = new Map();
     view.onClose = () => resolve(result);
@@ -665,13 +665,13 @@ function showLibraryPicker() {
       loadBar.classList.toggle("marquee", listing && !loading);
       loadBar.firstChild.style.width = listing && !loading ? "" : `${percent}%`;
       if (syncing) return;
-      if (!groups.value) { count.textContent = "Chọn danh mục để xem ảnh."; add.disabled = true; return; }
+      if (!groups.value) { count.textContent = "Choose a category to see its images."; add.disabled = true; return; }
       add.disabled = !picked.size;
-      if (loading) { count.textContent = `${picked.size ? `Đã chọn ${picked.size} · ` : ""}Đang tải ảnh ${thumbs.done}/${thumbs.total} (${percent}%)`; return; }
-      if (listing) { count.textContent = files.length ? `${files.length} ảnh có trên máy · đang tải danh sách kho ảnh…` : "Đang tải danh sách…"; return; }
+      if (loading) { count.textContent = `${picked.size ? `${picked.size} selected · ` : ""}Loading images ${thumbs.done}/${thumbs.total} (${percent}%)`; return; }
+      if (listing) { count.textContent = files.length ? `${files.length} images on this computer · loading the image library list…` : "Loading the list…"; return; }
       if (summary) { count.textContent = summary; return; }
       const local = files.filter((f) => f.local).length;
-      count.textContent = files.length ? `Đã chọn ${picked.size} / ${files.length} ảnh · ${local} ảnh có trên máy` : "Danh mục này chưa có ảnh.";
+      count.textContent = files.length ? `${picked.size} / ${files.length} selected · ${local} images on this computer` : "This category has no images yet.";
     };
     const pump = () => {
       while (thumbs.active < 6 && thumbs.queue.length) {
@@ -701,7 +701,7 @@ function showLibraryPicker() {
       thumbs.total += Math.min(files.length, shown + 120) - shown;
       shown = Math.min(files.length, shown + 120);
       if (shown < files.length) {
-        const more = el("button", "btn more", { text: "Xem thêm", type: "button" });
+        const more = el("button", "btn more", { text: "Show more", type: "button" });
         more.onclick = showMore;
         grid.append(more);
       }
@@ -720,7 +720,7 @@ function showLibraryPicker() {
       files = list(await api("sourceIndexedFiles", { group }).catch(() => []));
       if (token !== loads) return;
       showMore(); refreshCount();
-      const next = await api("sourceFiles", { group }).catch(() => ({ Files: files, Error: "Không kết nối được kho ảnh (mạng). Đang hiện ảnh có trên máy." }));
+      const next = await api("sourceFiles", { group }).catch(() => ({ Files: files, Error: "Could not reach the image library (network). Showing the images on this computer." }));
       if (token !== loads) return;
       listing = false;
       tone(note, "var(--destructive)");
@@ -738,11 +738,11 @@ function showLibraryPicker() {
     const runSync = async (names) => {
       if (!names.length) return;
       tone(note, "var(--muted-foreground)");
-      note.textContent = (await startSync(names)) ? "Đang tải ngầm, xem tiến độ ở thanh trên cùng. Vẫn làm việc bình thường." : "Đang có một lượt tải về máy, đợi xong rồi bấm lại.";
+      note.textContent = (await startSync(names)) ? "Downloading in the background, see the top bar for progress. You can keep working." : "A download to this computer is already running, wait for it to finish and click again.";
     };
     sync.onclick = () => dropMenu(sync, [
-      { text: "Danh mục đang chọn", disabled: !groups.value, onClick: () => runSync([groups.value]) },
-      { text: `Tất cả danh mục (${all.length})`, onClick: () => runSync(all) },
+      { text: "Selected category", disabled: !groups.value, onClick: () => runSync([groups.value]) },
+      { text: `All categories (${all.length})`, onClick: () => runSync(all) },
     ]);
     let defaultGroup = "";
     const showDefault = () => { isDefault.input.disabled = !groups.value; isDefault.input.checked = !!groups.value && groups.value === defaultGroup; };
@@ -754,45 +754,45 @@ function showLibraryPicker() {
     add.onclick = async () => {
       const chosen = [...picked.values()];
       const missing = chosen.filter((f) => !f.local);
-      busy(true); count.textContent = missing.length ? `Đang tải ${missing.length} ảnh đã chọn…` : "Đang thêm…";
+      busy(true); count.textContent = missing.length ? `Downloading ${missing.length} selected images…` : "Adding…";
       try {
         const fetched = missing.length ? list(await api("sourcePick", { group: groups.value, files: missing.map(({ name, md5, url }) => ({ name, md5, url })) })) : [];
         result = [...chosen.filter((f) => f.local).map((f) => f.local), ...fetched];
         state.group = groups.value;
         busy(false);
         view.close();
-      } catch { count.textContent = "Chưa tải được ảnh đã chọn. Kiểm tra mạng rồi thử lại."; busy(false); }
+      } catch { count.textContent = "Could not download the selected images. Check your network and try again."; busy(false); }
     };
     Promise.all([api("groups", { local: false }), api("sourceDefault").catch(() => "")]).then(([g, saved]) => {
       all = list(g);
       defaultGroup = saved || "";
-      groups.setItems(["", ...all], ["Chọn danh mục…", ...all]);
+      groups.setItems(["", ...all], ["Choose a category…", ...all]);
       groups.value = all.includes(defaultGroup) ? defaultGroup : "";
       showDefault();
       load();
-      if (!all.length) { count.textContent = "Chưa có danh mục nào đang bật."; sync.disabled = true; }
-    }).catch(() => { count.textContent = "Chưa tải được danh sách danh mục."; });
+      if (!all.length) { count.textContent = "No category is enabled."; sync.disabled = true; }
+    }).catch(() => { count.textContent = "Could not load the category list."; });
   });
 }
 
 // ----- Quét web: Claude opens a shop website, reads its menu and takes the products with their main image into the web's PROJECT
 // (workspace/projects/<id>/products.csv, docs/scan-prompt.md, /api/scan/*): a web already scanned only gets its new products;
-// "Nhập vào danh sách" opens Nhập hàng loạt on that table -----
+// "Import to list" opens Nhập hàng loạt on that table -----
 function showScanDialog() {
-  const view = openWindow("Quét web", 760, 480);
-  const hint = label("AI mở web trong Chrome riêng của app, đọc menu, lấy sản phẩm và ảnh chính từng danh mục, rồi lưu vào dự án của web đó (products.csv cho Nhập hàng loạt, cột used = F, chạy xong link nào tự đổi thành T). Quét lại web đã có chỉ thêm sản phẩm mới.");
+  const view = openWindow("Scan website", 760, 480);
+  const hint = label("The AI opens the website in the app's own Chrome, reads the menu, collects the products and the main image of each collection, then saves them to that website's project (products.csv for Bulk import, column used = F; a link switches to T once it has run). Scanning a website again only adds new products.");
   const siteBox = el("input", "text", { value: "", placeholder: "https://ten-shop.com" });
   const projectBox = combo(["", ]);
   const maxBox = el("input", "text", { type: "number", value: "20", min: "1", max: "200" });
   const log = el("textarea", "text mono");
   log.readOnly = true; log.wrap = "off"; log.rows = 10;
   const status = label("", "pre");
-  const openDir = button("Mở thư mục");
-  const toImport = button("Nhập vào danh sách");
-  const start = button("Bắt đầu quét", true);
-  const stop = button("Dừng");
-  const close = button("Đóng");
-  const form = gridOf("scan-form", field("Link trang chủ của web", siteBox), field("Hoặc chọn dự án có sẵn", projectBox), field("Tối đa", maxBox));
+  const openDir = button("Open folder");
+  const toImport = button("Import to list");
+  const start = button("Start scan", true);
+  const stop = button("Stop");
+  const close = button("Close");
+  const form = gridOf("scan-form", field("Website home page link", siteBox), field("Or pick an existing project", projectBox), field("Max", maxBox));
   const foot = el("footer", "dlg-foot"); start.style.order = "2"; stop.style.order = "2"; close.style.order = "2";
   const gap = el("span"); gap.style.flex = "1 1 auto"; gap.style.order = "1";
   foot.append(openDir, toImport, gap, start, stop, close);
@@ -801,15 +801,15 @@ function showScanDialog() {
   let timer = null, scan = null, startedAt = 0;
   const say = (text, color = "") => { tone(status, color); status.textContent = text; };
   // Quét web uses the main runner (one run per window, the server refuses it during Bắt đầu): the button says so instead of failing on click.
-  const setBusy = (on) => { start.disabled = on || run.active; start.title = !on && run.active ? "Đang chạy — Quét web dùng bộ chạy chính (một lượt một lần): chờ lượt tạo ảnh xong hoặc bấm Dừng." : ""; stop.disabled = !on; siteBox.readOnly = maxBox.readOnly = on; projectBox.disabled = on; };
+  const setBusy = (on) => { start.disabled = on || run.active; start.title = !on && run.active ? "Running — Scan website uses the main runner (one run at a time): wait for the image run to finish or click Stop." : ""; stop.disabled = !on; siteBox.readOnly = maxBox.readOnly = on; projectBox.disabled = on; };
   setBusy(false);
-  // The link, "Tối đa" and the project picked last time come back (saved per window); a scan that is running shows its own link.
+  // The link, "Max" and the project picked last time come back (saved per window); a scan that is running shows its own link.
   let known = [];
   const rememberScan = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ scanSite: siteBox.value.trim(), scanMax: Number(maxBox.value) || 20, scanProject: projectBox.value }) }).catch(() => {});
   const savedScan = fetch("/api/run-settings").then((x) => x.json()).then((s) => { if (s.scanSite) siteBox.value = s.scanSite; if (s.scanMax) maxBox.value = s.scanMax; return s.scanProject || ""; }).catch(() => "");
   api("projects").then(async (all) => {
     known = list(all);
-    projectBox.setItems(["", ...known.map((p) => p.id)], ["Chọn dự án…", ...known.map((p) => `${p.name || p.id} (${p.products} sản phẩm)`)]);
+    projectBox.setItems(["", ...known.map((p) => p.id)], ["Choose a project…", ...known.map((p) => `${p.name || p.id} (${p.products} products)`)]);
     const wantProject = await savedScan;
     if (wantProject && known.some((p) => p.id === wantProject)) projectBox.value = wantProject;
   }).catch(() => {});
@@ -822,32 +822,32 @@ function showScanDialog() {
   const poll = async () => {
     const st = await fetch("/api/scan/status").then((x) => x.json()).catch(() => null);
     if (!st) return;
-    if (st.other_active) { setBusy(false); start.disabled = true; say("Đang có một lượt AI khác chạy (tạo ảnh). Chờ xong rồi quét.", "var(--amber-700)"); return; }
+    if (st.other_active) { setBusy(false); start.disabled = true; say("Another AI run (image generation) is in progress. Wait for it to finish, then scan.", "var(--amber-700)"); return; }
     if (!st.scan_run) return;
     if (!startedAt) startedAt = Date.now() - (st.elapsed_s || 0) * 1000;
     scan = st.scan || scan;
     log.value = list(st.tail).join("\n"); log.scrollTop = log.scrollHeight;
     const rows = scan?.rows ?? 0;
-    if (st.active) { setBusy(true); say(`Đang quét… ${since(startedAt)} · đã lưu ${rows} sản phẩm\n${st.last_text || ""}`.trim(), "var(--primary)"); return; }
+    if (st.active) { setBusy(true); say(`Scanning… ${since(startedAt)} · ${rows} products saved\n${st.last_text || ""}`.trim(), "var(--primary)"); return; }
     clearInterval(timer); timer = null; setBusy(false);
     const ok = st.status === "done";
     if (rows) { openDir.hidden = toImport.hidden = false; }
-    const merge = scan && scan.added !== undefined ? ` (mới ${scan.added}, đã có ${scan.already_known})` : "";
-    say(ok ? `Quét xong: ${rows} sản phẩm trong dự án${merge}.\n${scan?.csv || ""}` : `Lượt quét dừng${st.error ? ": " + st.error : ""}. Dự án có ${rows} sản phẩm${merge}.${scan?.csv ? "\n" + scan.csv : ""}`, ok ? "var(--emerald-700)" : "var(--destructive)");
+    const merge = scan && scan.added !== undefined ? ` (${scan.added} new, ${scan.already_known} already known)` : "";
+    say(ok ? `Scan finished: ${rows} products in the project${merge}.\n${scan?.csv || ""}` : `Scan stopped${st.error ? ": " + st.error : ""}. The project has ${rows} products${merge}.${scan?.csv ? "\n" + scan.csv : ""}`, ok ? "var(--emerald-700)" : "var(--destructive)");
   };
   const watch = () => { if (!timer) timer = setInterval(poll, 1500); poll(); };
   start.onclick = async () => {
-    if (run.active) return say("Đang có một lượt chạy trong cửa sổ chính. Chờ xong rồi quét.", "var(--amber-700)");
+    if (run.active) return say("A run is in progress in the main window. Wait for it to finish, then scan.", "var(--amber-700)");
     const site = siteBox.value.trim();
-    if (!site) return say("Dán link trang chủ của web cần quét.", "var(--destructive)");
+    if (!site) return say("Paste the home page link of the website to scan.", "var(--destructive)");
     openDir.hidden = toImport.hidden = true; log.value = ""; scan = null; startedAt = Date.now();
     const r = await fetch("/api/scan/run", { method: "POST", body: JSON.stringify({ site, max: Number(maxBox.value) || 20 }) });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) return say(body.error || "Chưa bắt đầu quét được.", "var(--destructive)");
-    setBusy(true); say("Đang bắt đầu…", "var(--primary)"); watch();
+    if (!r.ok) return say(body.error || "Could not start the scan.", "var(--destructive)");
+    setBusy(true); say("Starting…", "var(--primary)"); watch();
   };
   // Quét web dialog: Dừng stops this scan (the Dự án card has its own Dừng buttons for the light and main runs)
-  stop.onclick = async () => { stop.disabled = true; say("Đang dừng…", "var(--primary)"); await fetch("/api/scan/stop", { method: "POST" }).catch(() => {}); };
+  stop.onclick = async () => { stop.disabled = true; say("Stopping…", "var(--primary)"); await fetch("/api/scan/stop", { method: "POST" }).catch(() => {}); };
   openDir.onclick = () => scan?.dir && api("openPath", { path: scan.dir });
   toImport.onclick = () => { if (!scan?.csv) return; view.close(); showBulkDialog({ csv: scan.csv }); };
   // Closing the dialog leaves a running scan running; opening it again picks it up.
@@ -859,27 +859,27 @@ function showScanDialog() {
 
 // ----- Dự án (a card of the session page): the project this session was opened for (menu "Mở dự án" opens it, nothing else switches it): its menu,
 // product links, images, the used flag and the review number last
-// seen on each product page. "Quét cập nhật" only adds new products (/api/scan/*); "Cập nhật số review" has Claude read the number every
-// product page shows (READ ONLY, docs/reviews-count-prompt.md, /api/project/reviews/*); "Nhập vào danh sách" imports the used = F rows -----
+// seen on each product page. "Scan for updates" only adds new products (/api/scan/*); "Update review counts" has Claude read the number every
+// product page shows (READ ONLY, docs/reviews-count-prompt.md, /api/project/reviews/*); "Import to list" imports the used = F rows -----
 function buildProjectCard() {
   const card = el("div", "card"), cardHead = el("header"), body = el("section", "pad"), foot = el("footer", "stack");
   const content = el("div", "stack"); // everything below the title: shown only when the session has a project
-  const title = el("h2", "", { text: "Dự án" }), tools = el("div", "card-actions");
-  const fmtStamp = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}` : "chưa có");
+  const title = el("h2", "", { text: "Project" }), tools = el("div", "card-actions");
+  const fmtStamp = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}` : "never");
   const projectLine = label("", "muted"); // only the hint "no project in this session"; the project itself is the card title
   // "Thêm web mới" (showScanDialog) is opened from the sidebar menu "Mở dự án" only
-  const catLabel = label("Danh mục");
+  const catLabel = label("Collection");
   const catBox = combo();
   const countLabel = label("", "muted push");
   const tbody = el("tbody"), tableBox = el("div", "tablewrap ptable");
   { const table = el("table", "table"), thead = el("thead"), tr = el("tr");
-    tr.append(...["Sản phẩm", "Danh mục", "Review", "Kiểm tra"].map((t, i) => el("th", i === 2 ? "r" : "", { text: t })));
+    tr.append(...["Product", "Collection", "Review", "Checked"].map((t, i) => el("th", i === 2 ? "r" : "", { text: t })));
     thead.append(tr); table.append(thead, tbody); tableBox.append(table); }
   const status = label("", "pre"); status.hidden = true; // the card footer line (.status-text[data-state] through tone()); shown while it has a message
   const stats = {};
   // The project numbers are one calm line (the big tiles above already show the run); same three numbers as before.
   const tiles = el("div", "statline");
-  for (const [key, text] of [["products", "Sản phẩm"], ["reviewed", "Đã kiểm tra review"], ["queued", "Trong hàng chờ"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
+  for (const [key, text] of [["products", "Product"], ["reviewed", "Reviews checked"], ["queued", "In queue"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
   // Review statistics next to the counters: products without a review, products by the star of their average rating, total reviews and the overall average.
   // A product only has a number of reviews and ONE average (not a count per star), so a "N sao" count is products whose rounded average is N. Click = filter the list.
   let reviewFilter = "";
@@ -888,40 +888,40 @@ function buildProjectCard() {
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
   // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
   const runThreads = numeric(1, 4, cfg.threads || 1);
-  runThreads.title = "Số lượt chạy cùng lúc cho Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh (nhiều lượt một lúc) và số tab cho Quét cập nhật, Cập nhật số review, 1-4. Mặc định = Luồng của Cấu hình.";
+  runThreads.title = "Runs at the same time for Add to queue, Prepare ahead, Tag image library (several runs at once) and tabs for Scan for updates, Update review counts, 1-4. Default = Threads in Settings.";
   const thr = () => Math.min(4, Math.max(1, Math.round(Number(runThreads.value)) || 1));
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
   const queueCount = numeric(1, 200, 10);
-  queueCount.title = "Số sản phẩm đưa vào hàng chờ (theo danh mục đang chọn, ít review trước), 1-200";
+  queueCount.title = "Products to add to the queue (by the selected collection, fewest reviews first), 1-200";
   const sceneCount = numeric(1, 4, 2);
-  sceneCount.title = "Số ảnh ngữ cảnh khác nhau cho mỗi sản phẩm khi thêm vào hàng chờ, 1-4. Lấy trước từ kho đã chuẩn bị (dòng có ít nhất số ảnh này), phần thiếu AI chọn.";
-  const queueBtn = button("Thêm vào hàng chờ");
-  queueBtn.title = "Ưu tiên sản phẩm ít review trước (chưa kiểm tra số review = 0).";
-  const randomOnly = checkbox("Bốc ngẫu nhiên, không AI");
-  randomOnly.title = "Bỏ AI: mỗi sản phẩm lấy ngẫu nhiên ảnh từ nhóm kho ảnh hợp với nó, không trùng ảnh đã dùng. Xong trong vài giây, không tốn hạn mức. Áp dụng cho Thêm vào hàng chờ và Chuẩn bị trước. Bỏ chọn để AI xem và chọn ảnh hợp nhất.";
+  sceneCount.title = "Different context images per product when adding to the queue, 1-4. Taken first from the prepared store (rows with at least this many images), the AI picks the rest.";
+  const queueBtn = button("Add to queue");
+  queueBtn.title = "Products with the fewest reviews first (review count not checked = 0).";
+  const randomOnly = checkbox("Pick at random, no AI");
+  randomOnly.title = "No AI: each product gets random images from the image-library groups that fit it, without repeating used images. Done in a few seconds, uses no quota. Applies to Add to queue and Prepare ahead. Untick to let the AI look and pick the best images.";
   // retry the products skipped earlier because no scene fitted (their skipped row is replaced); off by default, remembered per session
   const prepCount = numeric(0, 500, 50);
-  prepCount.title = "Số sản phẩm AI chuẩn bị trước lần này, 0 = tất cả sản phẩm còn lại (theo danh mục, ít review trước)";
+  prepCount.title = "Products the AI prepares this time, 0 = all remaining products (by collection, fewest reviews first)";
   const prepScenes = numeric(1, 4, 4);
-  prepScenes.title = "Số ảnh ngữ cảnh chuẩn bị cho mỗi sản phẩm, 1-4. Nên để 4: Thêm vào hàng chờ dùng được mọi số ảnh từ 1 đến 4 từ cùng một dòng.";
-  const prepBtn = button("Chuẩn bị trước");
-  prepBtn.title = "Chọn sẵn ảnh bối cảnh cho các sản phẩm chưa chuẩn bị của dự án (theo danh mục) và lưu vào kho đã chuẩn bị, sản phẩm ít review trước; không đụng hàng chờ. Lần sau Thêm vào hàng chờ lấy ngay từ kho này.";
-  const scanBtn = button("Quét cập nhật");
-  const reviewsBtn = button("Cập nhật số review");
-  const stop = button("Dừng");
+  prepScenes.title = "Context images prepared per product, 1-4. Best left at 4: Add to queue can use any number from 1 to 4 from the same row.";
+  const prepBtn = button("Prepare ahead");
+  prepBtn.title = "Picks context images ahead for the project's unprepared products (by collection) and saves them to the prepared store, fewest reviews first; the queue is not touched. Next time Add to queue takes them straight from this store.";
+  const scanBtn = button("Scan for updates");
+  const reviewsBtn = button("Update review counts");
+  const stop = button("Stop");
   for (const b of [scanBtn, reviewsBtn, stop]) small(b);
-  const stopMain = small(button("Dừng")); stopMain.hidden = true;
+  const stopMain = small(button("Stop")); stopMain.hidden = true;
   // the scene library tag index (shared by every project): state line + its own button on the last row
   const indexLine = label("", "muted small nowrap"); indexLine.hidden = true;
-  const indexBtn = button("Gắn nhãn kho ảnh"); indexBtn.hidden = true; // dormant: no tagging step in the flow
-  indexBtn.title = "AI xem mỗi ảnh trong kho MỘT lần (trên tấm ảnh ghép) và gắn nhãn: nơi chốn, có người, ánh sáng, chỗ tường trống, hợp loại sản phẩm nào. Chuẩn bị trước và Thêm vào hàng chờ dùng nhãn này để chỉ xem ít ảnh hợp nhất. Chỉ gắn ảnh chưa có nhãn; chạy được khi Bắt đầu đang chạy.";
+  const indexBtn = button("Tag image library"); indexBtn.hidden = true; // dormant: no tagging step in the flow
+  indexBtn.title = "The AI looks at each library image ONCE (on a contact sheet) and tags it: place, people, light, empty wall space, which product types it suits. Prepare ahead and Add to queue use these tags to look at only the best-fitting images. Only untagged images are tagged; works while Start is running.";
   const toolbar = rowOf(catLabel, catBox, countLabel);
   // two equal cards: fields in ONE row, the option switch, the action at the card footer
   // Compact action card: title and its button on one line, the fields and the option below; no footer band.
   const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(...[fr, option].filter(Boolean)); c.append(h, b); return c; };
-  const queueCard = subCard("Thêm vào hàng chờ", [field("Số sản phẩm", queueCount), field("Ảnh ngữ cảnh / sản phẩm", sceneCount)], randomOnly, queueBtn);
-  const prepCard = subCard("Chuẩn bị trước", [field("Số sản phẩm (0 = tất cả)", prepCount), field("Ảnh ngữ cảnh / sản phẩm", prepScenes)], prepLine, prepBtn);
-  const toolbar2 = rowOf(label("Luồng"), runThreads); // same shape as the Danh mục row on the left: label and control on one line
+  const queueCard = subCard("Add to queue", [field("Products", queueCount), field("Context images / product", sceneCount)], randomOnly, queueBtn);
+  const prepCard = subCard("Prepare ahead", [field("Products (0 = all)", prepCount), field("Context images / product", prepScenes)], prepLine, prepBtn);
+  const toolbar2 = rowOf(label("Threads"), runThreads); // same shape as the Danh mục row on the left: label and control on one line
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
   // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
@@ -947,19 +947,19 @@ function buildProjectCard() {
   let current = "", data = null, timer = null, runningMain = "", runningLight = "", startedAt = 0, lightStarted = 0, ticks = 0, otherActive = false, otherLight = false, prepText = "", fastNote = "", orderActive = false, orderWasActive = false;
   const syncFoot = () => { foot.hidden = !data || (status.hidden && !indexLine.textContent.trim()); };
   const say = (text, color = "") => { tone(status, color); status.textContent = text; status.hidden = !text; syncFoot(); };
-  const KIND = { scan: "Đang quét cập nhật", reviews: "Đang đọc số review trên các trang sản phẩm", queue: "Đang thêm sản phẩm vào hàng chờ (chọn ảnh bối cảnh cho từng sản phẩm)", prep: "Đang chuẩn bị trước ảnh bối cảnh cho các sản phẩm", index: "Đang gắn nhãn kho ảnh (AI xem ảnh ghép, mỗi ảnh một lần)" };
+  const KIND = { scan: "Scanning for updates", reviews: "Reading review counts on the product pages", queue: "Adding products to the queue (picking context images for each product)", prep: "Preparing context images ahead for the products", index: "Tagging the image library (the AI looks at contact sheets, once per image)" };
   const refreshButtons = () => {
     const has = !!data, mainBusy = !!runningMain, lightBusy = !!runningLight;
-    const WHY_MAIN = "Đang có lượt chạy khác trên bộ chạy chính (một lượt một lần, cùng trình duyệt): chờ xong hoặc bấm Dừng.", WHY_LIGHT = "Đang có lượt chạy nhẹ khác (hàng chờ / chuẩn bị / gắn nhãn / worker của lượt tạo ảnh): chờ xong hoặc bấm Dừng.";
+    const WHY_MAIN = "Another run is using the main runner (one run at a time, same browser): wait for it to finish or click Stop.", WHY_LIGHT = "Another light run is in progress (queue / prepare / tagging / image-run workers): wait for it to finish or click Stop.";
     const tip = (b, why, extra = "") => { if (b._t0 === undefined) b._t0 = b.title || ""; b.title = b.disabled ? why : b._t0 + extra; };
-    const sharing = " (đang chạy cùng một lượt khác: dùng chung hạn mức AI)";
+    const sharing = " (running together with another run: sharing the AI quota)";
     // run.active: the main window's Bắt đầu (Codex too) holds the main runner; the server refuses scan / review count meanwhile
     scanBtn.disabled = mainBusy || otherActive || run.active || !has;
     reviewsBtn.disabled = mainBusy || otherActive || run.active || !has || !data.rows.length;
     tip(scanBtn, WHY_MAIN); tip(reviewsBtn, WHY_MAIN);
     // One run look: the card gets the sliding bar, the button of the running action spins and says "Đang …"
     card.classList.toggle("is-running", mainBusy || lightBusy || orderActive);
-    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Đang quét cập nhật…"], [reviewsBtn, runningMain === "reviews", "Đang cập nhật số review…"], [queueBtn, runningLight === "queue" || orderActive, "Đang thêm vào hàng chờ…"], [prepBtn, runningLight === "prep", "Đang chuẩn bị trước…"], [indexBtn, runningLight === "index", "Đang gắn nhãn…"]]) {
+    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Scanning for updates…"], [reviewsBtn, runningMain === "reviews", "Updating review counts…"], [queueBtn, runningLight === "queue" || orderActive, "Adding to the queue…"], [prepBtn, runningLight === "prep", "Preparing ahead…"], [indexBtn, runningLight === "index", "Tagging…"]]) {
       if (b._idle === undefined) b._idle = b.textContent;
       b.classList.toggle("is-running", on); b.textContent = on ? busyText : b._idle;
     }
@@ -967,15 +967,15 @@ function buildProjectCard() {
     queueBtn.disabled = orderActive || (lightBusy && runningLight === "queue") || !has || !data.rows.length;
     prepBtn.disabled = lightBusy || otherLight || !has || !data.rows.length;
     indexBtn.disabled = lightBusy || otherLight || orderActive;
-    tip(queueBtn, "Đang có lệnh thêm vào hàng chờ khác.");
+    tip(queueBtn, "Another add-to-queue command is in progress.");
     tip(prepBtn, WHY_LIGHT, run.active || otherActive ? sharing : ""); tip(indexBtn, WHY_LIGHT, run.active || otherActive ? sharing : "");
     runThreads.enabled = !lightBusy; queueCount.enabled = !lightBusy; sceneCount.enabled = !lightBusy; prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
     stop.disabled = !(mainBusy || lightBusy || orderActive); stop.hidden = stop.disabled;
     // each Dừng says what it stops; with two runs at once (main + light) there are two buttons
-    const FEAT = { scan: "Quét web", reviews: "Cập nhật số review", queue: "Thêm vào hàng chờ", prep: "Chuẩn bị trước", index: "Gắn nhãn kho ảnh" };
-    stop.textContent = "Dừng" + (runningLight ? " " + FEAT[runningLight] : orderActive ? " Thêm vào hàng chờ" : mainBusy ? " " + FEAT[runningMain] : "");
+    const FEAT = { scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library" };
+    stop.textContent = "Stop" + (runningLight ? " " + FEAT[runningLight] : orderActive ? " Add to queue" : mainBusy ? " " + FEAT[runningMain] : "");
     stopMain.hidden = !(mainBusy && (lightBusy || orderActive));
-    stopMain.textContent = mainBusy ? "Dừng " + FEAT[runningMain] : "Dừng";
+    stopMain.textContent = mainBusy ? "Stop " + FEAT[runningMain] : "Stop";
   };
   const idleText = () => "";
   let inQueue = 0;
@@ -983,12 +983,12 @@ function buildProjectCard() {
     const st = data?.project?.review_stats;
     reviewLine.hidden = !st;
     if (!st) { reviewLine.replaceChildren(); return; }
-    const chip = (key, text, n) => { const b = el("button", "statchip", { type: "button" }); b.dataset.f = key; b.setAttribute("aria-pressed", String(reviewFilter === key)); b.append(el("span", "muted", { text }), el("strong", "", { text: String(n) })); b.title = reviewFilter === key ? "Bỏ lọc" : "Chỉ hiện các sản phẩm này"; b.onclick = () => { reviewFilter = reviewFilter === key ? "" : key; paintReviewStats(); renderTable(); }; return b; };
+    const chip = (key, text, n) => { const b = el("button", "statchip", { type: "button" }); b.dataset.f = key; b.setAttribute("aria-pressed", String(reviewFilter === key)); b.append(el("span", "muted", { text }), el("strong", "", { text: String(n) })); b.title = reviewFilter === key ? "Clear filter" : "Show only these products"; b.onclick = () => { reviewFilter = reviewFilter === key ? "" : key; paintReviewStats(); renderTable(); }; return b; };
     const plain = (text, v) => { const i = el("span", "statitem"); i.append(el("span", "muted", { text }), el("strong", "", { text: String(v) })); return i; };
-    const kids = [chip("none", "Chưa có review", st.none)];
-    if (st.unchecked) kids.push(chip("unchecked", "Chưa kiểm tra", st.unchecked));
+    const kids = [chip("none", "No reviews", st.none)];
+    if (st.unchecked) kids.push(chip("unchecked", "Not checked", st.unchecked));
     for (const k of ["1", "2", "3", "4", "5"]) kids.push(chip(k, k + " sao", st.stars?.[k] ?? 0));
-    kids.push(plain("Tổng review", Number(st.total_reviews).toLocaleString("vi-VN")), plain("Điểm trung bình", st.average == null ? "—" : String(st.average).replace(".", ",")));
+    kids.push(plain("Total reviews", Number(st.total_reviews).toLocaleString("en-US")), plain("Average rating", st.average == null ? "—" : String(st.average).replace(".", ",")));
     reviewLine.replaceChildren(...kids);
   };
   const paintStats = () => {
@@ -1002,16 +1002,16 @@ function buildProjectCard() {
     if (!current) { prepText = ""; return; }
     const q = new URLSearchParams({ project: current, category: catBox.value, scenes: String(sceneCount.value) });
     const r = await fetch("/api/project/prepared?" + q).then((x) => x.json()).catch(() => null);
-    prepText = r && !r.error ? `${r.ready_usable} sẵn sàng · ${r.to_prepare} chưa chuẩn bị` : "";
+    prepText = r && !r.error ? `${r.ready_usable} ready · ${r.to_prepare} not prepared` : "";
     inQueue = r && !r.error ? r.in_queue : 0; paintStats();
     if (!runningMain && !runningLight && !otherActive && !otherLight && data) say(idleText(), "");
   };
   // "Kho ảnh: N ảnh · M đã gắn nhãn" (src/scan.ps1 scene-index-status through /api/library/index)
   const refreshIndex = async () => {
     const r = await fetch("/api/library/index").then((x) => x.json()).catch(() => null);
-    if (!r || r.error) { indexLine.textContent = "Kho ảnh: chưa đọc được số ảnh" + (r && r.error ? " (" + r.error + ")" : ""); return; }
+    if (!r || r.error) { indexLine.textContent = "Image library: could not read the image count" + (r && r.error ? " (" + r.error + ")" : ""); return; }
     const left = Math.max(0, (r.photos || 0) - (r.indexed || 0));
-    indexLine.textContent = r.offline ? `Kho ảnh: ${r.indexed} ảnh đã gắn nhãn (không kết nối được kho để đếm tổng)` : `Kho ảnh: ${r.photos} ảnh · ${r.indexed} đã gắn nhãn` + (left ? ` · ${left} chưa gắn nhãn` : " · đã gắn nhãn hết");
+    indexLine.textContent = r.offline ? `Image library: ${r.indexed} images tagged (could not reach the library to count the total)` : `Image library: ${r.photos} images · ${r.indexed} tagged` + (left ? ` · ${left} untagged` : " · all tagged");
   };
 
 
@@ -1022,13 +1022,13 @@ function buildProjectCard() {
     // fewest reviews first (a product never checked counts as 0); ties keep the table order: the same order the queue and Chuẩn bị trước take products in
     const reviews = (r) => (r.reviews_checked_at ? parseInt(r.reviews_count, 10) || 0 : 0);
     const rows = data.rows.map((r, i) => [r, i]).filter(([r]) => !cat || r.collection === cat).filter(([r]) => !reviewFilter || (reviewFilter === "none" ? r.reviews_checked_at && !(parseInt(r.reviews_count, 10) > 0) : reviewFilter === "unchecked" ? !r.reviews_checked_at : Number(r.star) === Number(reviewFilter))).sort((a, b) => reviews(a[0]) - reviews(b[0]) || a[1] - b[1]).map(([r]) => r);
-    countLabel.textContent = `${rows.length}/${data.rows.length} sản phẩm`;
+    countLabel.textContent = `${rows.length}/${data.rows.length} products`;
     tbody.replaceChildren(...rows.map((r) => {
       const line = el("tr");
       const name = el("td");
-      if (/^https?:\/\//i.test(r.url || "")) { const link = el("a", "plink", { text: r.title || r.url, title: "Mở sản phẩm trong tab mới" }); link.href = r.url; link.target = "_blank"; link.rel = "noopener noreferrer"; name.append(link); } else { name.textContent = r.title || r.url; name.title = r.url; }
+      if (/^https?:\/\//i.test(r.url || "")) { const link = el("a", "plink", { text: r.title || r.url, title: "Open product in a new tab" }); link.href = r.url; link.target = "_blank"; link.rel = "noopener noreferrer"; name.append(link); } else { name.textContent = r.title || r.url; name.title = r.url; }
       const group = el("td", "dim", { text: r.collection, title: r.collection });
-      const count = el("td", "r", { text: r.reviews_checked_at ? r.reviews_count : "—", title: r.reviews_checked_at ? "" : "Chưa kiểm tra" });
+      const count = el("td", "r", { text: r.reviews_checked_at ? r.reviews_count : "—", title: r.reviews_checked_at ? "" : "Not checked" });
       const when = el("td", "dim", { text: r.reviews_checked_at ? fmtStamp(r.reviews_checked_at) : "" });
       line.append(name, group, count, when);
       return line;
@@ -1042,7 +1042,7 @@ function buildProjectCard() {
     for (const m of list(data?.menu)) { if (m.name && !seen.has(m.name)) { seen.add(m.name); names.push(m.name); } }
     for (const r of data?.rows || []) { if (r.collection && !seen.has(r.collection)) { seen.add(r.collection); names.push(r.collection); } }
     const count = (n) => (data?.rows || []).filter((r) => r.collection === n).length;
-    catBox.setItems(["", ...names], ["Tất cả danh mục", ...names.map((n) => `${n} (${count(n)})`)]);
+    catBox.setItems(["", ...names], ["All collections", ...names.map((n) => `${n} (${count(n)})`)]);
     catBox.value = names.includes(keep) ? keep : "";
   };
 
@@ -1052,8 +1052,8 @@ function buildProjectCard() {
       data = id ? await api("projectRows", { id }) : null;
       if (data) { data.rows = list(data.rows); data.menu = list(data.menu); try { const c = await fetch("/api/project/counts?project=" + encodeURIComponent(id)).then((x) => x.json()); if (!c.error) { data.project.products = c.products; } } catch {} }
     } catch (e) { data = null; say(e.message, "var(--destructive)"); }
-    title.textContent = data ? `${data.project.name} · ${data.project.site}` : "Dự án";
-    projectLine.textContent = data ? "" : id ? "Chưa đọc được dự án." : "Phiên này chưa có dự án: mở dự án từ menu Mở dự án.";
+    title.textContent = data ? `${data.project.name} · ${data.project.site}` : "Project";
+    projectLine.textContent = data ? "" : id ? "Could not read the project." : "This session has no project: open one with Open project.";
     projectLine.hidden = !!data; content.hidden = !data; tools.hidden = !data; syncFoot(); paintStats();
     fillCategories(); renderTable(); refreshButtons();
     if (data) { if (!quiet && !runningMain && !runningLight) say(idleText(), ""); refreshPrepared(); }
@@ -1075,16 +1075,16 @@ function buildProjectCard() {
     } else if (runningLight) {
       const kind = runningLight; runningLight = "";
       let ok = lt.status === "done";
-      let text = ok ? "Xong." : `Lượt chạy dừng${lt.error ? ": " + lt.error : ""}.`;
-      const tag = "[" + (kind === "queue" ? "Thêm vào hàng chờ" : kind === "index" ? "Gắn nhãn kho ảnh" : "Chuẩn bị trước") + (data && kind !== "index" ? " · " + data.project.name : "") + "] ";
+      let text = ok ? "Done." : `Run stopped${lt.error ? ": " + lt.error : ""}.`;
+      const tag = "[" + (kind === "queue" ? "Add to queue" : kind === "index" ? "Tag image library" : "Prepare ahead") + (data && kind !== "index" ? " · " + data.project.name : "") + "] ";
       if (kind === "queue") {
         // the session's own numbers: the order (links of this project in THIS window's urls.txt) and the run's own last text
         await reloadQueueRows().catch(() => {});
         const od2 = await fetch("/api/project/queue/order").then((x) => x.json()).catch(() => null);
         if (od2 && od2.line) { text = od2.line + (od2.message ? "\n" + od2.message : ""); ok = od2.state === "done" || (!od2.active && lt.status === "done" && od2.added >= od2.total); }
-        else text = (lt.status === "done" ? "Lượt thêm vào hàng chờ đã xong." : "Lượt thêm vào hàng chờ dừng" + (lt.error ? ": " + lt.error : ".")) + (lt.last_text ? "\n" + lt.last_text : "");
-      } else if (kind === "index") { await refreshIndex(); text = (ok ? "Gắn nhãn xong. " : `Gắn nhãn dừng${lt.error ? ": " + lt.error : ""}. Ảnh đã gắn vẫn được giữ. `) + indexLine.textContent;
-      } else { text = (ok ? "Chuẩn bị xong." : `Chuẩn bị dừng${lt.error ? ": " + lt.error : ""}. Phần đã chuẩn bị vẫn nằm trong kho.`); }
+        else text = (lt.status === "done" ? "Add to queue finished." : "Add to queue stopped" + (lt.error ? ": " + lt.error : ".")) + (lt.last_text ? "\n" + lt.last_text : "");
+      } else if (kind === "index") { await refreshIndex(); text = (ok ? "Tagging finished. " : `Tagging stopped${lt.error ? ": " + lt.error : ""}. Images already tagged are kept. `) + indexLine.textContent;
+      } else { text = (ok ? "Prepare finished." : `Prepare stopped${lt.error ? ": " + lt.error : ""}. What was already prepared stays in the store.`); }
       text = tag + text;
       fastNote = "";
       await refreshPrepared();
@@ -1097,12 +1097,12 @@ function buildProjectCard() {
     } else if (runningMain) {
       const kind = runningMain; runningMain = "";
       const ok = st.status === "done";
-      let text = ok ? "Xong." : `Lượt chạy dừng${st.error ? ": " + st.error : ""}.`;
+      let text = ok ? "Done." : `Run stopped${st.error ? ": " + st.error : ""}.`;
       if (kind === "scan") {
         const ss = await fetch("/api/scan/status").then((x) => x.json()).catch(() => null);
         const sc = ss?.scan;
-        if (sc) text = `${ok ? "Quét xong" : "Quét dừng"}: ${sc.rows} sản phẩm trong dự án (mới ${sc.added ?? 0}, đã có ${sc.already_known ?? 0}).${ok ? "" : st.error ? " " + st.error : ""}`;
-      } else if (ok) text = (st.fast && st.last_text) || "Đã cập nhật số review.";
+        if (sc) text = `${ok ? "Scan finished" : "Scan stopped"}: ${sc.rows} products in the project (${sc.added ?? 0} new, ${sc.already_known ?? 0} already known).${ok ? "" : st.error ? " " + st.error : ""}`;
+      } else if (ok) text = (st.fast && st.last_text) || "Review counts updated.";
       await choose(current, true);
       if (!runningLight) say(text, ok ? "var(--emerald-700)" : "var(--destructive)");
     }
@@ -1113,7 +1113,7 @@ function buildProjectCard() {
     } else if (runningMain) {
       say(`${KIND[runningMain]}… ${since(startedAt)}\n${st.last_text || ""}`.trim(), "var(--primary)");
       if (++ticks % 4 === 0) choose(current, true);
-    } else if (st.active && !mainNow) say("Đang có một lượt AI khác chạy (tạo ảnh). Quét và cập nhật review chờ xong; Chuẩn bị trước và Thêm vào hàng chờ vẫn dùng được.", "var(--amber-700)");
+    } else if (st.active && !mainNow) say("Another AI run (image generation) is in progress. Scan and Update review counts wait for it; Prepare ahead and Add to queue still work.", "var(--amber-700)");
     // Thêm vào hàng chờ order: its live line wins over the run text; when it ends, the main list is reloaded and the result shown once
     if (od && od.active) { say(od.line + (runningLight ? "\n" + (lt.last_text || "") : ""), "var(--primary)"); orderWasActive = true; }
     else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshPrepared(); say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
@@ -1123,18 +1123,18 @@ function buildProjectCard() {
   const watch = () => { if (!timer) timer = setInterval(poll, 2000); poll(); };
   const begin = async (url, body, kind, failText) => {
     const isLight = kind === "queue" || kind === "prep" || kind === "index";
-    if (!isLight && run.active) return say("Đang có một lượt chạy trong cửa sổ chính. Chờ xong rồi chạy.", "var(--amber-700)");
+    if (!isLight && run.active) return say("A run is in progress in the main window. Wait for it to finish, then run.", "var(--amber-700)");
     const r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, random: randomOnly.input.checked, threads: thr() }) });
     const answer = await r.json().catch(() => ({}));
     if (!r.ok) return say(answer.error || failText, "var(--destructive)");
-    if (answer.finished) { await reloadQueueRows().catch(() => {}); refreshPrepared(); refreshButtons(); return say(answer.message || "Xong.", "var(--emerald-700)"); }
+    if (answer.finished) { await reloadQueueRows().catch(() => {}); refreshPrepared(); refreshButtons(); return say(answer.message || "Done.", "var(--emerald-700)"); }
     ticks = 0;
     if (isLight) { runningLight = kind; lightStarted = Date.now(); } else { runningMain = kind; startedAt = Date.now(); }
-    refreshButtons(); say("Đang bắt đầu…", "var(--primary)"); watch();
+    refreshButtons(); say("Starting…", "var(--primary)"); watch();
   };
 
-  scanBtn.onclick = () => { if (data) begin("/api/scan/run", { site: data.project.site, max: data.project.max_per_collection || 20 }, "scan", "Chưa bắt đầu quét được."); };
-  reviewsBtn.onclick = () => { if (data) begin("/api/project/reviews/run", { project: current }, "reviews", "Chưa bắt đầu cập nhật số review được."); };
+  scanBtn.onclick = () => { if (data) begin("/api/scan/run", { site: data.project.site, max: data.project.max_per_collection || 20 }, "scan", "Could not start the scan."); };
+  reviewsBtn.onclick = () => { if (data) begin("/api/project/reviews/run", { project: current }, "reviews", "Could not start updating review counts."); };
   // Thêm vào hàng chờ: first the READY products of the prepared store go into the queue instantly (no agent); Claude only picks scenes for the shortfall.
   // It never starts image creation and writes no review text.
   queueBtn.onclick = async () => {
@@ -1142,39 +1142,39 @@ function buildProjectCard() {
     if (sceneCount.value === 0) {
       // No scenes wanted: add the first N products of the table (same filters) straight into the queue, no Claude run. The queue writes are mutex-guarded,
       // so this is safe while Bắt đầu runs.
-      queueBtn.disabled = true; say("Đang thêm vào hàng chờ…", "var(--primary)");
+      queueBtn.disabled = true; say("Adding to the queue…", "var(--primary)");
       const r = await fetch("/api/project/queue/direct", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value }) });
       const answer = await r.json().catch(() => ({}));
       refreshButtons();
-      if (!r.ok) return say(answer.error || "Chưa thêm vào hàng chờ được.", "var(--destructive)");
+      if (!r.ok) return say(answer.error || "Could not add to the queue.", "var(--destructive)");
       await reloadQueueRows().catch(() => {});
-      return say(`Đã thêm ${answer.added} sản phẩm (không ảnh bối cảnh). Xem danh sách ở cửa sổ chính.`, "var(--emerald-700)");
+      return say(`Added ${answer.added} products (no context images). See the list in the main window.`, "var(--emerald-700)");
     }
-    queueBtn.disabled = prepBtn.disabled = true; say("Đang lấy từ kho đã chuẩn bị…", "var(--primary)");
+    queueBtn.disabled = prepBtn.disabled = true; say("Taking from the prepared store…", "var(--primary)");
     const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, random: randomOnly.input.checked, threads: thr() }) });
     const a = await r.json().catch(() => ({}));
-    if (!r.ok) { refreshButtons(); say(a.error || "Chưa thêm vào hàng chờ được.", "var(--destructive)"); return; }
+    if (!r.ok) { refreshButtons(); say(a.error || "Could not add to the queue.", "var(--destructive)"); return; }
     await reloadQueueRows().catch(() => {});
-    const got = a.from_prepared || 0, need = a.needs_claude || 0, dropNote = (a.dropped || []).length ? ` (${a.dropped.length} dòng đã chuẩn bị không còn hợp lệ, đã trả về "chưa chuẩn bị")` : "";
-    fastNote = `Đã lấy ${got} từ kho đã chuẩn bị, ${need} cần ${taskAi("queueAgent")} chọn thêm${dropNote}.`;
+    const got = a.from_prepared || 0, need = a.needs_claude || 0, dropNote = (a.dropped || []).length ? ` (${a.dropped.length} prepared rows are no longer valid and went back to "not prepared")` : "";
+    fastNote = `Took ${got} from the prepared store, ${need} still need ${taskAi("queueAgent")} to pick${dropNote}.`;
     refreshPrepared();
-    if (need <= 0 || a.finished) { refreshButtons(); say(a.message ? (got ? `Đã lấy ${got} sản phẩm từ kho đã chuẩn bị${dropNote}. ` : "") + a.message : `Đã lấy ${got} sản phẩm từ kho đã chuẩn bị, không cần ${taskAi("queueAgent")}${dropNote}. Xem danh sách ở cửa sổ chính.`, got ? "var(--emerald-700)" : "var(--amber-700)"); return; }
+    if (need <= 0 || a.finished) { refreshButtons(); say(a.message ? (got ? `Took ${got} products from the prepared store${dropNote}. ` : "") + a.message : `Took ${got} products from the prepared store, no need for ${taskAi("queueAgent")}${dropNote}. See the list in the main window.`, got ? "var(--emerald-700)" : "var(--amber-700)"); return; }
     // the rest is an order of this window: it fills from the stock while Chuẩn bị trước runs, then Claude picks the remainder by itself
     orderActive = true; orderWasActive = true; ticks = 0; refreshButtons(); say((a.order && a.order.line) || fastNote, "var(--primary)"); watch();
   };
   // Chuẩn bị trước: Claude picks the scenes of the not-yet-prepared products and stores them (prepared.csv); the queue is not touched.
-  prepBtn.onclick = () => { if (data) begin("/api/project/prep/run", { project: current, category: catBox.value, limit: prepCount.value, scenes: prepScenes.value }, "prep", "Chưa bắt đầu chuẩn bị được."); };
+  prepBtn.onclick = () => { if (data) begin("/api/project/prep/run", { project: current, category: catBox.value, limit: prepCount.value, scenes: prepScenes.value }, "prep", "Could not start preparing."); };
   const stopMainRun = () => fetch(runningMain === "reviews" ? "/api/project/reviews/stop" : "/api/scan/stop", { method: "POST" }).catch(() => {});
   // Dừng stops the light run (index / prep / queue) or the queue order when there is one, else the main run; the second button stops the main run when both run
   stop.onclick = async () => {
-    stop.disabled = true; say("Đang dừng " + stop.textContent.replace(/^Dừng ?/, "") + "…", "var(--primary)");
+    stop.disabled = true; say("Stopping " + stop.textContent.replace(/^Stop ?/, "") + "…", "var(--primary)");
     if (runningLight === "index") await fetch("/api/library/index/stop", { method: "POST" }).catch(() => {});
     else if (runningLight || orderActive) await fetch("/api/project/queue/stop", { method: "POST" }).catch(() => {});
     else if (runningMain) await stopMainRun();
   };
-  stopMain.onclick = async () => { stopMain.disabled = true; say("Đang dừng " + stopMain.textContent.replace(/^Dừng ?/, "") + "…", "var(--primary)"); await stopMainRun(); stopMain.disabled = false; };
+  stopMain.onclick = async () => { stopMain.disabled = true; say("Stopping " + stopMain.textContent.replace(/^Stop ?/, "") + "…", "var(--primary)"); await stopMainRun(); stopMain.disabled = false; };
   // Gắn nhãn kho ảnh: Claude tags the untagged library photos once (light runner, no browser; Bắt đầu keeps running). The index is shared by every project.
-  indexBtn.onclick = () => begin("/api/library/index/run", {}, "index", "Chưa bắt đầu gắn nhãn kho ảnh được.");
+  indexBtn.onclick = () => begin("/api/library/index/run", {}, "index", "Could not start tagging the image library.");
   catBox.onchange = () => { savedPick.category = catBox.value; remember(); renderTable(); refreshPrepared(); };
   refreshButtons();
   ui.refreshProjectButtons = refreshButtons; // a run that starts or ends elsewhere in the page changes what these buttons may do
@@ -1186,17 +1186,17 @@ function buildProjectCard() {
 async function showProductDialog(target = null) {
   let root;
   try { root = await api("draftOpen"); } catch (e) { return appendLog(e.message); }
-  const view = openLargeWindow("Ảnh sản phẩm gốc & ảnh review", { wide: true });
+  const view = openLargeWindow("Original product images & review images", { wide: true });
   let saved = false;
   view.onClose = () => { document.removeEventListener("paste", onPaste); if (!saved) api("draftDiscard", { root }).catch(() => {}); };
   const urlBox = el("input", "text", { value: target ? target.url : "" });
   const rowsBox = el("div", "box");
   const status = label("");
-  const save = button("Lưu sản phẩm", true);
-  const cancel = button("Hủy");
-  const headRow = rowOf(label("Ảnh gốc", "muted"), label("Ảnh review của ảnh gốc đó", "muted")); headRow.style.gap = "1.5rem";
+  const save = button("Save product", true);
+  const cancel = button("Cancel");
+  const headRow = rowOf(label("Original image", "muted"), label("Review images for that original image", "muted")); headRow.style.gap = "1.5rem";
   view.bar.append(save, cancel);
-  view.media.append(headRow, rowsBox); view.body.append(field("Link sản phẩm", urlBox), status);
+  view.media.append(headRow, rowsBox); view.body.append(field("Product link", urlBox), status);
   view.cancel = view.close;
   cancel.onclick = view.close;
   const fail = (e) => { status.textContent = e.message; tone(status, "var(--destructive)"); };
@@ -1233,7 +1233,7 @@ async function showProductDialog(target = null) {
     const tile = el("button", "btn", { type: "button" });
     const word = text.replace(/^[+] */, "");
     if (text.startsWith("+")) tile.insertAdjacentHTML("afterbegin", ico("plus"));
-    if (word) tile.append(word); else tile.setAttribute("aria-label", "Thêm ảnh");
+    if (word) tile.append(word); else tile.setAttribute("aria-label", "Add image");
     Object.assign(tile.style, { position: "static", width: "56px", height: "56px", flex: "none", flexDirection: "column", gap: "0.25rem", fontSize: "var(--fs-s)", color: "var(--muted-foreground)", borderStyle: "dashed", padding: "0", whiteSpace: "normal" });
     tile.onclick = onPick;
     return tile;
@@ -1251,11 +1251,11 @@ async function showProductDialog(target = null) {
       if (i === active) row.style.background = "var(--accent)";
       // X on the product image clears ONLY that image (its review images stay); the empty slot then offers + / Dán to put a new one in.
       const product = p.file
-        ? thumb(p.file, p.ok, async () => { await api("draftClearProduct", { root, url, productIndex: i }).catch(fail); refresh(); }, `Ảnh gốc #${i + 1}`)
+        ? thumb(p.file, p.ok, async () => { await api("draftClearProduct", { root, url, productIndex: i }).catch(fail); refresh(); }, `Original image #${i + 1}`)
         : el("div", "", { style: { position: "static", display: "flex", gap: "6px", flex: "none" } });
       if (!p.file) {
-        product.title = "Thêm ảnh gốc cho dòng này (ảnh review giữ nguyên)";
-        product.append(addTile("+", async () => { active = i; attachPaths(await chooseImages(""), i, true); }), addTile("Dán", () => { active = i; pasteButton(i, true); }));
+        product.title = "Add an original image to this row (review images stay as they are)";
+        product.append(addTile("+", async () => { active = i; attachPaths(await chooseImages(""), i, true); }), addTile("Paste", () => { active = i; pasteButton(i, true); }));
       }
       const arrow = el("div", "label muted", { style: { position: "static", width: "16px", height: "56px", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" } }); arrow.innerHTML = ico("arrowRight", "ic");
       product.style.flex = "none";
@@ -1263,9 +1263,9 @@ async function showProductDialog(target = null) {
       row.append(product, arrow, reviews);
       reviews.append(...p.scenes.map((s, k) => thumb(s.file, s.ok, async () => {
         await api("draftRemoveScene", { root, url, productIndex: i, index: k }).catch(fail); refresh();
-      }, `Ảnh review ${k + 1} · ảnh gốc #${i + 1}`)), addTile("+ Máy", async () => { active = i; attachPaths(await chooseImages(await api("reviewFolder", { group: state.group }).catch(() => "")), i); }),
-        addTile("+ Kho ảnh", async () => { active = i; attachPaths(await showLibraryPicker(), i); }),
-        addTile("Dán", () => { active = i; pasteButton(i); }));
+      }, `Review image ${k + 1} · original image #${i + 1}`)), addTile("+ Computer", async () => { active = i; attachPaths(await chooseImages(await api("reviewFolder", { group: state.group }).catch(() => "")), i); }),
+        addTile("+ Library", async () => { active = i; attachPaths(await showLibraryPicker(), i); }),
+        addTile("Paste", () => { active = i; pasteButton(i); }));
       // The row under the pointer receives pasted images.
       const select = () => { if (active !== i) { active = i; for (const [n, r] of [...rowsBox.children].entries()) r.style.background = n === i ? "var(--accent)" : ""; } };
       row.addEventListener("click", select);
@@ -1275,17 +1275,17 @@ async function showProductDialog(target = null) {
       return row;
     });
     const addRow = el("div", "", { style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px" } });
-    addRow.append(addTile("+", async () => attachPaths(await chooseImages(""), -1)), addTile("Dán", () => pasteButton(-1)), el("div", "label muted", { text: "Thêm ảnh gốc", style: { position: "static" } }));
+    addRow.append(addTile("+", async () => attachPaths(await chooseImages(""), -1)), addTile("Paste", () => pasteButton(-1)), el("div", "label muted", { text: "Add original image", style: { position: "static" } }));
     addRow.addEventListener("mouseenter", () => { active = -1; for (const r of rowsBox.children) r.style.background = ""; });
     addRow.addEventListener("dragover", (e) => e.preventDefault());
     addRow.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); attach(e.dataTransfer.files, -1); });
     rowsBox.replaceChildren(...rows, addRow);
     const reviews = products.reduce((n, p) => n + p.scenes.length, 0);
     const missing = products.filter((p) => !p.scenes.length).length;
-    if (!url) { status.textContent = "Chưa có link"; tone(status, "var(--muted-foreground)"); }
-    else if (!products.length) { status.textContent = "● Chưa có ảnh"; tone(status, "var(--amber-700)"); }
-    else if (missing) { status.textContent = `● ${missing} ảnh gốc chưa có ảnh review`; tone(status, "var(--amber-700)"); }
-    else { status.textContent = `● ${products.length} ảnh gốc · ${reviews} ảnh review → ${reviews} ảnh kết quả`; tone(status, "var(--emerald-700)"); }
+    if (!url) { status.textContent = "No link yet"; tone(status, "var(--muted-foreground)"); }
+    else if (!products.length) { status.textContent = "● No images yet"; tone(status, "var(--amber-700)"); }
+    else if (missing) { status.textContent = `● ${missing} original images without review images`; tone(status, "var(--amber-700)"); }
+    else { status.textContent = `● ${products.length} original images · ${reviews} review images → ${reviews} result images`; tone(status, "var(--emerald-700)"); }
   };
   // Clipboard: an image goes to the active row (or becomes a product image when none); text in the link box stays text.
   // Nút Dán: images from the clipboard (the browser asks once for clipboard access).
@@ -1300,7 +1300,7 @@ async function showProductDialog(target = null) {
     if (files.length) return attach(files, productIndex, asProduct);
     // WebView2 often sees no image: let Windows read the clipboard (picture or copied image files).
     const paths = list(await api("clipboardImages").catch(() => []));
-    if (!paths.length) return fail(new Error("Clipboard chưa có ảnh (copy ảnh hoặc file ảnh rồi bấm Dán lại)."));
+    if (!paths.length) return fail(new Error("The clipboard has no image (copy an image or image file, then click Paste again)."));
     attachPaths(paths, productIndex, asProduct);
   };
   // Cmd/Ctrl+V anywhere while this popup is on top, even before anything in it has focus.
@@ -1351,10 +1351,10 @@ async function addLinks(urls) {
   updateStatus();
 }
 function showBulkDialog(preset = null) {
-  const view = openWindow("Nhập hàng loạt", 760, 480);
-  const hint = label("Dán link (mỗi dòng một link), hoặc kéo thả thư mục product-import hay file nén của nó (hoặc bấm Chọn file… và chọn products.csv) để app gắn ảnh.");
+  const view = openWindow("Bulk import", 760, 480);
+  const hint = label("Paste links (one per line), or drop the product-import folder or its archive (or click Choose file… and pick products.csv) so the app attaches the images.");
   hint.style.whiteSpace = "normal";
-  const pick = button("Chọn file…");
+  const pick = button("Choose file…");
   const text = el("textarea", "text mono");
   text.wrap = "off";
   const bar = el("div", "progress marquee");
@@ -1362,8 +1362,8 @@ function showBulkDialog(preset = null) {
   bar.hidden = true;
   const status = label("");
   status.style.whiteSpace = "pre-line";
-  const save = button("Nhập", true);
-  const cancel = button("Hủy");
+  const save = button("Import", true);
+  const cancel = button("Cancel");
   text.rows = 14;
   const foot = el("footer", "dlg-foot"); foot.append(save, cancel);
   view.body.append(hint, rowOf(pick), text, bar, status); view.setFoot(foot);
@@ -1397,50 +1397,50 @@ function showBulkDialog(preset = null) {
     if (zip) {
       // A packed product-import folder (.zip like the sample, .rar, .7z): unpacked by the app, then read like the folder.
       try {
-        tone(status, ""); status.textContent = "Đang giải nén…";
+        tone(status, ""); status.textContent = "Extracting…";
         const up = await fetch(`/api/upload?import=${Date.now().toString(36)}&name=${encodeURIComponent(zip.name)}`, { method: "POST", body: await fileOf(zip) }).then((x) => x.json());
-        if (!up.path) throw new Error(up.error || "Chưa nhận được file nén.");
+        if (!up.path) throw new Error(up.error || "Did not receive the archive.");
         const r = await api("importArchive", { path: up.path });
         text.value = r.text; folder = r.folder;
-        status.textContent = `Đã nhận ${zip.name}. Bấm Nhập.`;
+        status.textContent = `Received ${zip.name}. Click Import.`;
       } catch (err) { fail(err.message); }
       return;
     }
     const root = dropped.find((x) => x?.isDirectory);
-    if (!root) return fail("Kéo thư mục (có products.csv và images/) hoặc file nén (.zip, .rar, .7z) của nó vào đây.");
+    if (!root) return fail("Drop the folder (with products.csv and images/) or its archive (.zip, .rar, .7z) here.");
     try {
       const top = await entries(root);
       const csv = top.find((x) => x.isFile && /\.csv$/i.test(x.name));
-      if (!csv) throw new Error("Thư mục chưa có products.csv.");
+      if (!csv) throw new Error("The folder has no products.csv.");
       const images = top.find((x) => x.isDirectory && x.name === "images");
       const files = images ? (await entries(images)).filter((x) => x.isFile && /\.(jpe?g|png)$/i.test(x.name)) : [];
-      if (!files.length) throw new Error("Thư mục images/ chưa có ảnh JPG/PNG.");
+      if (!files.length) throw new Error("The images/ folder has no JPG/PNG images.");
       const id = Date.now().toString(36);
       tone(status, ""); folder = "";
       for (let i = 0; i < files.length; i++) {
-        status.textContent = `Đang chép ảnh ${i + 1}/${files.length}…`;
+        status.textContent = `Copying image ${i + 1}/${files.length}…`;
         const r = await fetch(`/api/upload?import=${id}&name=${encodeURIComponent(files[i].name)}`, { method: "POST", body: await fileOf(files[i]) }).then((x) => x.json());
         folder = r.folder;
       }
       text.value = await (await fileOf(csv)).text();
-      status.textContent = `Đã nhận ${root.name}: ${files.length} ảnh. Bấm Nhập.`;
+      status.textContent = `Received ${root.name}: ${files.length} images. Click Import.`;
     } catch (err) { fail(err.message); }
   });
   const finish = async (s) => {
-    clearInterval(timer); timer = null; busy(false); cancel.textContent = "Đóng";
-    if (!s) return fail("Chưa nhập được. Thử lại.");
+    clearInterval(timer); timer = null; busy(false); cancel.textContent = "Close";
+    if (!s) return fail("Could not import. Try again.");
     if (s.errors?.length) return fail(s.errors.slice(0, 3).join("\n"));
     await addLinks(list(s.links));
-    const summary = `Đã nhập ${list(s.links).length} link, ${s.products} ảnh gốc, ${s.reviews} ảnh review.`;
+    const summary = `Imported ${list(s.links).length} links, ${s.products} original images, ${s.reviews} review images.`;
     const failed = list(s.failed);
     if (!failed.length) { view.close(); return; }
-    fail(`${summary} Lỗi ${failed.length} ảnh:\n` + failed.slice(0, 2).map((f) => `Dòng ${f.line}: ${f.reason}`).join("; "));
-    text.value = ["# Ảnh chưa nhập được (sửa rồi nhập lại các dòng này):", ...failed.map((f) => `# Dòng ${f.line}: ${f.image} - ${f.reason}`)].join("\n");
+    fail(`${summary} ${failed.length} images failed:\n` + failed.slice(0, 2).map((f) => `Line ${f.line}: ${f.reason}`).join("; "));
+    text.value = ["# Images that could not be imported (fix and import these lines again):", ...failed.map((f) => `# Line ${f.line}: ${f.image} - ${f.reason}`)].join("\n");
   };
   save.onclick = async () => {
     tone(status, ""); status.textContent = "";
     try {
-      if (!text.value.trim()) throw new Error("Dán link hoặc bảng nhập trước.");
+      if (!text.value.trim()) throw new Error("Paste links or the import table first.");
       const parsed = await api("importParse", { text: text.value, folder });
       if (list(parsed.errors).length) throw new Error(list(parsed.errors).slice(0, 3).join("\n"));
       if (!parsed.images) { await addLinks(list(parsed.links)); view.close(); return; }
@@ -1448,10 +1448,10 @@ function showBulkDialog(preset = null) {
       if (!r.ok) throw new Error((await r.json()).error);
       busy(true);
       bar.classList.add("marquee");
-      status.textContent = "Đang gắn ảnh…";
+      status.textContent = "Attaching images…";
       timer = setInterval(async () => {
         const { running, status: s } = await (await fetch("/api/import")).json();
-        if (s?.total) { bar.classList.remove("marquee"); bar.firstChild.style.width = `${Math.round((100 * s.done) / s.total)}%`; status.textContent = `Đang gắn ảnh ${s.done}/${s.total}…` + skipNote; }
+        if (s?.total) { bar.classList.remove("marquee"); bar.firstChild.style.width = `${Math.round((100 * s.done) / s.total)}%`; status.textContent = `Attaching images ${s.done}/${s.total}…` + skipNote; }
         if (!running && timer) finish(s);
       }, 600);
     } catch (e) { fail(e.message); }
@@ -1467,7 +1467,7 @@ function showBulkDialog(preset = null) {
       try {
         text.value = await api("importFile", { path: preset.csv });
         folder = preset.csv.slice(0, preset.csv.lastIndexOf("/"));
-        tone(status, ""); status.textContent = "Đã nạp bảng quét. Bấm Nhập.";
+        tone(status, ""); status.textContent = "Scan table loaded. Click Import.";
       } catch (err) { fail(err.message); }
     })();
   }
@@ -1485,20 +1485,20 @@ function updateActionAvailability() {
   // Duyệt & xuất file (the other runs), Mở kết quả, Xóa thông báo and Cấu hình stay usable; the server refuses only the part that touches the run.
   // An open popup or a running action still closes everything, as before. Each closed control says why.
   const runBusy = run.active, modal = actionLocks.size > 0 || stack.length > 0, busy = runBusy || modal;
-  const RUN_WHY = "Đang chạy — mỗi cửa sổ chạy một lượt: chờ xong hoặc bấm Dừng.", MODAL_WHY = "Đang mở một cửa sổ khác: đóng nó trước.";
+  const RUN_WHY = "Running — each window runs one run: wait for it to finish or click Stop.", MODAL_WHY = "Another window is open: close it first.";
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
   setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
   // One run look (pr.css "Run standard"): the Chạy card gets the sliding bar, Bắt đầu spins and says what is going on.
   ui.cardRun.classList.toggle("is-running", runBusy);
   if (ui.btnRun._idle === undefined) ui.btnRun._idle = ui.btnRun.textContent;
-  ui.btnRun.classList.toggle("is-running", runBusy); ui.btnRun.textContent = runBusy ? "Đang chạy…" : ui.btnRun._idle;
+  ui.btnRun.classList.toggle("is-running", runBusy); ui.btnRun.textContent = runBusy ? "Running…" : ui.btnRun._idle;
   setBtn(ui.btnClearLog, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
-  const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";
+  const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Running — the app is on an old version: click Reload when no run is active to use this button during a run.";
   for (const b of [ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnReview]) setBtn(b, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
-  if (!modal && !legacy && runBusy) ui.btnClear.title = "Đang chạy: chỉ xóa các link không thuộc lượt đang chạy (link của lượt chạy được giữ lại).";
+  if (!modal && !legacy && runBusy) ui.btnClear.title = "Running: only links not used by the current run are cleared (the run's links are kept).";
   // Claude (Flow) cannot start until its own Chrome is signed in to Google Flow.
-  if (usesFlow(cfg.image) && !flowExtensionMode() && flowLogin.state !== "logged_in") setBtn(ui.btnRun, true, "Chưa đăng nhập Google Flow: mở Cấu hình để đăng nhập.");
+  if (usesFlow(cfg.image) && !flowExtensionMode() && flowLogin.state !== "logged_in") setBtn(ui.btnRun, true, "Not logged in to Google Flow: open Settings to log in.");
   ui.btnStop.disabled = !run.active;
   // Chạy tiếp continues a Claude (Flow) run, so it is only offered when Tạo ảnh = Claude (Flow); with Codex, Bắt đầu already continues (finished links leave the queue).
   if (ui.btnResume) { ui.btnResume.disabled = busy || !ui.resumeRun || ui.btnRun.disabled || !isFlow(cfg.image); if (ui.btnResume._t0 === undefined) ui.btnResume._t0 = ui.btnResume.title || ""; ui.btnResume.title = busy ? (runBusy ? RUN_WHY : MODAL_WHY) : ui.btnResume._t0; }
@@ -1521,16 +1521,16 @@ function updateRunDisplay() {
   if (!run.active) return;
   const elapsed = Math.floor((Date.now() - run.started) / 1000);
   const time = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
-  let activity = [...run.stages].filter(([, v]) => !["Đã xong", "Chưa hoàn tất"].includes(v)).sort((a, b) => a[0] - b[0]).map(([k, v]) => `SP ${k}: ${v}`);
-  if (run.stage === "Đang lưu kết quả" || !activity.length) activity = [run.stage];
-  ui.lblProgress.textContent = `${run.done}/${run.total} ảnh đã xong  •  ${activity.join("  |  ")}  •  ${time}  •  ${run.ai}`;
+  let activity = [...run.stages].filter(([, v]) => !["Done", "Not finished"].includes(v)).sort((a, b) => a[0] - b[0]).map(([k, v]) => `SP ${k}: ${v}`);
+  if (run.stage === "Saving results" || !activity.length) activity = [run.stage];
+  ui.lblProgress.textContent = `${run.done}/${run.total} images done  •  ${activity.join("  |  ")}  •  ${time}  •  ${run.ai}`;
   // Each job's live stage on its queue row (a link with several images runs several jobs).
   for (const [key, value] of run.stages) {
     const i = run.jobRows.length >= key ? run.jobRows[key - 1] - 1 : key - 1;
     const row = state.rows[i];
     if (!row) continue;
-    const done = value === "Đã xong";
-    row.stage = { text: done ? "✔ Đã xong" : `◔ ${value}`, color: done ? "var(--emerald-700)" : "var(--primary)" };
+    const done = value === "Done";
+    row.stage = { text: done ? "✔ Done" : `◔ ${value}`, color: done ? "var(--emerald-700)" : "var(--primary)" };
   }
   // Only the status labels change during a run; a row drawn before the run started is rebuilt once.
   if (state.rows.some((row) => !statusOf.get(row)?.isConnected)) return renderRows();
@@ -1540,12 +1540,12 @@ function updateRunDisplay() {
     tone(status, st.color);
   }
 }
-const usage = { quota: "Hạn mức: đang lấy…", at: 0, reading: false };
-const formatCount = (n) => Number(n).toLocaleString("vi-VN");
+const usage = { quota: "Quota: reading…", at: 0, reading: false };
+const formatCount = (n) => Number(n).toLocaleString("en-US");
 // Antigravity and Claude report no tokens here: each finished call is counted instead ([AI-CALL]), and its limit is
 // the Google account's own, shown on its site. Codex's tokens and quota only show when Codex is used.
-const CALL_NAMES = { antigravity: ["Antigravity", "lượt"], claude: ["Claude", "lượt"] };
-const LIMIT_NAMES = { antigravity: "hạn mức Antigravity", claude: "hạn mức Claude" };
+const CALL_NAMES = { antigravity: ["Antigravity", "calls"], claude: ["Claude", "calls"] };
+const LIMIT_NAMES = { antigravity: "Antigravity quota", claude: "Claude quota" };
 // The model line of the run card: Claude (exact version id from Cấu hình) and/or Codex, for the selected backends.
 function claudeLabel(id) {
   id = id || "claude-sonnet-4-6";
@@ -1558,39 +1558,39 @@ const taskAi = (key) => (modelInfo.claude[key] === "antigravity" ? "Antigravity"
 const runAi = (st) => (st?.label_ai === "antigravity-flow" ? "Antigravity (Flow)" : st?.agent === "antigravity" ? "Antigravity" : st?.agent === "claude" ? "Claude" : agentName());
 const agentName = () => (modelInfo.claude.agentBackend === "antigravity" ? "Antigravity" : "Claude");
 function agyLabel(id) {
-  if (!id) return "model mặc định";
+  if (!id) return "default model";
   for (const g of (modelInfo.claude.agyModelGroups || [])) { const m = g.models.find((x) => x.id === id); if (m) return m.label.split(" · ")[0] === id ? id : m.label.split(" · ")[0] + " (" + id + ")"; }
   return id;
 }
 // What the next run uses, one line per job: Tạo ảnh, Viết review, Trình duyệt, Luồng (read-only; changed in Cấu hình).
 function updateModelLine() {
   if (!ui.lblModel) return;
-  const EFFORT = { low: "thấp", medium: "vừa", high: "cao", xhigh: "rất cao", max: "tối đa" };
+  const EFFORT = { low: "low", medium: "medium", high: "cao", xhigh: "extra high", max: "max" };
   const image = cfg.image, flowRun = isFlow(image), mc = modelInfo.claude || {};
-  const claudeText = () => { const [name, id] = claudeLabel(mc.claudeModel), shown = String(name).replace(/^Claude /, ""); return `${shown === id ? id : shown + " (" + id + ")"} · mức suy nghĩ ${EFFORT[mc.claudeEffort] || "mặc định"}`; };
-  const agyText = () => `${String(agyLabel(mc.agyModel)).replace(/^Antigravity /, "")} · mức suy nghĩ ${EFFORT[mc.agyEffort] || "mặc định"}`;
-  const codexText = () => String(modelInfo.codex || "model mặc định").replace(/^Codex /, "").replace(/\s*\([^)]*\)\s*$/, ""); // the note in brackets (where it is set) is dropped: the whole card says it is changed in Cấu hình
+  const claudeText = () => { const [name, id] = claudeLabel(mc.claudeModel), shown = String(name).replace(/^Claude /, ""); return `${shown === id ? id : shown + " (" + id + ")"} · reasoning ${EFFORT[mc.claudeEffort] || "default"}`; };
+  const agyText = () => `${String(agyLabel(mc.agyModel)).replace(/^Antigravity /, "")} · reasoning ${EFFORT[mc.agyEffort] || "default"}`;
+  const codexText = () => String(modelInfo.codex || "default model").replace(/^Codex /, "").replace(/\s*\([^)]*\)\s*$/, ""); // the note in brackets (where it is set) is dropped: the whole card says it is changed in Cấu hình
   const detail = (ai) => (ai === "claude" ? claudeText() : ai === "antigravity" ? agyText() : codexText());
   // which AI makes the pictures, which writes the reviews ("auto" follows the picture AI on a Flow run, otherwise Codex)
   const imageAI = image === "agent" ? "claude" : image === "agent-agy" || image === "agent-agy-flow" ? "antigravity" : "codex";
   const reviewAI = cfg.reviewAi !== "auto" ? cfg.reviewAi : flowRun ? imageAI : "codex";
   const imageName = IMAGE_NAMES[image] || imageAI;
   const rows = [
-    ["Tạo ảnh", `${imageName} · ${detail(imageAI)}` + (run.active && run.modelInUse ? ` · đang chạy: ${run.modelInUse}` : "")],
-    ["Viết review", `${TEXT_NAMES[reviewAI] || reviewAI} · ${detail(reviewAI)}`],
-    ["Trình duyệt", usesFlow(image) ? (mc.browserEngine === "devtools" ? "Chrome DevTools · " + (mc.devtoolsConnect === "auto" ? "Chrome đang mở" : "Chrome riêng của phiên") : "Playwright · Chrome thường ngày (extension)") : "Không dùng"],
-    ["Luồng", String(cfg.threads)]
+    ["Image generation", `${imageName} · ${detail(imageAI)}` + (run.active && run.modelInUse ? ` · running: ${run.modelInUse}` : "")],
+    ["Review writing", `${TEXT_NAMES[reviewAI] || reviewAI} · ${detail(reviewAI)}`],
+    ["Browser", usesFlow(image) ? (mc.browserEngine === "devtools" ? "Chrome DevTools · " + (mc.devtoolsConnect === "auto" ? "Chrome already open" : "Session's own Chrome") : "Playwright · everyday Chrome (extension)") : "Not used"],
+    ["Threads", String(cfg.threads)]
   ];
-  const warn = usesFlow(image) && !flowExtensionMode() && flowLogin.state === "logged_out" ? "⚠ chưa đăng nhập Flow (mở Cấu hình)" : "";
-  if (warn) rows.push(["Cảnh báo", warn]);
+  const warn = usesFlow(image) && !flowExtensionMode() && flowLogin.state === "logged_out" ? "⚠ not logged in to Flow (open Settings)" : "";
+  if (warn) rows.push(["Warning", warn]);
   ui.lblModel.classList.add("modellist");
   ui.lblModel.replaceChildren(...rows.flatMap(([k, v]) => [el("span", "mk", { text: k }), el("span", "mv", { text: v })]));
-  ui.lblModel.title = rows.map(([k, v]) => k + ": " + v).join("\n") + "\nĐổi trong Cấu hình";
+  ui.lblModel.title = rows.map(([k, v]) => k + ": " + v).join("\n") + "\nChange in Settings";
   tone(ui.lblModel, warn ? "var(--amber-700)" : "");
 }
 async function refreshModelInfo() {
   try { const r = await (await fetch("/api/run-settings")).json(); modelInfo.claude = r; } catch {}
-  try { modelInfo.codex = String(await api("aiSummary")).replace(/ ((chọn trong Cấu hình|mặc định của Codex))/, ""); } catch {}
+  try { modelInfo.codex = String(await api("aiSummary")).replace(/ ((set in Settings|Codex default))/, ""); } catch {}
   updateModelLine();
 }
 window.addEventListener("focus", refreshModelInfo);
@@ -1600,12 +1600,12 @@ function updateUsage() {
   const t = run.tokens || { in: 0, cached: 0, out: 0 };
   const [text, image] = run.active ? [run.text, run.image] : [cfg.text, cfg.image];
   const usesCodex = text === "codex" || image === "codex";
-  const parts = Object.entries(run.calls || {}).map(([k, n]) => `${(CALL_NAMES[k] || [k])[0]}: ${formatCount(n)} ${(CALL_NAMES[k] || [, "lượt"])[1]}`);
-  if (t.in || t.out) parts.unshift(`Token: ${formatCount(t.in + t.out)} · vào ${formatCount(t.in)} · ra ${formatCount(t.out)}`);
-  ui.lblTokens.textContent = parts.length ? parts.join(" · ") : usesCodex ? "Token: chưa chạy" : "Lượt AI: chưa chạy";
+  const parts = Object.entries(run.calls || {}).map(([k, n]) => `${(CALL_NAMES[k] || [k])[0]}: ${formatCount(n)} ${(CALL_NAMES[k] || [, "calls"])[1]}`);
+  if (t.in || t.out) parts.unshift(`Tokens: ${formatCount(t.in + t.out)} · in ${formatCount(t.in)} · out ${formatCount(t.out)}`);
+  ui.lblTokens.textContent = parts.length ? parts.join(" · ") : usesCodex ? "Tokens: not run yet" : "AI calls: not run yet";
   const web = [...new Set([text, image])].filter((k) => LIMIT_NAMES[k]).map((k) => LIMIT_NAMES[k]);
-  const webText = web.length ? `${web.join(", ")} theo tài khoản của AI` : "";
-  ui.lblQuota.textContent = !usesCodex ? `Hạn mức: ${webText}, xem trên trang của AI` : web.length ? `${usage.quota} · ${webText}` : usage.quota;
+  const webText = web.length ? `${web.join(", ")} per the AI account` : "";
+  ui.lblQuota.textContent = !usesCodex ? `Quota: ${webText}, see the AI's own page` : web.length ? `${usage.quota} · ${webText}` : usage.quota;
   // Cut with … in a narrow window: the whole line shows on hover.
   for (const l of [ui.lblTokens, ui.lblQuota]) l.title = l.textContent;
 }
@@ -1628,7 +1628,7 @@ function receive(event) {
     case "Stage": run.stages.set(event.Index, event.Stage); run.stage = event.Stage; break;
     case "Retry": run.stages.set(event.Index, event.Stage); break;
     case "Saving": run.stage = event.Stage; break;
-    case "Completed": if (run.stages.get(event.Index) !== "Đã xong") run.done++; run.stages.set(event.Index, event.Stage); break;
+    case "Completed": if (run.stages.get(event.Index) !== "Done") run.done++; run.stages.set(event.Index, event.Stage); break;
     case "Failed": run.stages.set(event.Index, event.Stage); run.failure = true; break;
     case "Warning": run.failure = true; break;
     case "Call": run.calls[event.Backend] = (run.calls[event.Backend] || 0) + 1; updateUsage(); break;
@@ -1645,24 +1645,24 @@ async function startBatch() {
   // Use the selected image provider for either run mode.
   if (isFlow(cfg.image)) return startAgent();
   try { await saveQueue(true); } catch (e) { return appendLog(e.message); }
-  if (!countUrls()) return messageBox("Vui lòng thêm ít nhất một link sản phẩm.");
-  if (!state.codex) return messageBox('Chưa có công cụ xử lý. Bấm "Cấu hình" để xem hướng dẫn.');
+  if (!countUrls()) return messageBox("Add at least one product link.");
+  if (!state.codex) return messageBox('No processing tool available. Click "Settings" for instructions.');
   clearLogs();
-  Object.assign(run, { since: 0, total: countUrls(), done: 0, index: 0, stages: new Map(), jobRows: [], stage: "Đang chuẩn bị", stopped: false, failure: false, started: Date.now(), resultFolder: "", tokens: { in: 0, cached: 0, out: 0 }, calls: {} });
+  Object.assign(run, { since: 0, total: countUrls(), done: 0, index: 0, stages: new Map(), jobRows: [], stage: "Preparing", stopped: false, failure: false, started: Date.now(), resultFolder: "", tokens: { in: 0, cached: 0, out: 0 }, calls: {} });
   updateUsage();
   for (const r of state.rows) r.stage = null;
   await updateReviewButton();
   // The AIs chosen are the only ones used: nothing falls back to Codex without asking (finish()).
   Object.assign(run, { text: cfg.text, image: cfg.image });
   // Shown on the progress line for the whole run: which AI writes, which one draws.
-  run.ai = `Viết review: ${TEXT_NAMES[cfg.text]} · ` + `Tạo ảnh: ${IMAGE_NAMES[cfg.image]}`;
+  run.ai = `Review writing: ${TEXT_NAMES[cfg.text]} · ` + `Image generation: ${IMAGE_NAMES[cfg.image]}`;
   const r = await fetch("/api/run", { method: "POST", body: JSON.stringify({ threads: cfg.threads, backend: run.image, text: run.text }) });
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
-    return appendLog("Chưa khởi động được lượt xử lý: " + (body.error || r.status));
+    return appendLog("Could not start the run: " + (body.error || r.status));
   }
   setRunning(true);
-  setStatus("Đang chạy", "var(--primary)");
+  setStatus("Running", "var(--primary)");
   setBar(0, 1, true);
   updateRunDisplay();
   poll();
@@ -1683,8 +1683,8 @@ async function flowPreflight() {
   if (!usesFlow(cfg.image)) return true;
   await loadCfg();
   const c = flowAccountCheck();
-  if (c.block) { await messageBox(c.block, "Tài khoản Flow"); return false; }
-  if (c.warn) return (await messageBox(c.warn + "\n\nVẫn chạy với profile này?", "Kiểm tra profile Chrome", ["Yes", "No"], { Yes: "Vẫn chạy", No: "Huỷ" })) === "Yes";
+  if (c.block) { await messageBox(c.block, "Flow account"); return false; }
+  if (c.warn) return (await messageBox(c.warn + "\n\nRun with this profile anyway?", "Check Chrome profile", ["Yes", "No"], { Yes: "Run anyway", No: "Cancel" })) === "Yes";
   return true;
 }
 function applyFlowBrowserMode() {
@@ -1712,34 +1712,34 @@ function updateAgentControls() {
 }
 async function startAgent() {
   try { await saveQueue(true); } catch (e) { return appendLog(e.message); }
-  if (!countUrls()) return messageBox("Vui lòng thêm ít nhất một link sản phẩm.");
+  if (!countUrls()) return messageBox("Add at least one product link.");
   if (!(await flowPreflight())) return;
   clearLogs();
   const r = await fetch("/api/agent/run", { method: "POST", body: JSON.stringify({ text: cfg.text }) });
-  if (!r.ok) { const body = await r.json().catch(() => ({})); return appendLog("Chưa khởi động được " + agentName() + ": " + (body.error || r.status)); }
+  if (!r.ok) { const body = await r.json().catch(() => ({})); return appendLog("Could not start " + agentName() + ": " + (body.error || r.status)); }
   attachAgent(Date.now());
 }
 // Chạy tiếp: which run can be continued (GET /api/agent/resumable), refreshed on load and after every run.
 async function refreshResumable() {
   const r = await fetch("/api/agent/resumable").then((x) => x.json()).catch(() => null);
   ui.resumeRun = r?.resumable ? r.run : "";
-  if (ui.btnResume) ui.btnResume.title = ui.resumeRun ? `Chạy tiếp lượt ${r.run}: còn ${r.left}/${r.items} ảnh, ${r.left_reviews || 0} review, ${r.left_finish || 0} mục chưa hoàn tất (giữ mô tả và chữ đã chọn).` : "Không có lượt dở dang để chạy tiếp.";
+  if (ui.btnResume) ui.btnResume.title = ui.resumeRun ? `Resume run ${r.run}: ${r.left}/${r.items} images left, ${r.left_reviews || 0} reviews, ${r.left_finish || 0} unfinished items (keeps the chosen descriptions and text).` : "No unfinished run to resume.";
   updateActionAvailability();
 }
 async function resumeRun() {
   if (!ui.resumeRun) return;
-  if (!isFlow(cfg.image)) return appendLog("Chạy tiếp chỉ dùng khi Tạo ảnh = Claude (Flow), Antigravity hoặc Antigravity (Flow) (chọn trong Cấu hình). Với Codex, bấm Bắt đầu: các link đã xong tự rời hàng chờ.");
+  if (!isFlow(cfg.image)) return appendLog("Resume only works when Image generation = Claude (Flow), Antigravity or Antigravity (Flow) (set in Settings). With Codex, click Start: finished links leave the queue by themselves.");
   if (!(await flowPreflight())) return;
   clearLogs();
   const r = await fetch("/api/agent/run", { method: "POST", body: JSON.stringify({ run: ui.resumeRun }) });
-  if (!r.ok) { const body = await r.json().catch(() => ({})); return appendLog("Chưa chạy tiếp được: " + (body.error || r.status)); }
+  if (!r.ok) { const body = await r.json().catch(() => ({})); return appendLog("Could not resume: " + (body.error || r.status)); }
   ui.resumeRun = "";
   attachAgent(Date.now());
 }
 function attachAgent(started) {
-  Object.assign(run, { lastProgress: null, agent: true, since: 0, total: countUrls(), done: 0, stopped: false, failure: false, started, resultFolder: "", ai: cfg.image === "agent-agy" ? "Antigravity (tạo ảnh)" : cfg.image === "agent-agy-flow" ? "Antigravity (Google Flow)" : "Claude (Google Flow)" });
+  Object.assign(run, { lastProgress: null, agent: true, since: 0, total: countUrls(), done: 0, stopped: false, failure: false, started, resultFolder: "", ai: cfg.image === "agent-agy" ? "Antigravity (image generation)" : cfg.image === "agent-agy-flow" ? "Antigravity (Google Flow)" : "Claude (Google Flow)" });
   setRunning(true);
-  setStatus("Đang chạy", "var(--primary)");
+  setStatus("Running", "var(--primary)");
   setBar(0, 1, true);
   pollAgent();
 }
@@ -1759,15 +1759,15 @@ async function pollAgent() {
     // Counts come from the server (facts on disk): the bar fills with them; until the first count exists it keeps moving and says it is preparing.
     run.lastProgress = st.progress || run.lastProgress;
     if (st.progress && st.progress.total > 0) { setBar(st.progress.done, st.progress.total); ui.lblProgress.textContent = st.progress.label; }
-    else { setBar(0, 1, true); ui.lblProgress.textContent = st.progress && st.progress.label ? st.progress.label : `${runAi(st)} đang chuẩn bị…  •  ${time}`; }
+    else { setBar(0, 1, true); ui.lblProgress.textContent = st.progress && st.progress.label ? st.progress.label : `${runAi(st)} is preparing…  •  ${time}`; }
     setLog(st.tail || []);
-    if (st.where) { setStatus("Đang chạy · " + st.where, "var(--primary)"); ui.titleSuffix = " · Đang chạy · " + st.where; if (sessionState.title) document.title = sessionState.title + ui.titleSuffix; }
+    if (st.where) { setStatus("Running · " + st.where, "var(--primary)"); ui.titleSuffix = " · Running · " + st.where; if (sessionState.title) document.title = sessionState.title + ui.titleSuffix; }
     if (!st.active) return finishAgent(st);
   } catch {}
   setTimeout(pollAgent, 1500);
 }
 // Antigravity's 429 is Google's per-model CAPACITY throttle (not the account usage limit); the run already retried by itself 3 times.
-const quotaMsg = (st) => "Antigravity báo model quá tải / hết dung lượng tạm thời (không phải hạn mức tài khoản)" + (st.quota_reset ? ", thử lại sau " + new Date(st.quota_reset).toTimeString().slice(0, 5) : "") + ". Đổi model Antigravity (Gemini 3.8 Flash hoặc Claude Sonnet 4.6) hoặc chọn Codex / Claude (Flow) rồi Chạy tiếp.";
+const quotaMsg = (st) => "Antigravity reports the model is overloaded / out of capacity for now (not an account quota)" + (st.quota_reset ? ", try again after" + new Date(st.quota_reset).toTimeString().slice(0, 5) : "") + ". Change the Antigravity model (Gemini 3.8 Flash or Claude Sonnet 4.6) or choose Codex / Claude (Flow), then Resume.";
 async function finishAgent(st) {
   ui.titleSuffix = ""; if (sessionState.title) document.title = sessionState.title;
   setRunning(false);
@@ -1781,15 +1781,15 @@ async function finishAgent(st) {
   setBar(st.status === "done" ? 1 : counted ? lp.done : 0, st.status === "done" || !counted ? 1 : lp.total, false, st.status === "failed", st.status === "done" ? "done" : st.status === "stopped" ? "warn" : "");
   setTimeout(refreshRunLine, 300);
   const secs = Math.floor((Date.now() - run.started) / 1000);
-  const took = `${Math.floor(secs / 60)} phút ${secs % 60} giây`;
+  const took = `${Math.floor(secs / 60)} min ${secs % 60} s`;
   const counts = lp && lp.label ? lp.label.replace(/ · \d\d:\d\d.*$/, "") : "";
   const quota = /CAUSE:QUOTA/.test(st.error || "");
-  ui.lblProgress.textContent = st.status === "done" ? `Đã xong lượt chạy${pending > 0 ? ` • ${pending} ảnh chờ duyệt` : ""} • ${took} • ${run.ai}`
-    : st.status === "stopped" ? `Đã dừng${counts ? " • " + counts : ""} • ${took}` : quota ? `${quotaMsg(st)}${counts ? " • " + counts : ""}` : (counts ? `Chưa hoàn tất • ${counts}` : (st.last_text || "Lượt chạy chưa hoàn tất."));
-  if (st.status === "stopped") { setStatus("Đã dừng", "var(--muted-foreground)"); appendLog("Đã dừng. Các link chưa hoàn tất được giữ lại."); }
-  else if (st.status === "done" && pending > 0) { setStatus("Chờ bạn duyệt", "var(--emerald-700)"); appendLog(`${runAi(st)} đã xong. ${pending} ảnh chờ bạn duyệt: bấm Duyệt & xuất file (Giữ/Bỏ từng ảnh). ${runAi(st)} không tự Giữ/Bỏ.`); }
-  else if (st.status === "done") { setStatus("! Cần kiểm tra", "var(--amber-700)"); appendLog(`${runAi(st)} đã dừng nhưng chưa có ảnh nào chờ duyệt. Xem tiến trình ở trên.`); }
-  else { setStatus("! Cần thử lại", "var(--amber-700)"); appendLog(quota ? quotaMsg(st) + (cfg.reviewAi !== "auto" ? " Review của các ảnh đã xong do " + TEXT_NAMES[cfg.reviewAi] + " viết." : "") : "Lượt " + runAi(st) + " chưa hoàn tất" + (st.error ? ": " + String(st.error).replace(/\[CAUSE:[A-Z_]+\]\s*/g, "") : ".")); }
+  ui.lblProgress.textContent = st.status === "done" ? `Run finished${pending > 0 ? ` • ${pending} images waiting for review` : ""} • ${took} • ${run.ai}`
+    : st.status === "stopped" ? `Stopped${counts ? " • " + counts : ""} • ${took}` : quota ? `${quotaMsg(st)}${counts ? " • " + counts : ""}` : (counts ? `Not finished • ${counts}` : (st.last_text || "The run did not finish."));
+  if (st.status === "stopped") { setStatus("Stopped", "var(--muted-foreground)"); appendLog("Stopped. Links that did not finish are kept."); }
+  else if (st.status === "done" && pending > 0) { setStatus("Waiting for your review", "var(--emerald-700)"); appendLog(`${runAi(st)} finished. ${pending} images wait for your review: click Review & export (Keep/Remove each image). ${runAi(st)} never keeps or removes by itself.`); }
+  else if (st.status === "done") { setStatus("! Needs checking", "var(--amber-700)"); appendLog(`${runAi(st)} stopped but no image is waiting for review. See the progress above.`); }
+  else { setStatus("! Needs retry", "var(--amber-700)"); appendLog(quota ? quotaMsg(st) + (cfg.reviewAi !== "auto" ? " Reviews of the finished images were written by " + TEXT_NAMES[cfg.reviewAi] + "." : "") : "Run of " + runAi(st) + " did not finish" + (st.error ? ": " + String(st.error).replace(/\[CAUSE:[A-Z_]+\]\s*/g, "") : ".")); }
 }
 async function poll() {
   if (!run.active) return;
@@ -1812,23 +1812,23 @@ async function finish(r) {
   await loadState();
   refreshQuota();
   const elapsed = Math.floor((Date.now() - run.started) / 1000);
-  ui.lblProgress.textContent = `Đã xong ${run.done}/${run.total} ảnh • ${Math.floor(elapsed / 60)} phút ${elapsed % 60} giây • ${run.ai}`;
-  { const ok = !r.stopped && r.exitCode === 0 && !run.failure, took = elapsed < 90 ? elapsed + " giây" : Math.round(elapsed / 60) + " phút";
-    showResult({ level: r.stopped ? "warn" : ok ? (run.done < run.total ? "warn" : "ok") : "error", name: "Tạo ảnh & review (Codex)", text: r.stopped ? "Đã dừng · " + run.done + "/" + run.total + " ảnh" : ok ? "Xong · " + run.done + "/" + run.total + " ảnh · " + took : "Lỗi · " + run.done + "/" + run.total + " ảnh xong, một số sản phẩm chưa hoàn tất", key: "codex|" + Date.now() }); }
-  if (r.stopped) { setStatus("Đã dừng", "var(--muted-foreground)"); appendLog("Đã dừng. Các link chưa hoàn tất được giữ lại."); }
+  ui.lblProgress.textContent = `Done ${run.done}/${run.total} images • ${Math.floor(elapsed / 60)} min ${elapsed % 60} s • ${run.ai}`;
+  { const ok = !r.stopped && r.exitCode === 0 && !run.failure, took = elapsed < 90 ? elapsed + " s" : Math.round(elapsed / 60) + " min";
+    showResult({ level: r.stopped ? "warn" : ok ? (run.done < run.total ? "warn" : "ok") : "error", name: "Images & reviews (Codex)", text: r.stopped ? "Stopped · " + run.done + "/" + run.total + " images" : ok ? "Done · " + run.done + "/" + run.total + " images · " + took : "Error · " + run.done + "/" + run.total + " images done, some products did not finish", key: "codex|" + Date.now() }); }
+  if (r.stopped) { setStatus("Stopped", "var(--muted-foreground)"); appendLog("Stopped. Links that did not finish are kept."); }
   else if (r.exitCode === 0 && !run.failure) {
-    setStatus("✔ Hoàn tất", "var(--emerald-700)");
-    appendLog("Xong. Bấm Duyệt & xuất file để duyệt từng ảnh; file Loox chỉ tạo khi duyệt xong.");
+    setStatus("✔ Finished", "var(--emerald-700)");
+    appendLog("Done. Click Review & export to review each image; the Loox file is only created after the review.");
   } else {
-    setStatus("! Cần thử lại", "var(--amber-700)");
-    appendLog("Một số sản phẩm chưa hoàn tất. Bạn có thể bấm Bắt đầu để thử lại các link còn lại, hoặc Duyệt & xuất file với các ảnh đã xong.");
+    setStatus("! Needs retry", "var(--amber-700)");
+    appendLog("Some products did not finish. Click Start to retry the remaining links, or Review & export with the finished images.");
   }
   await updateReviewButton();
   // Another AI was chosen and some links failed: Codex is the steady one, but only on the user's yes, and only for
   // this retry (the choices shown go back to theirs next time).
   const others = [run.text !== "codex" && TEXT_NAMES[run.text], run.image !== "codex" && run.image !== "none" && IMAGE_NAMES[run.image]].filter(Boolean);
   if (!r.stopped && (r.exitCode !== 0 || run.failure) && others.length && countUrls()) {
-    const answer = await messageBox(`Một số sản phẩm chưa xong với ${others.join(" và ")}. Chạy lại các link còn lại bằng Codex?`, "Chạy lại bằng Codex", ["Yes", "No"], { Yes: "Chạy bằng Codex", No: "Không" });
+    const answer = await messageBox(`Some products did not finish with ${others.join(" and ")}. Run the remaining links again with Codex?`, "Run again with Codex", ["Yes", "No"], { Yes: "Run with Codex", No: "No" });
     if (answer === "Yes") {
       // this retry only: the saved choices in Cấu hình are kept
       if (run.text !== "codex") cfg.text = "codex";
@@ -1838,7 +1838,7 @@ async function finish(r) {
   }
 }
 // Running animation only in the status label.
-setInterval(() => { if (run.active && !run.stopped && !run.agent) { run.anim = (run.anim + 1) % 3; setStatus("Đang chạy " + [".", "..", "..."][run.anim], "var(--primary)"); } }, 350);
+setInterval(() => { if (run.active && !run.stopped && !run.agent) { run.anim = (run.anim + 1) % 3; setStatus("Running " + [".", "..", "..."][run.anim], "var(--primary)"); } }, 350);
 
 // ---------- wiring ----------
 function wire() {
@@ -1849,8 +1849,8 @@ function wire() {
     const keep = state.rows.filter(rowLocked);
     if (keep.length) {
       const drop = state.rows.length - keep.length;
-      if (!drop) return messageBox(`Cả ${keep.length} link trong danh sách đang được lượt chạy dùng: chờ xong hoặc bấm Dừng rồi xóa.`, "Xóa tất cả");
-      const answer = await messageBox(`Xóa ${drop} link không thuộc lượt đang chạy?\n\n${keep.length} link đang được lượt chạy dùng được giữ lại (xóa được khi lượt chạy xong hoặc đã dừng).`, "Xóa tất cả", ["Yes", "No"], { Yes: "Xóa", No: "Hủy" });
+      if (!drop) return messageBox(`All ${keep.length} links in the list are used by the current run: wait for it to finish or click Stop, then clear.`, "Clear all");
+      const answer = await messageBox(`Clear ${drop} links not used by the current run?\n\n${keep.length} links used by the current run are kept (you can clear them once the run finishes or is stopped).`, "Clear all", ["Yes", "No"], { Yes: "Clear", No: "Cancel" });
       if (answer !== "Yes") return;
     }
     state.rows = state.rows.filter(rowLocked); renderRows(); updateStatus(); persist();
@@ -1869,7 +1869,7 @@ function wire() {
   ui.btnRun.onclick = () => startBatch();
   ui.btnResume.onclick = () => resumeRun();
   refreshResumable();
-  ui.btnStop.onclick = async () => { if (run.active && run.agent) { run.stopped = true; await fetch("/api/agent/stop", { method: "POST" }); setStatus("Đang dừng...", "var(--primary)"); } else if (run.active) { run.stopped = true; await fetch("/api/stop", { method: "POST" }); setStatus("Đang dừng...", "var(--primary)"); } };
+  ui.btnStop.onclick = async () => { if (run.active && run.agent) { run.stopped = true; await fetch("/api/agent/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } else if (run.active) { run.stopped = true; await fetch("/api/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } };
   addEventListener("beforeunload", (e) => { if (run.active) { e.preventDefault(); e.returnValue = ""; } });
 }
 
@@ -1889,7 +1889,7 @@ async function startSync(names) {
   setActionBusy("sync", true);
   clearTimeout(syncView.hide);
   Object.assign(ui.syncLabel.style, { color: "" });
-  syncSay("Đang tải về máy…", "loaderCircle"); ui.syncLabel.hidden = false;
+  syncSay("Downloading to this computer…", "loaderCircle"); ui.syncLabel.hidden = false;
   ui.syncBar.firstChild.style.width = "0%"; ui.syncBar.hidden = false;
   pollSync();
   return true;
@@ -1903,7 +1903,7 @@ async function pollSync() {
   if (r.running) {
     if (s && !s.finished) {
       const where = s.groups.length > 1 ? `${s.group} (${s.index}/${s.groups.length})` : s.group;
-      syncSay(`Đang tải về máy: ${where} · ${formatCount(s.done)}/${formatCount(s.missing)} ảnh`, "loaderCircle");
+      syncSay(`Downloading to this computer: ${where} · ${formatCount(s.done)}/${formatCount(s.missing)} images`, "loaderCircle");
       ui.syncBar.firstChild.style.width = `${s.missing ? Math.round((100 * s.done) / s.missing) : 0}%`;
     }
     ui.syncLabel.hidden = ui.syncBar.hidden = false;
@@ -1914,8 +1914,8 @@ async function pollSync() {
   ui.syncBar.hidden = true;
   const ok = s.groups.length - s.failed.length, failed = list(s.failed);
   syncSay(ok
-    ? `Đã tải về máy ${s.groups.length > 1 ? `${ok} danh mục` : s.group}: ${formatCount(s.total)} ảnh (vừa tải ${formatCount(s.downloaded)})${failed.length ? ` · chưa tải được: ${failed.join(", ")}` : ""}`
-    : `Chưa tải được về máy: ${failed.join(", ")}. Kiểm tra mạng và mật khẩu app.`, ok ? "circleCheck" : "");
+    ? `Downloaded to this computer ${s.groups.length > 1 ? `${ok} categories` : s.group}: ${formatCount(s.total)} images (${formatCount(s.downloaded)} just downloaded)${failed.length ? ` · could not download: ${failed.join(", ")}` : ""}`
+    : `Could not download to this computer: ${failed.join(", ")}. Check your network and the app password.`, ok ? "circleCheck" : "");
   tone(ui.syncLabel, failed.length ? "var(--destructive)" : "var(--emerald-700)");
   syncView.hide = setTimeout(() => { ui.syncLabel.hidden = true; }, 12000);
 }

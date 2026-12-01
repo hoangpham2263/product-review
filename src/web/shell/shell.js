@@ -5,11 +5,11 @@
 import { $, esc, icon, post, toast } from "/app/ui.js";
 import { renderNetworkCards } from "/app/net-settings.js";
 
-const THEMES = ["light", "dark", "system"], THEME_VI = { light: "Sáng", dark: "Tối", system: "Theo máy" };
+const THEMES = ["light", "dark", "system"], THEME_VI = { light: "Light", dark: "Dark", system: "System" };
 // Theme logic lives in boot.js (window.applyTheme / themeMode, live OS + cross-document sync). The button only mirrors the chosen mode.
 const themeNow = () => window.themeMode();
 const themeIcon = (m = themeNow()) => icon({ light: "sun", dark: "moon", system: "monitor" }[m]); // the icon shows the CHOSEN mode, like theme-switch.tsx
-const paintThemeButton = (m) => { const b = document.getElementById("theme"); if (!b) return; b.innerHTML = themeIcon(m); b.title = `Giao diện: ${THEME_VI[m]}`; };
+const paintThemeButton = (m) => { const b = document.getElementById("theme"); if (!b) return; b.innerHTML = themeIcon(m); b.title = `Theme: ${THEME_VI[m]}`; };
 document.addEventListener("hp-theme-change", (e) => paintThemeButton(e.detail.mode));
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
@@ -18,39 +18,39 @@ $("#root").innerHTML = `
 <div class="shell">
   <aside class="hp-sidebar" id="sidebar">
     <div class="brandwrap"><a class="brand" href="/" aria-label="Product Review"><span class="brand-tile" aria-hidden="true"><img src="/icon.svg" alt="" width="40" height="40"></span><span class="brand-text"><strong class="brand-name">Product Review</strong><small class="brand-sub">Vani Prod Review</small></span></a></div>
-    <nav aria-label="Các phiên">
-      <div><p class="nav-label">Các phiên</p><div class="nav-list" id="tabs" role="tablist" aria-label="Các phiên"></div></div>
-      <div><p class="nav-label">Dự án</p><div class="nav-list"><button class="nav-link" type="button" id="plus" title="Mở dự án trong tab">${icon("plus", "nav-icon")}<span class="nav-text truncate">Mở dự án</span></button></div></div>
-      <div><p class="nav-label">Hệ thống</p><div class="nav-list">
-        <button class="nav-link" type="button" id="navnet" title="Truy cập mạng và mật khẩu">${icon("wifi", "nav-icon")}<span class="nav-text truncate">Mạng &amp; mật khẩu</span></button>
+    <nav aria-label="Sessions">
+      <div><p class="nav-label">Sessions</p><div class="nav-list" id="tabs" role="tablist" aria-label="Sessions"></div></div>
+      <div><p class="nav-label">Projects</p><div class="nav-list"><button class="nav-link" type="button" id="plus" title="Open a project in a tab">${icon("plus", "nav-icon")}<span class="nav-text truncate">Open project</span></button></div></div>
+      <div><p class="nav-label">System</p><div class="nav-list">
+        <button class="nav-link" type="button" id="navnet" title="Network access and password">${icon("wifi", "nav-icon")}<span class="nav-text truncate">Network &amp; password</span></button>
       </div></div>
     </nav>
   </aside>
   <div class="scrim mob-only" id="scrim" hidden></div>
   <div class="main-col">
     <header class="topbar">
-      <button class="hc mob-only" id="menu" type="button" aria-label="Mở menu">${icon("menu")}</button>
-      <button class="hc desk-only" id="collapse" type="button" aria-label="Thu gọn menu" title="Thu gọn menu">${icon("panelLeftClose")}</button>
-      <nav class="crumbs" id="crumbs" aria-label="Vị trí"></nav>
+      <button class="hc mob-only" id="menu" type="button" aria-label="Open menu">${icon("menu")}</button>
+      <button class="hc desk-only" id="collapse" type="button" aria-label="Collapse menu" title="Collapse menu">${icon("panelLeftClose")}</button>
+      <nav class="crumbs" id="crumbs" aria-label="Location"></nav>
       <div class="controls">
         <button class="hc run-chip" id="runind" type="button" hidden><span class="run-dot" aria-hidden="true"></span><span class="run-chip-t"></span></button>
-        <button class="hc has-text" id="update" type="button" hidden>${icon("download")}<span class="lbl">Cập nhật</span></button>
-        <button class="hc t-theme" id="theme" type="button" title="Giao diện: ${THEME_VI[theme]}" aria-label="Giao diện">${themeIcon()}</button>
+        <button class="hc has-text" id="update" type="button" hidden>${icon("download")}<span class="lbl">Update</span></button>
+        <button class="hc t-theme" id="theme" type="button" title="Theme: ${THEME_VI[theme]}" aria-label="Theme">${themeIcon()}</button>
         <div class="dropdown-menu" id="usermenu">
-          <button class="hc t-primary round" type="button" id="usermenu-trigger" aria-haspopup="menu" aria-controls="usermenu-menu" aria-expanded="false" aria-label="Tài khoản">${icon("user")}</button>
+          <button class="hc t-primary round" type="button" id="usermenu-trigger" aria-haspopup="menu" aria-controls="usermenu-menu" aria-expanded="false" aria-label="Account">${icon("user")}</button>
           <div id="usermenu-popover" data-popover aria-hidden="true"><div role="menu" id="usermenu-menu" aria-labelledby="usermenu-trigger">
             <div role="heading" class="menu-head"><b>admin</b><span>Product Review</span></div><hr role="separator">
-            <button type="button" role="menuitem" id="logout">${icon("logOut")}Đăng xuất</button>
+            <button type="button" role="menuitem" id="logout">${icon("logOut")}Log out</button>
           </div></div>
         </div>
       </div>
     </header>
     <div class="snav" id="snav" hidden>
-      <nav class="snav-tabs" id="snavtabs" aria-label="Trang của phiên"></nav>
-      <div class="snav-end"><span class="status-text snav-state" id="snavstate" role="status"></span><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Tải lại</span></button></div>
+      <nav class="snav-tabs" id="snavtabs" aria-label="Session pages"></nav>
+      <div class="snav-end"><span class="status-text snav-state" id="snavstate" role="status"></span><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Reload</span></button></div>
     </div>
     <main class="stage" id="stage">
-      <div class="stage-empty" id="empty" hidden><div class="hp-empty"><span class="chip tint-slate">${icon("layers")}</span><p>Chưa có phiên nào đang mở. Bấm Mở dự án để bắt đầu.</p></div></div>
+      <div class="stage-empty" id="empty" hidden><div class="hp-empty"><span class="chip tint-slate">${icon("layers")}</span><p>No session is open. Click Open project to start.</p></div></div>
       <div class="page stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
     </main>
   </div>
@@ -62,7 +62,7 @@ let current = "", picked = false, starting = [], refreshes = 0, view = "tabs";
 const keyOf = (t) => `${t.session}`;
 // The address keeps the place: ?s=<session>&p=<page> (page: review | setup) or ?v=net. A reload or a shared link comes back to the same page.
 const qs0 = new URLSearchParams(location.search), PAGES = ["review", "setup"];
-const NAV = [["", "Tổng quan", "layoutDashboard"], ["review", "Duyệt kết quả", "circleCheck"], ["setup", "Cấu hình", "settings"]], PAGE_LABEL = { review: "Duyệt kết quả", setup: "Cấu hình" };
+const NAV = [["", "Overview", "layoutDashboard"], ["review", "Review results", "circleCheck"], ["setup", "Settings", "settings"]], PAGE_LABEL = { review: "Review results", setup: "Settings" };
 if (qs0.has("s")) store.set("pr.tabs.current", qs0.get("s") === "_default" ? "" : qs0.get("s"));
 const startPage = PAGES.includes(qs0.get("p")) ? qs0.get("p") : "", startSec = /^[a-z]{1,12}$/.test(qs0.get("sec") || "") ? qs0.get("sec") : "";
 let startNet = qs0.get("v") === "net";
@@ -96,9 +96,9 @@ $("#logout").onclick = async () => { await post("/shell/api/logout"); location.h
 function crumbs() {
   const t = tabs.get(current);
   const items = [{ label: "Product Review", root: true }];
-  if (view === "net") items.push({ label: "Mạng & mật khẩu" });
+  if (view === "net") items.push({ label: "Network & password" });
   else if (t) { items.push({ label: t.row.label }); if (t.page) items.push({ label: PAGE_LABEL[t.page] }); }
-  else items.push({ label: "Các phiên" });
+  else items.push({ label: "Sessions" });
   $("#crumbs").innerHTML = `<ol>${items.map((c, i) => `${i ? `<li class="sep" aria-hidden="true">/</li>` : ""}<li class="${c.root ? "root" : ""}">${i === items.length - 1 ? `<span aria-current="page">${esc(c.label)}</span>` : `<span class="muted">${esc(c.label)}</span>`}</li>`).join("")}</ol>`;
 }
 
@@ -130,12 +130,12 @@ function selectFallback() {
   const pick = list.find(([, t]) => t.row.session === want) || list[0];
   if (pick) select(pick[0]); else { current = ""; paint(); }
 }
-const describe = (t) => [t.status_line, `Phiên: ${t.session || "mặc định"}`, t.project ? `Dự án: ${t.project_name || t.project}` : "", t.profile_label ? `Chrome: ${t.profile_label}` : "", `Cổng ${t.port}`].filter(Boolean).join("\n");
+const describe = (t) => [t.status_line, `Session: ${t.session || "default"}`, t.project ? `Project: ${t.project_name || t.project}` : "", t.profile_label ? `Chrome: ${t.profile_label}` : "", `Port ${t.port}`].filter(Boolean).join("\n");
 function add(t) {
   const key = keyOf(t);
   const link = el("a", "nav-link"); link.href = "#"; link.setAttribute("role", "tab");
   const ico = el("span", "nav-icon"), dot = el("span", "sdot"), name = el("span", "nav-text truncate"), x = el("span", "tab-x");
-  x.innerHTML = icon("x"); x.title = "Đóng tab"; x.setAttribute("role", "button"); x.setAttribute("aria-label", "Đóng tab");
+  x.innerHTML = icon("x"); x.title = "Close tab"; x.setAttribute("role", "button"); x.setAttribute("aria-label", "Close tab");
   ico.append(dot); link.append(ico, name, x);
   link.onclick = (e) => { e.preventDefault(); if (x.contains(e.target)) closeTab(key); else select(key, true); };
   link.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(key); });
@@ -156,7 +156,7 @@ function add(t) {
   update(entry, t);
 }
 // ----- run indicator (fixed top bar): what runs, on what, progress, time, per session; read from each session's own status endpoints (every ~4 s) -----
-const IND_KIND = { flow: "Tạo ảnh & review", scan: "Quét web", reviews: "Cập nhật số review", queue: "Thêm vào hàng chờ", prep: "Chuẩn bị trước", index: "Gắn nhãn kho ảnh" };
+const IND_KIND = { flow: "Images & reviews", scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library" };
 async function probe(e) {
   if (e.probing || Date.now() - (e.probeAt || 0) < 3500) return;
   e.probing = true; e.probeAt = Date.now();
@@ -164,7 +164,7 @@ async function probe(e) {
     const get = (p) => fetch(e.row.path + p, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const [a, l] = await Promise.all([get("api/agent/status"), get("api/light/status")]);
     const r = a && a.active ? a : l && l.active ? l : null;
-    e.job = r ? { kind: IND_KIND[r.mode] || "Đang chạy", prog: r.progress && r.progress.total > 0 ? `${r.progress.done}/${r.progress.total}` : "", t0: Date.now() - (r.elapsed_s || 0) * 1000 } : null;
+    e.job = r ? { kind: IND_KIND[r.mode] || "Running", prog: r.progress && r.progress.total > 0 ? `${r.progress.done}/${r.progress.total}` : "", t0: Date.now() - (r.elapsed_s || 0) * 1000 } : null;
   } finally { e.probing = false; }
   paintInd();
 }
@@ -173,10 +173,10 @@ function paintInd() {
   const running = [...tabs].filter(([, e]) => e.job);
   const b = $("#runind"); b.hidden = !running.length;
   if (!running.length) return;
-  const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "mặc định", e.job.prog, mmss(Date.now() - e.job.t0)].filter(Boolean).join(" · ");
-  const text = running.length === 1 ? line(running[0][1]) : `${running.length} phiên đang chạy · ` + running.map(([, e]) => e.row.label.replace(/\.[a-z]{2,}$/i, "")).join(", ");
+  const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "default", e.job.prog, mmss(Date.now() - e.job.t0)].filter(Boolean).join(" · ");
+  const text = running.length === 1 ? line(running[0][1]) : `${running.length} sessions running · ` + running.map(([, e]) => e.row.label.replace(/\.[a-z]{2,}$/i, "")).join(", ");
   const t = b.querySelector(".run-chip-t"); if (t.textContent !== text) t.textContent = text;
-  b.title = running.map(([, e]) => `${e.row.label}: ${line(e)}`).join("\n") + "\n(Bấm để mở phiên đang chạy)";
+  b.title = running.map(([, e]) => `${e.row.label}: ${line(e)}`).join("\n") + "\n(Click to open the running session)";
 }
 $("#runind").onclick = () => {
   const keys = [...tabs].filter(([, e]) => e.job).map(([k]) => k); if (!keys.length) return;
@@ -231,7 +231,7 @@ function goPage(page) {
   t.frame.src = t.row.path + page; // the session keeps running; only its page changes
   crumbs(); paintNav(); syncUrl();
 }
-const STATE_WORD = { done: "Xong", error: "Lỗi", stopped: "Đã dừng", idle: "Rảnh" };
+const STATE_WORD = { done: "Done", error: "Error", stopped: "Stopped", idle: "Idle" };
 function paintNav() {
   const t = tabs.get(current), on = view === "tabs" && !!t && !t.link.hidden;
   snav.hidden = !on; $("#update").hidden = !on;
@@ -241,11 +241,11 @@ function paintNav() {
   $("#snavstate").innerHTML = busy ? "" : `<span class="sdot ${st}"></span>`; if (!busy) $("#snavstate").append(STATE_WORD[st] || STATE_WORD.idle); // while it runs the top bar chip is the one place that says so
   $("#snavstate").title = t.row.status_line || "";
   const rel = $("#reload");
-  rel.disabled = busy || reloading; rel.title = busy ? "Đang chạy: Tải lại khởi động lại app, lượt đang chạy sẽ dừng. Chờ xong hoặc bấm Dừng." : "Khởi động lại app của phiên này";
+  rel.disabled = busy || reloading; rel.title = busy ? "Running: Reload restarts the app and stops the current run. Wait for it to finish or click Stop." : "Restart this session's app";
   const upd = $("#update");
-  upd.disabled = busy; upd.title = busy ? "Đang chạy: Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng. Chờ xong hoặc bấm Dừng." : "Cập nhật app";
+  upd.disabled = busy; upd.title = busy ? "Running: Update replaces the code and reopens the app, which breaks the current run. Wait for it to finish or click Stop." : "Update the app";
   upd.classList.toggle("t-primary", !!t.next);
-  $("#update .lbl").textContent = t.next ? `Cập nhật ${t.next}` : "Cập nhật";
+  $("#update .lbl").textContent = t.next ? `Update ${t.next}` : "Update";
 }
 
 // ----- app-wide actions (the same for every session, so they live here, once): Tải lại, Cập nhật -----
@@ -255,9 +255,9 @@ const whenBack = (t, ok, ms = 500) => { const wait = () => rpc(t, "state").then(
 const reloadFrame = (t) => { try { t.frame.contentWindow.location.reload(); } catch { t.frame.src = t.frame.src; } };
 $("#reload").onclick = async () => {
   const t = tabs.get(current); if (!t || reloading) return;
-  if (t.row.state === "running") return messageBox("Đang chạy. Dừng hoặc chờ xong rồi tải lại.", "Tải lại", ["OK"]);
-  reloading = true; $("#reload .lbl").textContent = "Đang tải…"; paintNav();
-  const done = () => { reloading = false; $("#reload .lbl").textContent = "Tải lại"; reloadFrame(t); paintNav(); };
+  if (t.row.state === "running") return messageBox("A run is in progress. Stop it or wait for it to finish, then reload.", "Reload", ["OK"]);
+  reloading = true; $("#reload .lbl").textContent = "Reloading…"; paintNav();
+  const done = () => { reloading = false; $("#reload .lbl").textContent = "Reload"; reloadFrame(t); paintNav(); };
   const r = await fetch(t.row.path + "api/reload", { method: "POST" }).catch(() => null);
   if (!r || !r.ok) return done();
   whenBack(t, done, 400);
@@ -269,28 +269,28 @@ async function checkUpdate(t) {
 setInterval(() => { const t = tabs.get(current); if (t) checkUpdate(t); }, 6 * 3600e3);
 function showUpdateDialog() {
   const t = tabs.get(current); if (!t || stack.length) return;
-  if (t.row.state === "running") return messageBox("Đang xử lý sản phẩm. Chờ chạy xong rồi cập nhật.", "Cập nhật", ["OK"]);
-  const v = openWindow("Cập nhật", 440), status = el("p", "prm-text"), bar = el("div", "progress marquee"); bar.append(el("span"));
-  const go = btn("Cập nhật", "default"), close = btn("Đóng", "outline"), foot = el("footer", "dlg-foot"); go.hidden = true; foot.append(go, close);
+  if (t.row.state === "running") return messageBox("Products are being processed. Wait for the run to finish, then update.", "Update", ["OK"]);
+  const v = openWindow("Update", 440), status = el("p", "prm-text"), bar = el("div", "progress marquee"); bar.append(el("span"));
+  const go = btn("Update", "default"), close = btn("Close", "outline"), foot = el("footer", "dlg-foot"); go.hidden = true; foot.append(go, close);
   v.body.append(status, bar); v.setFoot(foot);
   close.onclick = () => { if (!close.disabled) v.close(); };
-  let next = "", ver = "bản hiện tại";
+  let next = "", ver = "current version";
   const check = async () => {
-    status.textContent = "Đang kiểm tra bản mới…"; bar.hidden = false; go.hidden = true;
+    status.textContent = "Checking for a new version…"; bar.hidden = false; go.hidden = true;
     try {
       ver = (await (await fetch(t.row.path + "api/root")).json()).version || ver;
       const r = await rpc(t, "updateCheck"), b = await r.json(); if (!r.ok) throw new Error(b.error); next = b.result || "";
-    } catch { bar.hidden = true; status.textContent = "Không kiểm tra được bản mới. Kiểm tra mạng rồi thử lại."; return; }
+    } catch { bar.hidden = true; status.textContent = "Could not check for a new version. Check your network and try again."; return; }
     bar.hidden = true; t.next = next; paintNav();
-    if (!next) { status.textContent = `Đang dùng bản mới nhất (${ver}).`; return; }
-    status.textContent = `Có phiên bản mới ${next} (đang dùng ${ver}).`; go.hidden = false; go.focus();
+    if (!next) { status.textContent = `You are on the latest version (${ver}).`; return; }
+    status.textContent = `New version ${next} available (current ${ver}).`; go.hidden = false; go.focus();
   };
   // The server replaces the files, restarts on them, and the session page reloads once it answers again.
   go.onclick = async () => {
-    status.textContent = `Đang tải và cài phiên bản ${next}…`; bar.hidden = false; go.hidden = true; close.disabled = true;
+    status.textContent = `Downloading and installing version ${next}…`; bar.hidden = false; go.hidden = true; close.disabled = true;
     const r = await fetch(t.row.path + "api/update", { method: "POST" }).catch(() => null);
-    if (!r || !r.ok) { bar.hidden = true; close.disabled = false; go.firstChild.textContent = "Thử lại"; go.hidden = false; status.textContent = "Chưa cập nhật được. Kiểm tra mạng rồi thử lại."; return; }
-    status.textContent = "Đã cập nhật. Đang mở lại app…";
+    if (!r || !r.ok) { bar.hidden = true; close.disabled = false; go.firstChild.textContent = "Retry"; go.hidden = false; status.textContent = "Could not update. Check your network and try again."; return; }
+    status.textContent = "Updated. Reopening the app…";
     whenBack(t, () => { v.close(); t.next = ""; reloadFrame(t); paintNav(); }, 500);
   };
   check();
@@ -300,7 +300,7 @@ $("#update").onclick = showUpdateDialog;
 // ----- dialogs (the kit's .dialog-overlay > .dialog-box, as in the app) -----
 const stack = [];
 function openWindow(title, width = 440) {
-  const overlay = el("div", "dialog-overlay"), win = el("div", "dialog-box prm"), head = el("header"), close = el("button", "btn"); close.type = "button"; close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.innerHTML = icon("x"); close.setAttribute("aria-label", "Đóng");
+  const overlay = el("div", "dialog-overlay"), win = el("div", "dialog-box prm"), head = el("header"), close = el("button", "btn"); close.type = "button"; close.dataset.variant = "ghost"; close.dataset.size = "icon-sm"; close.innerHTML = icon("x"); close.setAttribute("aria-label", "Close");
   head.append(el("h2", "", title), close);
   const body = el("section", "dlg-body");
   win.classList.toggle("long", width > 480 && width <= 820); win.classList.toggle("wide", width > 820); win.setAttribute("role", "dialog"); win.setAttribute("aria-modal", "true"); win.setAttribute("aria-label", title);
@@ -330,20 +330,20 @@ async function closeTab(key) {
   const r = t.row, name = r.label;
   const hide = () => { hidden.add(key); saveHidden(); t.link.hidden = true; if (current === key) selectFallback(); paint(); };
   if (r.state === "running") {
-    const a = await messageBox(`${name} đang chạy. Ẩn tab thì lượt chạy vẫn tiếp tục, mở lại tab từ nút Mở dự án.\n\nMuốn dừng lượt chạy thì bấm Dừng trong tab.`, "Đóng tab", ["Chỉ ẩn tab (vẫn chạy)", "Huỷ"]);
+    const a = await messageBox(`${name} is running. Hiding the tab keeps the run going; reopen the tab from Open project.\n\nTo stop the run, click Stop inside the tab.`, "Close tab", ["Hide tab only (keeps running)", "Cancel"]);
     if (a === 0) hide();
     return;
   }
   if (!r.session) {
-    const a = await messageBox(`Phiên mặc định không dừng từ đây. Ẩn tab ${name}? Mở lại tab từ nút Mở dự án.`, "Đóng tab", ["Chỉ ẩn tab", "Huỷ"]);
+    const a = await messageBox(`The default session cannot be stopped from here. Hide the ${name} tab? Reopen it from Open project.`, "Close tab", ["Hide tab only", "Cancel"]);
     if (a === 0) hide();
     return;
   }
-  const a = await messageBox(`Đóng tab và dừng phiên ${name}?`, "Đóng tab", ["Dừng phiên", "Chỉ ẩn tab", "Huỷ"]);
+  const a = await messageBox(`Close the tab and stop session ${name}?`, "Close tab", ["Stop session", "Hide tab only", "Cancel"]);
   if (a === 1) return hide();
   if (a !== 0) return;
   const res = await post("/shell/api/stop", { session: r.session, pid: r.pid }).catch((e) => ({ error: e.message }));
-  if (res.error) return messageBox(res.error, "Dừng phiên", ["OK"]);
+  if (res.error) return messageBox(res.error, "Stop session", ["OK"]);
   remove(key);
   if (current === key || !tabs.has(current)) selectFallback();
   paint();
@@ -352,20 +352,20 @@ async function closeTab(key) {
 // ----- "Mở dự án": a project as a session tab -----
 async function openPicker() {
   if (stack.length) return;
-  const v = openWindow("Mở dự án trong tab", 480);
-  const note = el("p", "muted", "Đang đọc danh sách dự án…");
+  const v = openWindow("Open a project in a tab", 480);
+  const note = el("p", "muted", "Reading the project list…");
   const list = el("div", "pick-list"); list.setAttribute("role", "listbox");
-  const go = btn("Mở trong tab", "default"), shut = btn("Đóng", "outline");
+  const go = btn("Open in tab", "default"), shut = btn("Close", "outline");
   const foot = el("footer", "dlg-foot"); foot.append(shut, go);
-  const addWeb = btn("Thêm web mới", "outline");
-  addWeb.title = "Quét một web mới thành dự án (mở hộp thoại Quét web trong phiên đang chọn)";
+  const addWeb = btn("Add website", "outline");
+  addWeb.title = "Scan a new website into a project (opens the Scan website dialog in the selected session)";
   addWeb.onclick = () => {
     const key = tabs.has(current) && !tabs.get(current).link.hidden ? current : visible()[0]?.[0];
-    if (!key) return messageBox("Chưa có phiên nào đang mở: mở một dự án trước, rồi bấm Thêm web mới.", "Thêm web mới", ["OK"]);
+    if (!key) return messageBox("No session is open: open a project first, then click Add website.", "Add website", ["OK"]);
     v.close(); show(key);
-    try { tabs.get(key).frame.contentWindow.showScanDialog(); } catch { messageBox("Phiên chưa tải xong: thử lại sau vài giây.", "Thêm web mới", ["OK"]); }
+    try { tabs.get(key).frame.contentWindow.showScanDialog(); } catch { messageBox("The session has not finished loading: try again in a few seconds.", "Add website", ["OK"]); }
   };
-  v.body.append(addWeb, el("span", "field-label", "Dự án"), list, note); v.setFoot(foot);
+  v.body.append(addWeb, el("span", "field-label", "Project"), list, note); v.setFoot(foot);
   shut.onclick = () => v.close();
   const data = await fetch("/shell/api/projects", { cache: "no-store" }).then((x) => x.json()).catch(() => ({ projects: [] }));
   if (v.closed) return;
@@ -375,22 +375,22 @@ async function openPicker() {
     const tab = p.holder !== null ? tabOf(p.holder) : null;
     if (tab) named.add(tab[0]);
     const isHidden = !!tab && tab[1].link.hidden;
-    const state = tab ? (isHidden ? "tab đã ẩn" : "đang mở " + tab[1].row.label) : p.holder !== null ? "đang dùng ở phiên " + (p.holder || "mặc định") : starting.includes(p.id) ? "đang mở…" : "";
-    rows.push({ text: p.name + (state ? " · " + state : ""), held: p.holder !== null, action: tab ? (isHidden ? "Hiện lại tab" : "Chuyển tới tab") : p.holder !== null ? "Chuyển tới tab" : "Mở trong tab", run: async () => {
+    const state = tab ? (isHidden ? "tab hidden" : "open as " + tab[1].row.label) : p.holder !== null ? "in use by session " + (p.holder || "default") : starting.includes(p.id) ? "opening…" : "";
+    rows.push({ text: p.name + (state ? " · " + state : ""), held: p.holder !== null, action: tab ? (isHidden ? "Show tab" : "Switch to tab") : p.holder !== null ? "Switch to tab" : "Open in tab", run: async () => {
       if (tab) return show(tab[0]);
       if (p.holder !== null) { await post("/shell/api/focus", { session: p.holder }).catch(() => {}); return refresh(); }
       const r = await post("/shell/api/open", { project: p.id }).catch((e) => ({ error: e.message }));
-      if (r.error) return messageBox(r.error, "Mở dự án", ["OK"]);
+      if (r.error) return messageBox(r.error, "Open project", ["OK"]);
       if (r.focus !== undefined) return refresh();
     } });
   }
-  for (const [k, t] of tabs) if (t.link.hidden && !named.has(k)) rows.push({ text: t.row.label + " · tab đã ẩn", held: true, action: "Hiện lại tab", run: () => show(k) });
+  for (const [k, t] of tabs) if (t.link.hidden && !named.has(k)) rows.push({ text: t.row.label + " · tab hidden", held: true, action: "Show tab", run: () => show(k) });
   let sel = -1;
-  const choose = (i) => { sel = i; [...list.children].forEach((d, j) => d.classList.toggle("on", j === i)); go.firstChild.textContent = rows[i] ? rows[i].action : "Mở trong tab"; go.disabled = !rows[i]; };
+  const choose = (i) => { sel = i; [...list.children].forEach((d, j) => d.classList.toggle("on", j === i)); go.firstChild.textContent = rows[i] ? rows[i].action : "Open in tab"; go.disabled = !rows[i]; };
   const act = async () => { const r = rows[sel]; if (!r) return; v.close(); await r.run(); };
   rows.forEach((r, i) => { const d = el("button", "pick" + (r.held ? " held" : ""), r.text); d.type = "button"; d.title = r.text; d.setAttribute("role", "option"); d.onclick = () => choose(i); d.ondblclick = act; list.append(d); });
   go.onclick = act;
-  note.textContent = rows.length ? "Dự án đang mở ở một phiên chỉ chuyển tới tab đó, không mở lần hai." : "Chưa có dự án nào. Bấm Thêm web mới để quét web đầu tiên.";
+  note.textContent = rows.length ? "A project open in a session just switches to that tab; it is not opened twice." : "No projects yet. Click Add website to scan your first website.";
   choose(rows.findIndex((r) => !r.held));
 }
 $("#plus").onclick = () => { closeDrawer(); openPicker(); };

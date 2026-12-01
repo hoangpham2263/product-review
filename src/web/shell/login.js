@@ -13,13 +13,13 @@ function nextUrl() {
 $("#root").innerHTML = `<main class="login-wrap"><form class="login-card" id="f" autocomplete="on">
   <div class="brand"><span class="brand-tile" aria-hidden="true"><img src="/icon.svg" alt="" width="40" height="40"></span><strong class="brand-name">Product Review</strong></div>
   <input class="pw-user" type="text" name="username" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true">
-  <label class="field-label" for="pw">Mật khẩu</label>
+  <label class="field-label" for="pw">Password</label>
   <input class="input" id="pw" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="err" aria-invalid="false">
   <p class="err-text" id="err" role="alert" hidden></p>
-  <button class="btn" data-variant="default" type="submit" id="go"><span>Đăng nhập</span></button>
+  <button class="btn" data-variant="default" type="submit" id="go"><span>Log in</span></button>
 </form></main>`;
 $("#f").onsubmit = async (e) => {
-  e.preventDefault(); const b = $("#go"), er = $("#err"), pw = $("#pw"); b.disabled = true; er.hidden = true; pw.setAttribute("aria-invalid", "false"); b.firstElementChild.textContent = "Đang đăng nhập…";
+  e.preventDefault(); const b = $("#go"), er = $("#err"), pw = $("#pw"); b.disabled = true; er.hidden = true; pw.setAttribute("aria-invalid", "false"); b.firstElementChild.textContent = "Logging in…";
   try { await post("/shell/api/login", { password: pw.value }); location.href = nextUrl(); }
-  catch (x) { er.textContent = /many/i.test(x.message) ? "Sai quá nhiều lần. Chờ một phút rồi thử lại." : "Mật khẩu chưa đúng."; er.hidden = false; pw.setAttribute("aria-invalid", "true"); b.disabled = false; b.firstElementChild.textContent = "Đăng nhập"; pw.focus(); }
+  catch (x) { er.textContent = /many/i.test(x.message) ? "Too many attempts. Wait a minute and try again." : "Wrong password."; er.hidden = false; pw.setAttribute("aria-invalid", "true"); b.disabled = false; b.firstElementChild.textContent = "Log in"; pw.focus(); }
 };

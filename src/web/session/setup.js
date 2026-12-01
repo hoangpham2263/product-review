@@ -4,10 +4,10 @@
 // Everything saves on change through the same endpoints as before (/api/run-settings, /api/flow-browser, /api/config/ai ...). ?sec=<section> keeps the place;
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
-  const post = (path, data) => fetch(path, { method: "POST", body: data ? JSON.stringify(data) : undefined }).then((r) => r.json()).catch(() => ({ error: "Không kết nối được." }));
+  const post = (path, data) => fetch(path, { method: "POST", body: data ? JSON.stringify(data) : undefined }).then((r) => r.json()).catch(() => ({ error: "Could not connect." }));
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
   const params = new URLSearchParams(location.search);
-  fetch("/api/root").then((r) => r.json()).then((r) => { if (r.version) document.title = `Cấu hình ${r.version}`; }).catch(() => {});
+  fetch("/api/root").then((r) => r.json()).then((r) => { if (r.version) document.title = `Settings ${r.version}`; }).catch(() => {});
 
   // ----- one setting row -----
   // row(label, help, ...controls) -> .srow with: mean(text, tone) sentence under the help, why(text) the reason a control is locked,
@@ -28,7 +28,7 @@
     r.show = (on) => { r.hidden = !on; };
     // A row that does not apply to the current choice stays visible but disabled, with the reason.
     r.applies = (on, reason) => { for (const c of r.querySelectorAll("select, input, button")) c.disabled = !on; r.classList.toggle("na", !on); r.mean(on ? "" : reason); return on; };
-    r.result = (res, ok = "Đã lưu") => { r.flash(res && res.error ? res.error : ok, !!(res && res.error)); return res; };
+    r.result = (res, ok = "Saved") => { r.flash(res && res.error ? res.error : ok, !!(res && res.error)); return res; };
     return r;
   };
   const group = (parent, title) => parent.append(el("h3", "sub-title", title));
@@ -46,17 +46,17 @@
   const saveRs = (part) => post("/api/run-settings", part);
 
   // ===== 1. Trình duyệt và tài khoản Flow =====
-  const bengine = select("bengine"), fbProfile = select("fb-profile"), fbInstall = button("Cài extension", "fb-install"), fbAccount = select("fb-account");
-  const tokInput = el("input", "input fb-token"), tokSave = button("Lưu"), tokClear = button("Xoá"), fbOpen = button("Mở Chrome để đăng nhập", "fb-open"), fbRecheck = button("Kiểm tra lại", "fb-recheck");
+  const bengine = select("bengine"), fbProfile = select("fb-profile"), fbInstall = button("Install extension", "fb-install"), fbAccount = select("fb-account");
+  const tokInput = el("input", "input fb-token"), tokSave = button("Save"), tokClear = button("Clear"), fbOpen = button("Open Chrome to log in", "fb-open"), fbRecheck = button("Check again", "fb-recheck");
   Object.assign(tokInput, { type: "password", autocomplete: "off" }); tokInput.setAttribute("aria-label", "Token Playwright");
-  const rEngine = row("Trình duyệt", "Dùng cho mọi bước có trình duyệt: Tạo ảnh Flow, Quét web, Cập nhật review (cả khi AI là Antigravity).", bengine);
-  const rProfile = row("Chrome profile", "Chrome mà Playwright điều khiển.", fbProfile, fbInstall);
-  const rToken = row("Token Playwright", "Tùy chọn: có token thì extension tự kết nối, không phải bấm Connect mỗi lượt.", tokInput, tokSave, tokClear);
-  const rAccount = row("Tài khoản Flow", "Tài khoản Google mà Flow dùng để tạo ảnh.", fbAccount);
-  const rLogin = row("Đăng nhập Google Flow", "Mở Chrome riêng để tự đăng nhập một lần; tool không bao giờ nhập hộ.", fbOpen, fbRecheck);
+  const rEngine = row("Browser", "Used by every step that needs a browser: Flow image generation, Scan website, Update reviews (also when the AI is Antigravity).", bengine);
+  const rProfile = row("Chrome profile", "The Chrome that Playwright controls.", fbProfile, fbInstall);
+  const rToken = row("Playwright token", "Optional: with a token the extension connects by itself, no need to click Connect on every run.", tokInput, tokSave, tokClear);
+  const rAccount = row("Flow account", "The Google account Flow uses to generate images.", fbAccount);
+  const rLogin = row("Google Flow login", "Opens a separate Chrome so you can log in once yourself; the tool never types it for you.", fbOpen, fbRecheck);
   rowsBrowser.append(rEngine, rProfile, rToken, rAccount, rLogin);
   let rs = {}, fb = { mode: "own", profile: "", profiles: [] };
-  const BE = ["playwright", "devtools:own", "devtools:auto"], BE_LABELS = ["Playwright (mặc định)", "Chrome DevTools · Chrome riêng của tool", "Chrome DevTools · Chrome đang mở (autoConnect)"];
+  const BE = ["playwright", "devtools:own", "devtools:auto"], BE_LABELS = ["Playwright (default)", "Chrome DevTools · the tool's own Chrome", "Chrome DevTools · the Chrome that is already open (autoConnect)"];
   const engineValue = () => (rs.browserEngine === "devtools" ? "devtools:" + (rs.devtoolsConnect || "own") : "playwright");
   const isDev = () => rs.browserEngine === "devtools";
   const devOwn = () => isDev() && (rs.devtoolsConnect || "own") === "own";
@@ -66,10 +66,10 @@
   const flowUsed = () => { const v = imageValue(rs); return v === "agent" || v === "agent-agy-flow"; }; // the image choices that drive Google Flow in Chrome
   const engineMean = () => {
     const v = engineValue();
-    if (v === "playwright") return "Playwright: dùng Chrome profile chọn ở dưới, với extension Playwright MCP Bridge (hoặc Chrome riêng của tool).";
-    if (v === "devtools:own") return `DevTools + Chrome riêng của tool: một Chrome của CHÍNH phiên này (${ownPath}); đăng nhập Flow một lần cho mỗi phiên; không chọn Chrome profile.`;
-    if (v === "devtools:auto") return "DevTools + Chrome đang mở: gắn vào Chrome bạn đang chạy, đã bật gỡ lỗi từ xa ở chrome://inspect/#remote-debugging (Chrome 144+); không chọn được profile.";
-    return `DevTools gắn vào Chrome ở ${v.slice(9)}; không chọn được profile.`;
+    if (v === "playwright") return "Playwright: uses the Chrome profile chosen below, with the Playwright MCP Bridge extension (or the tool's own Chrome).";
+    if (v === "devtools:own") return `DevTools + the tool's own Chrome: a Chrome that belongs to THIS session (${ownPath}); log in to Flow once per session; no Chrome profile to choose.`;
+    if (v === "devtools:auto") return "DevTools + open Chrome: attaches to the Chrome you are running, with remote debugging turned on at chrome://inspect/#remote-debugging (Chrome 144+); no profile to choose.";
+    return `DevTools attaches to Chrome at ${v.slice(9)}; no profile to choose.`;
   };
   const refreshCheck = () => {
     const c = window.FlowCheck.flowAccountCheck(curProfile(), fbAccount.value);
@@ -84,28 +84,28 @@
     const p = curProfile(), pw = !isDev();
     rProfile.show(pw); rToken.show(pw && !!p && !!p.playwright_extension);
     fbInstall.hidden = !p || !!p.playwright_extension;
-    rProfile.mean(fb.mode === "own" ? `Chrome riêng của tool: một Chrome của phiên này (${ownPath}); đăng nhập Flow một lần cho mỗi phiên.` : p && !p.playwright_extension ? "Profile này chưa có extension Playwright MCP Bridge: bấm Cài extension (mở trang cài trong đúng profile đó, bạn tự bấm Thêm)." : "Chrome thật của bạn qua extension; mỗi lượt bấm Connect trừ khi có token.", p && !p.playwright_extension ? "warn" : "");
-    if (p) { const saved = !!p.token_saved; tokInput.placeholder = saved ? "Dán token mới để thay" : "Dán token của profile này"; rToken.cur(saved ? "Đã lưu token" : "", "ok"); rToken.mean(saved ? "Chạy không cần bấm Connect." : "Chưa lưu token: mỗi lượt bấm Connect."); }
-    const used = flowUsed(), flowWhy = "Chỉ dùng khi Tạo ảnh là Claude (Flow) hoặc Antigravity (Flow).";
+    rProfile.mean(fb.mode === "own" ? `The tool's own Chrome: a Chrome for this session (${ownPath}); log in to Flow once per session.` : p && !p.playwright_extension ? "This profile does not have the Playwright MCP Bridge extension yet: click Install extension (it opens the install page in that profile, then you click Add)." : "Your real Chrome through the extension; click Connect on every run unless a token is saved.", p && !p.playwright_extension ? "warn" : "");
+    if (p) { const saved = !!p.token_saved; tokInput.placeholder = saved ? "Paste a new token to replace it" : "Paste this profile's token"; rToken.cur(saved ? "Token saved" : "", "ok"); rToken.mean(saved ? "Runs without clicking Connect." : "No token saved: click Connect on every run."); }
+    const used = flowUsed(), flowWhy = "Only used when Image generation is Claude (Flow) or Antigravity (Flow).";
     rAccount.applies(used, flowWhy); if (used) refreshCheck();
     const own = ownChrome();
-    if (rLogin.applies(used && own, !used ? flowWhy : "Đang dùng Chrome thật của bạn: đăng nhập Google ngay trong profile đó, không cần ở đây.")) { rLogin.mean(`Chrome riêng của phiên này (${ownPath}).`); loginState(false); } else rLogin.cur("");
+    if (rLogin.applies(used && own, !used ? flowWhy : "Using your real Chrome: log in to Google in that profile, not here.")) { rLogin.mean(`This session's own Chrome (${ownPath}).`); loginState(false); } else rLogin.cur("");
     lockLive(live);
   };
   const loginState = async (fresh) => {
-    rLogin.cur("Đang kiểm tra…");
+    rLogin.cur("Checking…");
     const r = await fetch("/api/flow-login/status" + (fresh ? "?fresh=1" : "")).then((x) => x.json()).catch(() => null);
-    const s = r?.state, text = { logged_in: "Đã đăng nhập Google Flow", logged_out: "Chưa đăng nhập", busy: "Đang bận (Chrome đang mở hoặc đang chạy)" }[s] || "Chưa kiểm tra được";
+    const s = r?.state, text = { logged_in: "Logged in to Google Flow", logged_out: "Not logged in", busy: "Busy (Chrome is open or running)" }[s] || "Could not check";
     rLogin.cur(text + (s === "error" && r.detail ? ": " + r.detail : ""), s === "logged_in" ? "ok" : s === "logged_out" ? "error" : "idle");
   };
   const loadFb = () => fetch("/api/flow-browser").then((r) => r.json()).then((j) => {
     fb = { mode: j.mode === "own" ? "own" : "extension", profile: j.profile || "", profiles: j.profiles || [] };
-    fill(fbProfile, ["own", ...fb.profiles.map((p) => p.folder)], ["Chrome riêng của tool", ...fb.profiles.map((p) => ((p.email || p.name || p.folder).split("@")[0]) + " · " + p.folder + (p.playwright_extension ? "" : " · chưa có extension"))], fb.mode === "own" ? "own" : fb.profile);
+    fill(fbProfile, ["own", ...fb.profiles.map((p) => p.folder)], ["The tool's own Chrome", ...fb.profiles.map((p) => ((p.email || p.name || p.folder).split("@")[0]) + " · " + p.folder + (p.playwright_extension ? "" : " · no extension"))], fb.mode === "own" ? "own" : fb.profile);
     fbProfile.title = fbProfile.selectedOptions[0]?.textContent || "";
   }).catch(() => {});
   const loadAccounts = () => {
     const cur = String(rs.flowAccount || "").toLowerCase(), list = [...new Set([...(rs.flowAccounts || []), ...(cur ? [cur] : [])])];
-    fill(fbAccount, ["", ...list], ["Tự chọn tài khoản Flow", ...list], cur);
+    fill(fbAccount, ["", ...list], ["Choose the Flow account automatically", ...list], cur);
   };
   bengine.onchange = async () => {
     const [engine, ...rest] = bengine.value.split(":"), connect = rest.join(":");
@@ -117,46 +117,46 @@
     await loadRun(); rProfile.result(r);
   };
   fbAccount.onchange = async () => { rAccount.result(await saveRs({ flowAccount: fbAccount.value })); refreshCheck(); };
-  fbInstall.onclick = async () => { const r = await post("/api/flow-browser/install-extension", { profile: fbProfile.value }); rProfile.result(r, "Đã mở trang cài trong profile đó. Thêm xong, quay lại trang này."); };
+  fbInstall.onclick = async () => { const r = await post("/api/flow-browser/install-extension", { profile: fbProfile.value }); rProfile.result(r, "Opened the install page in that profile. After adding it, come back to this page."); };
   const saveToken = async (token) => {
     const profile = fbProfile.value, r = await post("/api/flow-browser/token", { profile, token });
     tokInput.value = "";
     if (r.error) return rToken.flash(r.error, true);
     const p = fb.profiles.find((x) => x.folder === profile); if (p) p.token_saved = !!r.token_saved;
-    applyBrowser(); rToken.flash(r.token_saved ? "Đã lưu" : "Đã xoá");
+    applyBrowser(); rToken.flash(r.token_saved ? "Saved" : "Cleared");
   };
-  tokSave.onclick = () => { const t = tokInput.value.trim(); if (t) saveToken(t); else { rToken.flash("Dán token (trang Playwright MCP Bridge của profile này) rồi bấm Lưu.", true); tokInput.focus(); } };
+  tokSave.onclick = () => { const t = tokInput.value.trim(); if (t) saveToken(t); else { rToken.flash("Paste the token (from this profile's Playwright MCP Bridge page), then click Save.", true); tokInput.focus(); } };
   tokInput.addEventListener("keydown", (e) => { if (e.key === "Enter") tokSave.click(); });
-  tokClear.onclick = () => { const p = curProfile(); if (p && !p.token_saved) { tokInput.value = ""; rToken.flash("Chưa lưu token.", true); } else saveToken(""); };
-  fbOpen.onclick = async () => { const r = await post("/api/flow-login/open", {}); if (r.error) rLogin.flash("Chưa mở được Chrome: " + r.error, true); else rLogin.flash("Đã mở Chrome: đăng nhập xong thì đóng cửa sổ đó rồi Kiểm tra lại."); };
+  tokClear.onclick = () => { const p = curProfile(); if (p && !p.token_saved) { tokInput.value = ""; rToken.flash("No token saved.", true); } else saveToken(""); };
+  fbOpen.onclick = async () => { const r = await post("/api/flow-login/open", {}); if (r.error) rLogin.flash("Could not open Chrome: " + r.error, true); else rLogin.flash("Chrome opened: log in, close that window, then click Check again."); };
   fbRecheck.onclick = () => loginState(true);
   addEventListener("focus", () => { if (!isDev() && flowUsed()) loadFb().then(applyBrowser); });
 
   // ===== 2. AI và model =====
-  const rImage = row("Tạo ảnh", "AI tạo ảnh sản phẩm.", select("rv-image")), rText = row("Viết review", "AI viết nội dung review cho ảnh.", select("rv-text"));
-  const rScan = row("Quét web", "AI mở một web shop, đọc menu và lấy sản phẩm.", select("rv-scan")), rReviews = row("Cập nhật số review", "AI đếm lại số review của sản phẩm trên web (chỉ đọc).", select("rv-reviews"));
-  const rQueue = row("Hàng chờ và chuẩn bị trước", "AI chọn ảnh ngữ cảnh cho Thêm vào hàng chờ và Chuẩn bị trước.", select("rv-queue"));
+  const rImage = row("Image generation", "The AI that generates product images.", select("rv-image")), rText = row("Review writing", "The AI that writes the review text for the photos.", select("rv-text"));
+  const rScan = row("Scan website", "The AI that opens a shop website, reads the menu and collects products.", select("rv-scan")), rReviews = row("Update review counts", "The AI that recounts product reviews on the website (read-only).", select("rv-reviews"));
+  const rQueue = row("Queue and prepare ahead", "The AI that picks context photos for Add to queue and Prepare ahead.", select("rv-queue"));
   const rvImage = rImage.controls[0], rvText = rText.controls[0], rvScan = rScan.controls[0], rvReviews = rReviews.controls[0], rvQueue = rQueue.controls[0];
   const model = select("model"), effort = select("effort"), cmodel = select("cmodel"), ceffort = select("ceffort"), ccustom = el("input", "input ccustom"), amodel = select("amodel"), aeffort = select("aeffort");
-  Object.assign(ccustom, { type: "text", maxLength: 60, placeholder: "claude-opus-5-5", spellcheck: false }); ccustom.setAttribute("aria-label", "Mã model Claude"); ccustom.hidden = true;
-  const rCodex = row("Codex", "Model và mức suy nghĩ của Codex. Để mặc định thì Codex tự chọn. Áp dụng cho mọi phiên.", model, effort);
-  const rClaude = row("Claude", "Model và mức suy nghĩ của Claude. Chọn Khác để nhập mã model.", cmodel, ceffort, ccustom);
-  const rAgy = row("Antigravity", "Chưa chọn model: việc nhẹ (hàng chờ, chuẩn bị, ngữ cảnh) chạy Gemini 3.8 Flash (Medium), viết review dùng model mặc định.", amodel, aeffort);
-  group(rowsAi, "Mỗi việc dùng AI nào"); rowsAi.append(rImage, rText, rScan, rReviews, rQueue);
-  group(rowsAi, "Model và mức suy nghĩ"); rowsAi.append(rCodex, rClaude, rAgy);
+  Object.assign(ccustom, { type: "text", maxLength: 60, placeholder: "claude-opus-5-5", spellcheck: false }); ccustom.setAttribute("aria-label", "Claude model ID"); ccustom.hidden = true;
+  const rCodex = row("Codex", "Codex model and reasoning level. Leave on default and Codex picks. Applies to every session.", model, effort);
+  const rClaude = row("Claude", "Claude model and reasoning level. Choose Other to enter a model ID.", cmodel, ceffort, ccustom);
+  const rAgy = row("Antigravity", "No model chosen: light tasks (queue, prepare, context) run Gemini 3.8 Flash (Medium), review writing uses the default model.", amodel, aeffort);
+  group(rowsAi, "Which AI does each task"); rowsAi.append(rImage, rText, rScan, rReviews, rQueue);
+  group(rowsAi, "Models and reasoning level"); rowsAi.append(rCodex, rClaude, rAgy);
   const acct = el("div"); acct.id = "acct"; rowsAi.append(acct); // Tài khoản AI and the install checks: setup-status.js
-  const IMAGE_MEAN = { codex: "Codex tạo ảnh, không dùng trình duyệt.", agent: "Claude điều khiển Google Flow trong Chrome (theo mục Trình duyệt ở trên).", "agent-agy": "Antigravity tự tạo ảnh bằng subagent: không Flow, không Chrome.", "agent-agy-flow": "Antigravity điều khiển Google Flow trong Chrome (theo mục Trình duyệt ở trên)." };
-  const effortNames = { low: "Thấp · ít token nhất", medium: "Vừa", high: "Cao", xhigh: "Rất cao", max: "Tối đa", ultra: "Siêu cao" };
-  const effLabel = (e) => (e ? effortNames[e] : "Mức suy nghĩ mặc định");
+  const IMAGE_MEAN = { codex: "Codex generates the images, no browser used.", agent: "Claude drives Google Flow in Chrome (per the Browser row above).", "agent-agy": "Antigravity generates images itself with a subagent: no Flow, no Chrome.", "agent-agy-flow": "Antigravity drives Google Flow in Chrome (per the Browser row above)." };
+  const effortNames = { low: "Low · fewest tokens", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" };
+  const effLabel = (e) => (e ? effortNames[e] : "Default reasoning level");
   const aiOf = (v) => (v === "codex" ? "codex" : v === "agent" ? "claude" : "antigravity");
   const refreshUses = () => {
     const img = imageValue(rs), used = { codex: [], claude: [], antigravity: [] };
-    used[aiOf(img)].push("Tạo ảnh");
-    const rv = rs.reviewAi || "auto"; used[rv === "auto" ? aiOf(img) : rv].push("Viết review");
-    used[rs.scanAgent === "antigravity" ? "antigravity" : "claude"].push("Quét web"); used[rs.reviewsAgent === "antigravity" ? "antigravity" : "claude"].push("Cập nhật số review"); used[rs.queueAgent === "antigravity" ? "antigravity" : "claude"].push("Hàng chờ và chuẩn bị trước");
-    for (const [r, k] of [[rCodex, "codex"], [rClaude, "claude"], [rAgy, "antigravity"]]) r.mean(used[k].length ? "Đang dùng cho: " + used[k].join(", ") + "." : "Chưa có việc nào dùng AI này.");
+    used[aiOf(img)].push("Image generation");
+    const rv = rs.reviewAi || "auto"; used[rv === "auto" ? aiOf(img) : rv].push("Review writing");
+    used[rs.scanAgent === "antigravity" ? "antigravity" : "claude"].push("Scan website"); used[rs.reviewsAgent === "antigravity" ? "antigravity" : "claude"].push("Update review counts"); used[rs.queueAgent === "antigravity" ? "antigravity" : "claude"].push("Queue and prepare ahead");
+    for (const [r, k] of [[rCodex, "codex"], [rClaude, "claude"], [rAgy, "antigravity"]]) r.mean(used[k].length ? "Used for: " + used[k].join(", ") + "." : "No task uses this AI.");
   };
-  const imageChanged = () => { rImage.mean(IMAGE_MEAN[rvImage.value]); rText.mean(rvText.value === "auto" ? "Tự động: lượt tạo ảnh bằng agent thì agent đó viết review, lượt Codex thì Codex viết." : ""); refreshUses(); };
+  const imageChanged = () => { rImage.mean(IMAGE_MEAN[rvImage.value]); rText.mean(rvText.value === "auto" ? "Automatic: in an agent image run that agent writes the reviews, in a Codex run Codex writes them." : ""); refreshUses(); };
   rvText.onchange = async () => { rText.result(await saveRs({ reviewAi: rvText.value })); rs.reviewAi = rvText.value; imageChanged(); };
   rvImage.onchange = async () => {
     // Claude (Flow) and Antigravity are the same agent run driven by a different agent (agentBackend); Codex leaves the agent as it is.
@@ -169,28 +169,28 @@
   for (const [r, key] of [[rScan, "scanAgent"], [rReviews, "reviewsAgent"], [rQueue, "queueAgent"]]) r.controls[0].onchange = async () => { r.result(await saveRs({ [key]: r.controls[0].value })); rs[key] = r.controls[0].value; refreshUses(); };
   // Codex model: /api/config/ai (empty keeps Codex's own default, saved for every tool).
   let models = [];
-  const fillEfforts = (value) => { const m = models.find((x) => x.slug === model.value), list = ["", ...(m ? [].concat(m.efforts || []) : ["low", "medium", "high"])]; fill(effort, list, list.map((e) => (e ? effortNames[e] + (m && e === m.default_effort ? " (mặc định)" : "") : "Mức suy nghĩ mặc định")), value); };
+  const fillEfforts = (value) => { const m = models.find((x) => x.slug === model.value), list = ["", ...(m ? [].concat(m.efforts || []) : ["low", "medium", "high"])]; fill(effort, list, list.map((e) => (e ? effortNames[e] + (m && e === m.default_effort ? " (default)" : "") : "Default reasoning level")), value); };
   model.onchange = effort.onchange = async () => { fillEfforts(effort.value); rCodex.result(await post("/api/config/ai", { model: model.value, effort: effort.value })); };
   fetch("/api/config/ai").then((r) => r.json()).then((r) => {
     models = [].concat(r.models || []);
     const saved = r.settings || {};
     if (saved.model && !models.some((m) => m.slug === saved.model)) models.unshift({ slug: saved.model, name: saved.model, efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], default_effort: "" });
-    fill(model, ["", ...models.map((m) => m.slug)], ["Model mặc định của Codex", ...models.map((m) => m.name)], saved.model || "");
+    fill(model, ["", ...models.map((m) => m.slug)], ["Codex default model", ...models.map((m) => m.name)], saved.model || "");
     fillEfforts(saved.effort || "");
-  }).catch(() => { fill(model, [""], ["Model mặc định của Codex"], ""); fillEfforts(""); });
+  }).catch(() => { fill(model, [""], ["Codex default model"], ""); fillEfforts(""); });
   // Claude: claudeModel = a listed alias / id or a custom id; claudeEffort = claude --effort, "" = no flag. The list comes from the server (claudeModelGroups).
   const CUSTOM = "__custom", CE = ["", "low", "medium", "high", "xhigh", "max"], DEFAULT_CM = "claude-sonnet-4-6", CM_RE = /^[A-Za-z0-9._\-[\]]{1,60}$/;
   const groupsOf = (groups, note) => groups.map((g) => { const og = el("optgroup"); og.label = g.family + (note && g.note ? " · " + g.note : ""); og.append(...g.models.map((m) => Object.assign(el("option", "", m.label), { value: m.id }))); return og; });
   let cgroups = [];
   const fillClaude = (value) => {
     const custom = !cgroups.flatMap((g) => g.models.map((m) => m.id)).includes(value);
-    cmodel.replaceChildren(...groupsOf(cgroups, true), Object.assign(el("option", "", "Khác (nhập mã model)"), { value: CUSTOM }));
+    cmodel.replaceChildren(...groupsOf(cgroups, true), Object.assign(el("option", "", "Other (enter a model ID)"), { value: CUSTOM }));
     cmodel.value = custom ? CUSTOM : value; ccustom.value = custom ? value : ""; ccustom.hidden = !custom;
   };
   const saveClaude = async () => {
     const custom = cmodel.value === CUSTOM, id = custom ? ccustom.value.trim() : cmodel.value;
     ccustom.hidden = !custom; ccustom.classList.toggle("bad", custom && !!id && !CM_RE.test(id));
-    if (custom && !CM_RE.test(id)) return id ? rClaude.flash("Mã model chưa hợp lệ.", true) : undefined; // wait for a valid id
+    if (custom && !CM_RE.test(id)) return id ? rClaude.flash("Invalid model ID.", true) : undefined; // wait for a valid id
     rClaude.result(await saveRs({ claudeModel: id, claudeEffort: ceffort.value }));
   };
   cmodel.onchange = () => { if (cmodel.value === CUSTOM) { ccustom.hidden = false; ccustom.focus(); if (!ccustom.value.trim()) return; } saveClaude(); };
@@ -198,20 +198,20 @@
   // Antigravity: agyModel / agyEffort of this window; the model list is `agy models` read by the server.
   const fillAgy = (groups, value) => {
     const extra = value && !groups.flatMap((g) => g.models.map((m) => m.id)).includes(value) ? [Object.assign(el("option", "", value), { value })] : [];
-    amodel.replaceChildren(Object.assign(el("option", "", "Model mặc định của Antigravity"), { value: "" }), ...extra, ...groupsOf(groups, true)); amodel.value = value || "";
+    amodel.replaceChildren(Object.assign(el("option", "", "Antigravity default model"), { value: "" }), ...extra, ...groupsOf(groups, true)); amodel.value = value || "";
   };
   amodel.onchange = aeffort.onchange = async () => rAgy.result(await saveRs({ agyModel: amodel.value, agyEffort: aeffort.value }));
 
   // ===== 3. Chạy =====
-  const rvThreads = number("rv-threads", 1, 4, "Luồng"), projThreads = number("proj-threads", 1, 4, "Luồng của Dự án");
-  const qCount = number("q-count", 1, 200, "Số sản phẩm vào hàng chờ"), qScenes = number("q-scenes", 1, 4, "Ảnh ngữ cảnh mỗi sản phẩm (hàng chờ)");
-  const pCount = number("p-count", 0, 500, "Số sản phẩm chuẩn bị trước"), pScenes = number("p-scenes", 1, 4, "Ảnh ngữ cảnh mỗi sản phẩm (chuẩn bị trước)");
-  const sMax = number("s-max", 1, 200, "Số sản phẩm tối đa mỗi danh mục");
-  const rThreads = row("Luồng", "Số link chạy cùng lúc khi bấm Bắt đầu (1-4). Chưa chọn: Codex 2, agent 1.", rvThreads);
-  const rProjThreads = row("Luồng của Dự án", "Số lượt chạy cùng lúc cho Thêm vào hàng chờ, Chuẩn bị trước, và số tab cho Quét cập nhật, Cập nhật số review (1-4).", projThreads);
-  const rQ = row("Thêm vào hàng chờ", "Mặc định điền sẵn trong popup Dự án: số sản phẩm (1-200, ít review trước) và số ảnh ngữ cảnh mỗi sản phẩm (1-4).", mini("Sản phẩm", qCount), mini("Ảnh ngữ cảnh", qScenes));
-  const rP = row("Chuẩn bị trước", "Mặc định điền sẵn trong popup Dự án: số sản phẩm (0 = tất cả còn lại, ít review trước) và ảnh ngữ cảnh (1-4, nên để 4).", mini("Sản phẩm", pCount), mini("Ảnh ngữ cảnh", pScenes));
-  const rS = row("Quét web", "Số sản phẩm tối đa mỗi danh mục khi quét (1-200).", sMax);
+  const rvThreads = number("rv-threads", 1, 4, "Threads"), projThreads = number("proj-threads", 1, 4, "Project threads");
+  const qCount = number("q-count", 1, 200, "Products added to the queue"), qScenes = number("q-scenes", 1, 4, "Context photos per product (queue)");
+  const pCount = number("p-count", 0, 500, "Products to prepare ahead"), pScenes = number("p-scenes", 1, 4, "Context photos per product (prepare ahead)");
+  const sMax = number("s-max", 1, 200, "Max products per collection");
+  const rThreads = row("Threads", "Links processed at the same time when you click Start (1-4). Unset: Codex 2, agent 1.", rvThreads);
+  const rProjThreads = row("Project threads", "Runs at the same time for Add to queue and Prepare ahead, and tabs for Scan for updates and Update review counts (1-4).", projThreads);
+  const rQ = row("Add to queue", "Defaults prefilled in the Project card: number of products (1-200, fewest reviews first) and context photos per product (1-4).", mini("Products", qCount), mini("Context photos", qScenes));
+  const rP = row("Prepare ahead", "Defaults prefilled in the Project card: number of products (0 = all remaining, fewest reviews first) and context photos (1-4, 4 recommended).", mini("Products", pCount), mini("Context photos", pScenes));
+  const rS = row("Scan website", "Max products per collection when scanning (1-200).", sMax);
   rowsRun.append(rThreads, rProjThreads, rQ, rP, rS);
   const saveNum = (r, input, key, lo, hi, d) => () => { const n = clamp(input.value, lo, hi, d); input.value = n; rs[key] = n; saveRs({ [key]: n }).then((x) => r.result(x)); };
   rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, 4, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
@@ -223,9 +223,9 @@
   // ===== load =====
   const loadRun = async () => {
     const r = await fetch("/api/run-settings").then((x) => (x.ok ? x.json() : Promise.reject())).catch(() => null);
-    if (!r) { rEngine.flash("Chưa đọc được cấu hình của phiên này.", true); return; }
+    if (!r) { rEngine.flash("Could not read this session's settings.", true); return; }
     rs = r;
-    fill(rvText, ["auto", "codex", "antigravity", "claude"], ["Tự động (theo AI tạo ảnh)", "Codex", "Antigravity CLI", "Claude"], r.reviewAi || "auto");
+    fill(rvText, ["auto", "codex", "antigravity", "claude"], ["Automatic (follows the image AI)", "Codex", "Antigravity CLI", "Claude"], r.reviewAi || "auto");
     fill(rvImage, ["codex", "agent", "agent-agy", "agent-agy-flow"], ["Codex", "Claude (Flow)", "Antigravity", "Antigravity (Flow)"], imageValue(r));
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
@@ -264,7 +264,7 @@
 
   // ===== a run in progress =====
   // A changed setting only reaches the NEXT run, except Chrome profile and Trình duyệt: a run that drives Google Flow reads them on every prompt, so they stay closed until it ends (the server refuses them too).
-  const note = $(".run-note"), BASE = "Đang có lượt chạy: thay đổi ở đây áp dụng cho lượt sau.", WHY = "Đang chạy: lượt đang chạy đọc lựa chọn này ở mỗi lần gửi Flow. Dừng lượt chạy hoặc chờ xong rồi đổi.";
+  const note = $(".run-note"), BASE = "A run is in progress: changes here apply to the next run.", WHY = "Running: the current run reads this choice on every Flow submit. Stop the run or wait for it to finish, then change it.";
   let live = false;
   function lockLive(on) {
     live = on;
@@ -274,7 +274,7 @@
     const a = await fetch("/api/run/active-links", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!a || typeof a.active !== "boolean") return;
     note.hidden = !a.active;
-    note.textContent = BASE + (a.flow ? " Trình duyệt và Chrome profile bị khóa cho tới khi lượt chạy xong." : "");
+    note.textContent = BASE + (a.flow ? " Browser and Chrome profile are locked until the run finishes." : "");
     if (!!a.flow !== live) lockLive(!!a.flow);
   };
   poll(); setInterval(poll, 5000);
