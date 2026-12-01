@@ -15,17 +15,17 @@ function Resolve-FeedbackChild([string]$Folder, [string]$Relative) {
 
 function Get-FeedbackTarget([string]$ImagePath) {
     $image = Get-Item -LiteralPath $ImagePath -ErrorAction Stop
-    if ($image.Extension -ine '.png' -or $image.Directory.Name -ne 'images') { throw 'Chọn ảnh PNG trong thư mục images của một lần chạy.' }
+    if ($image.Extension -ine '.png' -or $image.Directory.Name -ne 'images') { throw 'Choose a PNG image in the images folder of a run.' }
     $itemId = $image.BaseName
-    if ($itemId -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$') { throw 'Mã sản phẩm không hợp lệ.' }
+    if ($itemId -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$') { throw 'Invalid product ID.' }
     $batch = $image.Directory.Parent.FullName
     $manifestPath = Join-Path $batch "refs/$itemId/manifest.json"
-    if (-not (Test-Path -LiteralPath $manifestPath)) { throw 'Ảnh này thiếu refs/manifest.json. Hãy chọn ảnh trong kết quả của app.' }
+    if (-not (Test-Path -LiteralPath $manifestPath)) { throw 'This image has no refs/manifest.json. Choose an image from the app''s results.' }
     $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $uri = $null
-    if ($manifest.item_id -ne $itemId -or -not [Uri]::TryCreate($manifest.product_url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin @('http', 'https')) { throw 'Thông tin nguồn sản phẩm không hợp lệ.' }
+    if ($manifest.item_id -ne $itemId -or -not [Uri]::TryCreate($manifest.product_url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin @('http', 'https')) { throw 'Invalid product source information.' }
     $product = @($manifest.images | Where-Object role -eq product)
-    if ($product.Count -ne 1) { throw 'Bản lưu đầu vào thiếu ảnh sản phẩm gốc.' }
+    if ($product.Count -ne 1) { throw 'The saved input has no original product image.' }
     $folder = Split-Path $manifestPath -Parent
     $productPath = Resolve-FeedbackChild $folder $product[0].file
     # The review photo the image was made from (scene or person), shown beside the result when reviewing.

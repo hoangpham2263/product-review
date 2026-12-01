@@ -141,9 +141,9 @@ function Get-CodexToolFailure([string]$Trace) {
         }
         if($payload -match '(?i)(?:HTTP\s*|"(?:status|status_code|statusCode|http_status)"\s*:\s*"?)([45]\d\d)'){$status=$Matches[1]}
         if($payload -match '"resets_at"\s*:\s*(\d+)'){
-            try{$reset=[DateTimeOffset]::FromUnixTimeSeconds([long]$Matches[1]).ToOffset([TimeSpan]::FromHours(7)).ToString('HH:mm:ss dd/MM/yyyy')+' (UTC+7)'}catch{}
+            try{$reset=[DateTimeOffset]::FromUnixTimeSeconds([long]$Matches[1]).ToOffset([TimeSpan]::FromHours(7)).ToString('yyyy-MM-dd HH:mm:ss')+' (UTC+7)'}catch{}
         }
-        elseif($payload -match '"resets_in_seconds"\s*:\s*(\d+)'){$reset="sau $($Matches[1]) giây theo phản hồi dịch vụ (chưa có thời điểm tuyệt đối)"}
+        elseif($payload -match '"resets_in_seconds"\s*:\s*(\d+)'){$reset="in $($Matches[1]) s per the service response (no absolute time yet)"}
         $detail="[CAUSE:$cause] $kind"
         if($status){$detail+="; HTTP $status"}
         if($message){$detail+="; Message: $($message -replace '[\r\n]+',' ')"}

@@ -17,8 +17,8 @@ function Get-AiSettings([string]$ProjectRoot) {
 }
 
 function Set-AiSettings([string]$ProjectRoot, [string]$Model, [string]$Effort) {
-    if ($Model -and $Model -notmatch '^[\w./:-]{1,80}$') { throw 'Tên model không hợp lệ.' }
-    if ($Effort -and $script:AiEfforts -notcontains $Effort) { throw 'Mức suy nghĩ không hợp lệ.' }
+    if ($Model -and $Model -notmatch '^[\w./:-]{1,80}$') { throw 'Invalid model name.' }
+    if ($Effort -and $script:AiEfforts -notcontains $Effort) { throw 'Invalid reasoning level.' }
     $path = Get-SharedConfigPath (Join-Path $ProjectRoot 'workspace') 'ai-model.json'
     New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
     Write-FileAtomic $path (ConvertTo-Json -InputObject ([ordered]@{ model = $Model; effort = $Effort })) ([Text.UTF8Encoding]::new($false))
@@ -36,7 +36,7 @@ function Get-AiModels([string]$ProjectRoot = '') {
             $list = @(foreach ($m in @($catalog.models)) {
                     if ([string]$m.slug -notmatch '^[\w./:-]{1,80}$') { continue }
                     $name = [string]$(if ($m.display_name) { $m.display_name } else { $m.slug })
-                    if ($m.visibility -ne 'list') { $name += ' (ẩn)' }
+                    if ($m.visibility -ne 'list') { $name += ' (hidden)' }
                     [pscustomobject]@{ slug = [string]$m.slug; name = $name
                         efforts = @(@($m.supported_reasoning_levels) | ForEach-Object { [string]$_.effort } | Where-Object { $script:AiEfforts -contains $_ })
                         default_effort = [string]$m.default_reasoning_level }
@@ -63,10 +63,10 @@ function Get-AiModelSummary([string]$ProjectRoot) {
     $model = if ($chosen.model) { $chosen.model } else { & $read 'model' }
     $effort = if ($chosen.effort) { $chosen.effort } else { & $read 'model_reasoning_effort' }
     $provider = & $read 'model_provider'
-    $names = @{ low = 'thấp'; medium = 'vừa'; high = 'cao'; xhigh = 'rất cao'; max = 'tối đa'; ultra = 'siêu cao' }
-    $text = $(if ($model) { $model } else { 'model mặc định của Codex' })
-    if ($effort) { $text += " · suy nghĩ $(if ($names[$effort]) { $names[$effort] } else { $effort })" }
-    $text += $(if ($chosen.model -or $chosen.effort) { ' (chọn trong Cấu hình)' } else { ' (mặc định của Codex)' })
-    if ($provider -and $provider -ne 'openai') { $text += " · qua $provider" }
+    $names = @{ low = 'low'; medium = 'medium'; high = 'cao'; xhigh = 'extra high'; max = 'max'; ultra = 'ultra' }
+    $text = $(if ($model) { $model } else { 'Codex default model' })
+    if ($effort) { $text += " · reasoning $(if ($names[$effort]) { $names[$effort] } else { $effort })" }
+    $text += $(if ($chosen.model -or $chosen.effort) { ' (set in Settings)' } else { ' (Codex default)' })
+    if ($provider -and $provider -ne 'openai') { $text += " · via $provider" }
     return $text
 }

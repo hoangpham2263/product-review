@@ -7,7 +7,7 @@ const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 // ----- PNG decode: RGBA, 8 bits per channel -----
 export function decodePng(file) {
-  if (file.length < 8 || !file.subarray(0, 8).equals(SIGNATURE)) throw new Error("Không phải file PNG.");
+  if (file.length < 8 || !file.subarray(0, 8).equals(SIGNATURE)) throw new Error("Not a PNG file.");
   let pos = 8, head = null, palette = null, trns = null;
   const idat = [];
   while (pos + 12 <= file.length) {
@@ -21,14 +21,14 @@ export function decodePng(file) {
     else if (type === "IDAT") idat.push(data);
     else if (type === "IEND") break;
   }
-  if (!head) throw new Error("PNG thiếu IHDR.");
-  if (head.interlace) throw new Error("PNG xen kẽ (interlaced) chưa được hỗ trợ.");
+  if (!head) throw new Error("The PNG is missing IHDR.");
+  if (head.interlace) throw new Error("Interlaced PNG is not supported yet.");
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[head.color];
-  if (!channels || ![1, 2, 4, 8, 16].includes(head.depth)) throw new Error("Kiểu PNG này chưa được hỗ trợ.");
+  if (!channels || ![1, 2, 4, 8, 16].includes(head.depth)) throw new Error("This PNG type is not supported yet.");
   const { width, height, depth, color } = head;
   const bits = channels * depth, bpp = Math.max(1, Math.ceil(bits / 8)), stride = Math.ceil((width * bits) / 8);
   const raw = inflateSync(Buffer.concat(idat));
-  if (raw.length < height * (stride + 1)) throw new Error("PNG bị cắt ngang.");
+  if (raw.length < height * (stride + 1)) throw new Error("The PNG is truncated.");
   // undo the row filters
   const px = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
@@ -41,7 +41,7 @@ export function decodePng(file) {
       else if (filter === 2) v = x + b;
       else if (filter === 3) v = x + ((a + b) >> 1);
       else if (filter === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c); }
-      else throw new Error("PNG có kiểu lọc không hợp lệ.");
+      else throw new Error("The PNG has an invalid filter type.");
       px[row + i] = v & 255;
     }
   }
@@ -64,7 +64,7 @@ export function decodePng(file) {
       else if (color === 0) { const g = depth >= 8 ? sample(row, x) : Math.round((sample(row, x) * 255) / mask); out[o] = out[o + 1] = out[o + 2] = g; out[o + 3] = 255; }
       else {
         const i = sample(row, x);
-        if (!palette || i * 3 + 2 >= palette.length) throw new Error("PNG có màu ngoài bảng màu.");
+        if (!palette || i * 3 + 2 >= palette.length) throw new Error("The PNG has colors outside the palette.");
         out[o] = palette[i * 3]; out[o + 1] = palette[i * 3 + 1]; out[o + 2] = palette[i * 3 + 2];
         out[o + 3] = trns && i < trns.length ? trns[i] : 255;
       }

@@ -256,10 +256,10 @@ export async function main(argv) {
   if (o.maxAge > 0) links = links.filter((l) => !l.checked || now - l.checked > o.maxAge * 3600000);
   if (o.limit) links = links.slice(0, o.limit);
   const total = links.length;
-  if (!total) { emit({ type: "done", total: 0, resolved: 0, remaining: 0, blocked: "", text: "Không có link nào cần đọc." }); return 0; }
+  if (!total) { emit({ type: "done", total: 0, resolved: 0, remaining: 0, blocked: "", text: "No links need reading." }); return 0; }
   const results = new Map(), tabRef = { tab: null };
-  let done = 0; const tick = () => { done++; progress(done, total, `Đọc nhanh bằng API: ${done}/${total}…`); };
-  progress(0, total, `Đọc nhanh bằng API: 0/${total}…`, true);
+  let done = 0; const tick = () => { done++; progress(done, total, `Quick API read: ${done}/${total}…`); };
+  progress(0, total, `Quick API read: 0/${total}…`, true);
   const origin = new URL(project.site || ("https://" + project.host)).origin;
   try {
     let recipe = o.recon ? null : readJson(recipeFile);
@@ -282,20 +282,20 @@ export async function main(argv) {
     }
     const left = links.filter((l) => !results.has(l.url));
     if (left.length) await timed("html fallback", () => readHtml(origin, left, results, tabRef, tick));
-  } catch (e) { emit({ type: "note", text: "Đọc nhanh gặp lỗi: " + String(e.message || e).slice(0, 200) }); }
+  } catch (e) { emit({ type: "note", text: "Quick read hit an error: " + String(e.message || e).slice(0, 200) }); }
   finally { if (tabRef.tab) await tabRef.tab.browser.close().catch(() => {}); }
 
   const items = links.filter((l) => results.has(l.url)).map((l) => ({ url: l.url, count: results.get(l.url).count, rating: results.get(l.url).rating, source: results.get(l.url).source }));
   let saved = items.length, rejected = [];
   if (items.length && !o.dry) {
     const w = await timed("write", () => writeResults(project, o.project, items));
-    if (!w.ok) { emit({ type: "error", error: "Chưa lưu được số review: " + w.error }); return 1; }
+    if (!w.ok) { emit({ type: "error", error: "Could not save the review counts: " + w.error }); return 1; }
     saved = w.saved; rejected = w.rejected || [];
   }
   const savedUrls = new Set(items.map((i) => i.url)); for (const u of rejected) savedUrls.delete(u);
   const remaining = links.filter((l) => !savedUrls.has(l.url)).map((l) => l.url);
   if (!o.dry) { if (remaining.length) writeJson(remFile, remaining); }
-  const text = `Xong: ${saved}/${total}, ${remaining.length} cần agent` + (state.blocked ? ` (dừng nhẹ vì ${state.blocked})` : "");
+  const text = `Done: ${saved}/${total}, ${remaining.length} need the agent` + (state.blocked ? ` (stopped gently because ${state.blocked})` : "");
   progress(saved, total, text, true);
   emit({ type: "done", total, resolved: saved, remaining: remaining.length, remaining_links: o.dry ? remaining : undefined, blocked: state.blocked, text, ms: Date.now() - t0, dry: o.dry });
   if (o.dry) for (const [u, v] of results) emit({ type: "item", url: u, ...v });

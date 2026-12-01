@@ -54,7 +54,7 @@ const light = {
   },
 };
 // A 409 for the light runner: when the image job's workers hold it, say so.
-const lightBusyText = (base) => (jobActive() ? "Lượt tạo ảnh nhiều pha đang dùng các worker nhẹ (ngữ cảnh / review): chờ worker xong rồi chạy." : base);
+const lightBusyText = (base) => (jobActive() ? "A multi-phase image run is using light workers (context / review): wait for the workers to finish, then run." : base);
 const clampThreads = (v, fallback = 1) => { const n = Math.round(Number(v)); return Number.isInteger(n) ? Math.min(4, Math.max(1, n)) : fallback; };
 const savedThreads = () => { try { return clampThreads(readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}).threads, 1); } catch { return 1; } };
 // ----- Image + review run in PHASES when Luồng N > 1 -----
@@ -112,8 +112,8 @@ function activeRunLinks() {
   if (!links.length) links = start && start.length ? start : textLines(join(workspace, "urls.txt"));
   return { active: true, run: dir ? basename(dir) : "", kind, flow, links: [...new Set(links)] };
 }
-const FLOW_LIVE_WHY = "Đang chạy — lượt đang chạy đọc lựa chọn này ở mỗi lần gửi Flow (nhịp gửi theo Chrome profile): dừng lượt chạy hoặc chờ xong rồi đổi.";
-const RUN_LINK_WHY = "Sản phẩm này đang được lượt chạy dùng: chờ lượt chạy xong hoặc bấm Dừng rồi sửa.";
+const FLOW_LIVE_WHY = "Running — the current run reads this choice on every Flow submit (pacing per Chrome profile): stop the run or wait for it to finish, then change it.";
+const RUN_LINK_WHY = "The current run is using this product: wait for the run to finish or click Stop, then edit.";
 // Guards of the window's queue / review calls (POST /api/rpc) while a run goes: only the part that touches the active run is refused or kept; the rest goes through.
 // Returns { error } (409), or { args, warning } to forward.
 function guardRpc(cmd, args) {
@@ -128,32 +128,32 @@ function guardRpc(cmd, args) {
     const given = Array.isArray(args && args.urls) ? args.urls.map((u) => String(u || "")) : [], have = new Set(given.map(normLink));
     const keep = [...new Set(inFile.filter((u) => mine.has(normLink(u)) && !have.has(normLink(u))))];
     if (!keep.length) return { args };
-    return { args: { ...args, urls: [...given, ...keep] }, warning: `Đã giữ lại ${keep.length} link đang được lượt chạy dùng: chỉ xóa được khi lượt chạy xong hoặc đã dừng.` };
+    return { args: { ...args, urls: [...given, ...keep] }, warning: `Kept ${keep.length} links used by the current run: they can only be cleared once the run finishes or is stopped.` };
   }
   // Duyệt & xuất file: the run that is still going is reviewed and exported once it has finished; every other run stays usable.
   if (!act.run) return { args };
   const batches = cmd === "reviewDecide" ? [args && args.batch] : Array.isArray(args && args.batches) ? args.batches : [args && args.batches];
-  if (batches.some((b) => b && basename(String(b).replace(/[\\/]+$/, "")) === act.run)) return { error: "Lượt " + act.run + " đang chạy: duyệt và xuất file khi lượt chạy xong." };
+  if (batches.some((b) => b && basename(String(b).replace(/[\\/]+$/, "")) === act.run)) return { error: "Run " + act.run + " is running: review and export once the run finishes." };
   return { args };
 }
 // Items the context workers have not made yet (the marker flow-brief reads: CONTEXT_PENDING). Rewritten every tick (the CLI ignores a marker older than 2 minutes); [] once they are done.
 const CTX_FIRST_GROUP = 3;
 function markCtxPending(j) { try { const ids = j.ctxDone ? [] : jobIds(j.run).filter((id) => !hasCtx(j.run, id) && !hasImg(j.run, id)); writeFileSync(join(runDirOf(j.run), "ctx-pending.json"), JSON.stringify(ids)); } catch { /* best effort */ } }
-function jobLog(j, text) { j.lines.push(new Date().toTimeString().slice(0, 8) + " [Tạo ảnh & review] " + text); if (j.lines.length > 200) j.lines.shift(); j.text = text; }
+function jobLog(j, text) { j.lines.push(new Date().toTimeString().slice(0, 8) + " [Images & reviews] " + text); if (j.lines.length > 200) j.lines.shift(); j.text = text; }
 function runAgentCli(args, timeout = 240000) {
   return new Promise((resolveCli) => execFile(PWSH, psFile(join(root, "src", "agent.ps1"), args), { cwd: root, env: toolEnv, timeout, windowsHide: true, encoding: "utf8" }, (err, out, stderr) => {
     let r = null; try { r = JSON.parse(String(out || "").trim().split(String.fromCharCode(10)).pop()); } catch { /* below */ }
-    resolveCli(r || { ok: false, error: cliFailure(err, stderr, timeout, "Lệnh của lượt (agent.ps1 " + String(args[0] || "") + ")") });
+    resolveCli(r || { ok: false, error: cliFailure(err, stderr, timeout, "Run command (agent.ps1 " + String(args[0] || "") + ")") });
   }));
 }
 // Viết review: auto = the image agent writes the reviews itself (and Codex is the text AI of the Codex run); an explicit AI writes them AFTER the images exist, run by the app.
 const reviewAiOf = () => { try { const s = readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}); return ["codex", "claude", "antigravity"].includes(s.reviewAi) ? s.reviewAi : "auto"; } catch { return "auto"; } };
 const REVIEW_AI_NAME = { codex: "Codex", claude: "Claude", antigravity: "Antigravity" };
 function startImgJob(run, threads, agentName, labelAi = agentName, reviewAi = "auto") {
-  imgJob = { run, n: clampThreads(threads), phase: "prepare", started: Date.now(), lines: [], text: "Đang chuẩn bị…", agent: agentName, label_ai: labelAi, reviewAi, stopped: false, busy: false,
+  imgJob = { run, n: clampThreads(threads), phase: "prepare", started: Date.now(), lines: [], text: "Preparing…", agent: agentName, label_ai: labelAi, reviewAi, stopped: false, busy: false,
     claimed: new Set(), revTries: {}, active: 0, finTried: new Set(), finNext: {}, finTries: {}, finBusy: false, finFailed: 0, workerBatch: null, launches: 0, noProgress: 0, lastHave: 0, imagesDone: false, fatal: "", imageError: "", imageIssue: "" };
   jobFinal = null;
-  jobLog(imgJob, "Chia việc " + imgJob.n + " luồng: ngữ cảnh → tạo ảnh (review và hoàn tất chạy song song ngay khi có ảnh)");
+  jobLog(imgJob, "Split work into " + imgJob.n + " threads: context → images (review and finish run in parallel as soon as an image is ready)");
   jobTimer = jobTimer || setInterval(() => { jobTick().catch(() => {}); }, 2000);
   setImmediate(() => jobTick().catch(() => {}));
 }
@@ -187,8 +187,8 @@ async function runCliPatient(j, args, short, timeout) {
   let noted = false, r;
   for (let i = 0; i < 8 && !j.stopped; i++) {
     r = await runAgentCli(args, timeout);
-    if (r.ok || !(r.cause === "LOCK_BUSY" || /LOCK_BUSY|worker khác/.test(String(r.error || "")))) return r;
-    if (!noted) { noted = true; jobLog(j, "⚠ Mục " + short + ": đợi worker khác ghi, thử lại"); }
+    if (r.ok || !(r.cause === "LOCK_BUSY" || /LOCK_BUSY|worker khác|another worker/.test(String(r.error || "")))) return r;
+    if (!noted) { noted = true; jobLog(j, "⚠ Item " + short + ": waiting for another worker to write, retrying"); }
     await new Promise((x) => setTimeout(x, 1500 + Math.random() * 2500));
   }
   return r;
@@ -198,14 +198,14 @@ async function runCliPatient(j, args, short, timeout) {
 async function autoReviewItem(j, id) {
   const ai = j.reviewAi, name = REVIEW_AI_NAME[ai], short = (id.match(/^\d+/) || [id])[0];
   const b = await runCliPatient(j, ["review-brief", "-Run", j.run, "-Item", id], short);
-  if (!b.ok) { jobLog(j, "Mục " + short + ": chưa lập được đề review (" + String(b.error || "").slice(0, 100) + ")"); return; }
+  if (!b.ok) { jobLog(j, "Item " + short + ": could not build the review brief (" + String(b.error || "").slice(0, 100) + ")"); return; }
   let extra = "";
   for (let attempt = 1; attempt <= 4 && !j.fatal && !j.stopped; attempt++) {
     const out = join(workspace, "tmp", "rv-" + j.run + "-" + id + ".txt"); shardFiles.push(out);
     const d = await runAgentCli(["ai-draft", "-Run", j.run, "-Item", id, "-Backend", ai, "-File", out, ...(extra ? ["-Text", extra] : [])], 900000);
     if (!d.ok) {
-      if (/QUOTA|AUTH/.test(String(d.cause || "")) || /quota|exhausted|sign in/i.test(String(d.error || ""))) { j.fatal = name + " không viết được (" + String(d.cause || d.error || "").slice(0, 120) + "). Chọn AI khác cho Viết review rồi Chạy tiếp."; jobLog(j, j.fatal); }
-      else jobLog(j, "Mục " + short + ": " + name + " lỗi (" + String(d.error || d.cause || "").slice(0, 100) + ")");
+      if (/QUOTA|AUTH/.test(String(d.cause || "")) || /quota|exhausted|sign in/i.test(String(d.error || ""))) { j.fatal = name + " could not write (" + String(d.cause || d.error || "").slice(0, 120) + "). Pick another AI for Review writing, then Resume."; jobLog(j, j.fatal); }
+      else jobLog(j, "Item " + short + ": " + name + " failed (" + String(d.error || d.cause || "").slice(0, 100) + ")");
       return;
     }
     const w = await runCliPatient(j, ["write-review", "-Run", j.run, "-Item", id, "-File", out], short);
@@ -223,15 +223,15 @@ function pumpReviews(j, draining) {
   if (j.reviewAi !== "auto") {
     while (j.active < j.n && ready.length) {
       const id = ready.shift(); j.claimed.add(id); j.revTries[id] = (j.revTries[id] || 0) + 1; j.active++;
-      if (!j.reviewLogged) { j.reviewLogged = true; jobLog(j, "Review bằng " + REVIEW_AI_NAME[j.reviewAi] + ": bắt đầu ngay khi có ảnh, " + j.n + " luồng"); }
+      if (!j.reviewLogged) { j.reviewLogged = true; jobLog(j, "Review with " + REVIEW_AI_NAME[j.reviewAi] + ": starts as soon as an image is ready, " + j.n + " threads"); }
       autoReviewItem(j, id).catch(() => {}).finally(() => { j.active--; j.claimed.delete(id); });
     }
   } else if (!lightPool.some((r) => r.isActive()) && (draining || ready.length >= Math.max(2, j.n))) {
     const r = startPhaseWorkers(j, "rev", ready);
-    if (!r.ok) { jobLog(j, "Chưa khởi động được worker review: " + String(r.error || "").slice(0, 100)); for (const id of ready) j.revTries[id] = 9; return; }
+    if (!r.ok) { jobLog(j, "Could not start the review worker: " + String(r.error || "").slice(0, 100)); for (const id of ready) j.revTries[id] = 9; return; }
     for (const id of ready) { j.claimed.add(id); j.revTries[id] = (j.revTries[id] || 0) + 1; }
     j.workerBatch = ready.slice();
-    jobLog(j, "Review: " + ready.length + " mục chia " + r.workers + " luồng (song song với tạo ảnh)");
+    jobLog(j, "Review: " + ready.length + " items split across " + r.workers + " threads (in parallel with image generation)");
   }
 }
 // finish (the results upload) per item as soon as image + review exist: one at a time, never blocking the tick.
@@ -251,8 +251,8 @@ async function pumpFinish(j) {
       if (r.ok) { j.finTried.add(id); continue; }
       const transient = r.cause === "RESULT_UPLOAD" || /HTTP 0|network|timed? ?out|ECONN|fetch failed|connection/i.test(String(r.error || ""));
       const n = (j.finTries[id] || 0) + 1; j.finTries[id] = n;
-      if (transient && n <= FIN_WAITS.length) { const wait = FIN_WAITS[n - 1]; j.finNext[id] = Date.now() + wait; jobLog(j, "⚠ Mục " + short + ": tải kết quả lên kho chưa được (mạng?), tự thử lại lần " + n + "/" + FIN_WAITS.length + " sau " + Math.round(wait / 1000) + " giây"); }
-      else { j.finTried.add(id); j.finFailed++; jobLog(j, "Mục " + short + " chưa tải lên kho: " + String(r.error || r.cause || "").slice(0, 160)); }
+      if (transient && n <= FIN_WAITS.length) { const wait = FIN_WAITS[n - 1]; j.finNext[id] = Date.now() + wait; jobLog(j, "⚠ Item " + short + ": could not upload results to the results repo (network?), retrying automatically, attempt " + n + "/" + FIN_WAITS.length + " in " + Math.round(wait / 1000) + " s"); }
+      else { j.finTried.add(id); j.finFailed++; jobLog(j, "Item " + short + " not uploaded to the results repo: " + String(r.error || r.cause || "").slice(0, 160)); }
     }
   } finally { j.finBusy = false; }
 }
@@ -264,7 +264,7 @@ async function jobTick() {
     if (j.stopped) return finishJob("stopped");
     if (j.phase === "prepare") {
       const r = await runAgentCli(["prepare", "-Run", j.run]);
-      if (!r.ok) return finishJob("failed", r.error || "Chưa lập được danh sách mục của lượt.");
+      if (!r.ok) return finishJob("failed", r.error || "Could not build the run's item list.");
       j.phase = j.n > 1 ? "ctx-next" : "images";  // Luồng 1: the image agent does the context itself
     }
     if (j.phase === "context") {
@@ -273,14 +273,14 @@ async function jobTick() {
       if (lightPool.some((r) => r.isActive())) {
         markCtxPending(j);
         if (!jobIds(j.run).filter((id) => !hasImg(j.run, id)).slice(0, CTX_FIRST_GROUP).every((id) => hasCtx(j.run, id))) return;
-        j.ctxOverlap = true; jobLog(j, "Ngữ cảnh của nhóm đầu đã xong: bắt đầu tạo ảnh, ngữ cảnh các mục sau vẫn chạy song song");
+        j.ctxOverlap = true; jobLog(j, "Context of the first group is done: image generation starts, context of the later items keeps running in parallel");
       } else j.ctxDone = true;
       j.phase = "images";
     }
     if (j.phase === "ctx-next") {
       const need = jobIds(j.run).filter((id) => !hasCtx(j.run, id) && !hasImg(j.run, id));
       if (!need.length) j.phase = "images";
-      else { const r = startPhaseWorkers(j, "ctx", need); if (!r.ok) return finishJob("failed", r.error); j.phase = "context"; jobLog(j, "Ngữ cảnh: " + need.length + " mục chia " + r.workers + " luồng"); return; }
+      else { const r = startPhaseWorkers(j, "ctx", need); if (!r.ok) return finishJob("failed", r.error); j.phase = "context"; jobLog(j, "Context: " + need.length + " items split across " + r.workers + " threads"); return; }
     }
     if (j.phase === "images") {
       // reviews and finish follow the images live
@@ -293,20 +293,20 @@ async function jobTick() {
         // the image agent has exited: stopped, a real error, or "done": done with images still missing means it quit early (e.g. after one group) -> run it again for the rest
         const st = agentRunner.status();
         if (st.status === "stopped") return finishJob("stopped");
-        // "0/N mục hoàn tất: không có ảnh nào được tạo" is the agent giving up WITHOUT a real error (e.g. it believed the list was empty): relaunch it like an early exit
-        if (st.status === "failed" && !/^\d+\/\d+ mục hoàn tất/.test(String(st.error || ""))) { j.imageError = st.error || "Lượt tạo ảnh lỗi"; j.imagesDone = true; }
+        // "0/N items finished: no image was created" is the agent giving up WITHOUT a real error (e.g. it believed the list was empty): relaunch it like an early exit
+        if (st.status === "failed" && !/^\d+\/\d+ items finished/.test(String(st.error || ""))) { j.imageError = st.error || "The image run failed"; j.imagesDone = true; }
         else {
           if (j.ctxOverlap && !j.ctxDone && missing && have <= j.lastHave) return; // exited with nothing done while contexts are still coming: wait for them, do not burn a launch
           j.noProgress = have > j.lastHave ? 0 : j.noProgress + 1;
           if (!missing) j.imagesDone = true;
-          else if (j.noProgress >= 2 || j.launches >= 6) { j.imageIssue = missing + " mục chưa có ảnh (đã chạy lại " + (j.launches - 1) + " lần)"; j.imagesDone = true; }
+          else if (j.noProgress >= 2 || j.launches >= 6) { j.imageIssue = missing + " items still have no image (rerun " + (j.launches - 1) + " times)"; j.imagesDone = true; }
         }
       } else if (!missing) j.imagesDone = true;
       if (!j.imagesDone) {
         const r = agentRunner.start({ run: j.run, mode: "flow", phased: j.n > 1 ? true : "review" });
         if (!r.ok) return finishJob("failed", r.error);
         j.launches++; j.lastHave = have;
-        jobLog(j, j.launches === 1 ? "Tạo ảnh" : "Tạo ảnh: còn " + missing + " mục, chạy tiếp (lần " + j.launches + ")");
+        jobLog(j, j.launches === 1 ? "Images" : "Images: " + missing + " items left, resuming (attempt " + j.launches + ")");
         return;
       }
       j.phase = "drain";
@@ -324,9 +324,9 @@ async function jobTick() {
       if (j.imageError) return finishJob("failed", j.imageError);
       if (j.imageIssue) return finishJob("failed", j.imageIssue);
       const uploadPending = ids.filter((id) => !hasGaveUp(j.run, id) && hasImg(j.run, id) && hasRev(j.run, id) && !done.has(id)).length;
-      if (open && open === uploadPending) return finishJob("done", "Xong, nhưng " + uploadPending + " mục chưa tải lên kho: bấm Chạy tiếp");
-      if (open) return finishJob("failed", open + " mục chưa hoàn tất (xem log)");
-      return finishJob("done", gaveUp ? gaveUp + " mục không tạo được ảnh (bị từ chối hoặc lỗi)" : "");
+      if (open && open === uploadPending) return finishJob("done", "Done, but " + uploadPending + " items not uploaded to the results repo: click Resume");
+      if (open) return finishJob("failed", open + " items not finished (see the log)");
+      return finishJob("done", gaveUp ? gaveUp + " items could not generate an image (refused or failed)" : "");
     }
   } finally { j.busy = false; }
 }
@@ -367,7 +367,7 @@ const agent = {
 // urls = null (index): the shards split the library photos by a stable hash (-Shard k/n). threads 1 = exactly the old single run.
 function startLightShards({ mode, project, options, threads = 1, urls = null, tag = "" }) {
   let n = clampThreads(threads);
-  if (urls && !urls.length) return { ok: false, status: 409, error: "Không còn sản phẩm nào để xử lý (đã thêm, đã chuẩn bị hoặc không khớp bộ lọc)." };
+  if (urls && !urls.length) return { ok: false, status: 409, error: "No products left to process (already added, prepared, or not matching the filter)." };
   if (urls) n = Math.min(n, urls.length);
   const stamp = newRunId().slice(6);
   if (n <= 1 || lightPool.some((r) => r.isActive())) return lightPool[0].start({ run: (tag || mode) + "-" + stamp, mode, project, options });
@@ -385,7 +385,7 @@ function startLightShards({ mode, project, options, threads = 1, urls = null, ta
     if (!r.ok) { for (const x of started) x.stop(); return r; }
     started.push(runner); if (!started.first) started.first = r;
   }
-  return started.first || { ok: false, status: 409, error: "Không còn sản phẩm nào để xử lý." };
+  return started.first || { ok: false, status: 409, error: "No products left to process." };
 }
 // Quét web: the project of a run is the one whose session.json names the run (src/scan.ps1 start -Run); older scans keep a scan.json.
 // Paths use "/" for the window.
@@ -428,8 +428,8 @@ function logFile(name) {
 function logError(where, text) {
   try { appendFileSync(logFile("app-errors.log"), `[${new Date().toISOString()}] ${where}\n  ${String(text).trim().replace(/\n/g, "\n  ")}\n\n`); } catch {}
 }
-process.on("uncaughtException", (e) => { logError("Máy chủ Mac", e.stack || e); process.exit(1); });
-process.on("unhandledRejection", (e) => logError("Máy chủ Mac", e?.stack || e));
+process.on("uncaughtException", (e) => { logError("Mac server", e.stack || e); process.exit(1); });
+process.on("unhandledRejection", (e) => logError("Mac server", e?.stack || e));
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon" };
 
@@ -448,7 +448,7 @@ function startRpc() {
   });
   rpcProc.stderr.on("data", (d) => { try { appendFileSync(logFile("mac-rpc.err.log"), d); } catch {} });
   rpcProc.on("exit", () => {
-    for (const job of waiting.values()) job.reject(new Error("PowerShell đã dừng."));
+    for (const job of waiting.values()) job.reject(new Error("PowerShell stopped."));
     waiting.clear();
     rpcProc = null;
   });
@@ -472,7 +472,7 @@ async function receive(line) {
   run.events.push(event);
 }
 async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
-  if (run.proc || agent.isActive()) throw new Error("Đang chạy.");
+  if (run.proc || agent.isActive()) throw new Error("Running.");
   await mkdir(logs, { recursive: true });
   const stamp = Date.now();
   Object.assign(run, { events: [], index: 0, stopped: false, exitCode: null, resultFolder: "", done: false,
@@ -582,11 +582,11 @@ function orderStatus() {
 function orderLine() {
   if (!queueOrder) return "";
   const added = orderAdded(), o2 = queueOrder, rest = Math.max(0, o2.total - added);
-  return "Hàng chờ: đã thêm " + added + "/" + o2.total + " (" + o2.fromPrepared + " từ kho chuẩn bị" + (o2.state === "claude" ? ", " + rest + " " + queueAiName() + " đang chọn thêm" : o2.state === "waiting" ? ", " + rest + " đợi lượt Chuẩn bị trước thêm vào kho" : "") + ")";
+  return "Queue: added " + added + "/" + o2.total + " (" + o2.fromPrepared + " from the prepared store" + (o2.state === "claude" ? ", " + rest + " " + queueAiName() + " still being picked" : o2.state === "waiting" ? ", " + rest + " waiting for Prepare ahead to add to the store" : "") + ")";
 }
 function finishOrder(state, message = "") {
   if (!queueOrder) return;
-  queueOrder.state = state; queueOrder.active = false; queueOrder.message = message || (state === "done" ? "Đã thêm đủ." : "");
+  queueOrder.state = state; queueOrder.active = false; queueOrder.message = message || (state === "done" ? "Everything has been added." : "");
   if (queueOrderTimer) { clearInterval(queueOrderTimer); queueOrderTimer = null; }
 }
 async function startOrderClaude(need) {
@@ -624,12 +624,12 @@ async function orderTick() {
       if (!light.isActive()) {
         // the prep run ended: whatever is still missing goes to Claude now (or the order ends when nothing is left to queue)
         const rest = o2.total - orderAdded();
-        if (!(await productsLeft(o2.project, o2.scenes, o2.filters))) return finishOrder("done", "Không còn sản phẩm nào để thêm: đã thêm " + orderAdded() + "/" + o2.total + ".");
+        if (!(await productsLeft(o2.project, o2.scenes, o2.filters))) return finishOrder("done", "No products left to add: added " + orderAdded() + "/" + o2.total + ".");
         const r = await startOrderClaude(rest);
-        if (!r.ok) return finishOrder("stopped", r.error || "Chưa chạy được " + queueAiName() + ".");
+        if (!r.ok) return finishOrder("stopped", r.error || "Could not run " + queueAiName() + ".");
       }
     } else if (o2.state === "claude" && !light.isActive()) {
-      return finishOrder(orderAdded() >= o2.total ? "done" : "stopped", orderAdded() >= o2.total ? "" : "Lượt " + queueAiName() + " kết thúc khi còn thiếu " + (o2.total - orderAdded()) + " sản phẩm.");
+      return finishOrder(orderAdded() >= o2.total ? "done" : "stopped", orderAdded() >= o2.total ? "" : "Run " + queueAiName() + " ended with " + (o2.total - orderAdded()) + " products still missing.");
     }
   } finally { o2.busy = false; }
 }
@@ -638,7 +638,7 @@ async function orderTick() {
 const clock = (sec) => String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
 const rj = (f) => { try { return readJsonFile(f); } catch { return {}; } };
 const stampMs = (t) => { const x = Date.parse(String(t || "")); return Number.isFinite(x) ? x : 0; };
-const eta = (st, done, total) => { const el = st.elapsed_s || 0; if (done < 3 || total <= done || el < 30) return ""; const min = Math.max(1, Math.round(((total - done) * (el / done)) / 60)); return " · còn ~" + min + " phút"; };
+const eta = (st, done, total) => { const el = st.elapsed_s || 0; if (done < 3 || total <= done || el < 30) return ""; const min = Math.max(1, Math.round(((total - done) * (el / done)) / 60)); return " · about " + min + " min left"; };
 let prepMeta = null, indexMeta = null, shardFiles = [];
 function productRows(id) {
   const out = [];
@@ -651,7 +651,7 @@ function productRows(id) {
 }
 function progressOf(st) {
   if (!st || !st.mode || !st.run_id) return null;
-  const t = clock(st.elapsed_s || 0), shards = st.shards > 1 ? " · " + st.shards + " luồng" : "", started = stampMs(st.started);
+  const t = clock(st.elapsed_s || 0), shards = st.shards > 1 ? " · " + st.shards + " threads" : "", started = stampMs(st.started);
   try {
     if (st.mode === "flow") {
       const dir = join(workspace, "output", st.run_id), j = rj(join(dir, "agent-items.json"));
@@ -664,8 +664,8 @@ function progressOf(st) {
       const res = rj(join(dir, "results.json")), rows = Array.isArray(res) ? res : [];
       const fin = ids.filter((id) => rows.some((r) => String(r.photo_path || "").replace(/\\/g, "/").split("/").pop().replace(/\.[^.]+$/, "") === id)).length;
       const cur = ids.find((id) => !has(join(dir, "images", id + ".png"))) || ids.find((id) => !has(join(dir, "logs", id + "-review.txt")) && !has(join(dir, "logs", id + "-agent-review.json")));
-      const curText = cur && st.active ? " · Mục " + (String(cur).match(/^\d+/) || [cur])[0] : "";
-      return { nums: { img, rev, fin, n, ctx: ctxN }, done: ctxN + img + rev, total: 3 * n, label: "Ngữ cảnh " + ctxN + "/" + n + " · Ảnh " + img + "/" + n + " · Review" + (reviewAiOf() !== "auto" ? " (" + REVIEW_AI_NAME[reviewAiOf()] + ")" : "") + " " + rev + "/" + n + " · Hoàn tất " + fin + "/" + n + " · " + t + curText + eta(st, fin, n) };
+      const curText = cur && st.active ? " · Item " + (String(cur).match(/^\d+/) || [cur])[0] : "";
+      return { nums: { img, rev, fin, n, ctx: ctxN }, done: ctxN + img + rev, total: 3 * n, label: "Context " + ctxN + "/" + n + " · Images " + img + "/" + n + " · Review" + (reviewAiOf() !== "auto" ? " (" + REVIEW_AI_NAME[reviewAiOf()] + ")" : "") + " " + rev + "/" + n + " · Finished " + fin + "/" + n + " · " + t + curText + eta(st, fin, n) };
     }
     if (st.mode === "scan") {
       const sc = scanOfRun(st.run_id);
@@ -673,25 +673,25 @@ function progressOf(st) {
       let total = 0;
       try { const mf = join(sc.dir, "menu.json"); if (statSync(mf).mtimeMs >= started - 3000) { const m = rj(mf); total = Array.isArray(m) ? m.length : 0; } } catch {}
       const session = rj(join(sc.dir, "session.json")), done = Object.keys(session.added || {}).length;
-      return { nums: { done, total, found: sc.added || 0 }, done, total, label: total ? "Danh mục " + Math.min(done, total) + "/" + total + " · " + (sc.added || 0) + " sản phẩm · " + t + eta(st, done, total) : "Đang đọc menu · " + t };
+      return { nums: { done, total, found: sc.added || 0 }, done, total, label: total ? "Collections " + Math.min(done, total) + "/" + total + " · " + (sc.added || 0) + " products · " + t + eta(st, done, total) : "Reading the menu · " + t };
     }
     if (st.mode === "reviews") {
       const rows = productRows(st.project), total = rows.length, done = rows.filter((r) => stampMs(r.checked) >= started - 1000).length;
-      return { nums: { done, total }, done, total, label: "Đã kiểm tra " + done + "/" + total + " link · " + t + eta(st, done, total) };
+      return { nums: { done, total }, done, total, label: "Checked " + done + "/" + total + " links · " + t + eta(st, done, total) };
     }
     if (st.mode === "queue" && queueOrder && queueOrder.project === st.project) {
       const done = orderAdded();
-      return { nums: { done, total: queueOrder.total }, done, total: queueOrder.total, label: "Hàng chờ: đã thêm " + done + "/" + queueOrder.total + shards + " · " + t + eta(st, done, queueOrder.total) };
+      return { nums: { done, total: queueOrder.total }, done, total: queueOrder.total, label: "Queue: added " + done + "/" + queueOrder.total + shards + " · " + t + eta(st, done, queueOrder.total) };
     }
     if (st.mode === "prep" && prepMeta && prepMeta.project === st.project) {
       let done = 0;
       try { const lines = readFileSync(join(sharedWs, "projects", st.project, "prepared.csv"), "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim()); const head = csvCells(lines[0]), at = head.indexOf("prepared_at"); for (const l of lines.slice(1)) if (at >= 0 && stampMs(csvCells(l)[at]) >= prepMeta.startedMs - 1000) done++; } catch {}
-      return { nums: { done, total: prepMeta.total }, done, total: prepMeta.total, label: "Chuẩn bị trước: " + done + (prepMeta.total ? "/" + prepMeta.total : " sản phẩm") + shards + " · " + t + (prepMeta.total ? eta(st, done, prepMeta.total) : "") };
+      return { nums: { done, total: prepMeta.total }, done, total: prepMeta.total, label: "Prepare ahead: " + done + (prepMeta.total ? "/" + prepMeta.total : " products") + shards + " · " + t + (prepMeta.total ? eta(st, done, prepMeta.total) : "") };
     }
     if (st.mode === "index" && indexMeta) {
       let n = 0; try { n = Object.keys(rj(join(sharedWs, "source-photos", "scene-index.json"))).length; } catch {}
       const done = Math.max(0, n - indexMeta.base);
-      return { nums: { done }, done, total: 0, label: "Gắn nhãn kho ảnh: +" + done + " ảnh" + shards + " · " + t };
+      return { nums: { done }, done, total: 0, label: "Tag image library: +" + done + " images" + shards + " · " + t };
     }
   } catch {}
   return null;
@@ -714,7 +714,7 @@ function runInfo(name) {
   const urls = items.map((x) => x.url).filter(Boolean), counts = {};
   for (const u of urls) { const h = hostOf(u); if (h) counts[h] = (counts[h] || 0) + 1; }
   const hosts = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
-  info.host = hosts[0] ? hosts[0] + (hosts.length > 1 ? " +" + (hosts.length - 1) + " site khác" : "") : "";
+  info.host = hosts[0] ? hosts[0] + (hosts.length > 1 ? " +" + (hosts.length - 1) + " other sites" : "") : "";
   info.links = new Set(urls).size; info.items = items.length;
   // Older runs (lan-N, review runs) have no agent-items.json: the site comes from their link list, the size from results.json.
   info.site = hosts[0] || "";
@@ -724,13 +724,13 @@ function runInfo(name) {
     info.site = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0] || "";
   }
   const lan = name.match(/-(lan-\d+)$/);
-  info.short = lan ? "Lượt cũ " + lan[1] : "";
+  info.short = lan ? "Previous run " + lan[1] : "";
   info.handles = [...new Set(items.map((x) => x.handle || String(x.url || "").split("/").filter(Boolean).pop()).filter(Boolean))].slice(0, 3);
   const d = startOfRun(name, dir);
   if (d) info.when = dmHm(d);
   if (d) { info.started =d.toISOString(); info.day = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
-  const sess = session && self && self.stt ? "Phiên #" + self.stt : "";
-  const parts = [info.host || name, d ? dmHm(d) : "", info.items ? info.links + " link / " + info.items + " mục" : "", sess].filter(Boolean);
+  const sess = session && self && self.stt ? "Session #" + self.stt : "";
+  const parts = [info.host || name, d ? dmHm(d) : "", info.items ? info.links + " links / " + info.items + " items" : "", sess].filter(Boolean);
   info.label = info.host || d ? parts.join(" · ") : name;
   info.where = [info.host, info.links ? info.links + " link" : ""].filter(Boolean).join(" · ");
   return info;
@@ -748,25 +748,25 @@ const humanError = (e) => String(e || "").replace(/\[CAUSE:[A-Z_]+\]\s*/g, "").r
 function resultOf(st) {
   if (!st || !st.status || st.status === "idle" || st.status === "running" || st.active) return null;
   const pr = progressOf(st), nm = (pr && pr.nums) || {}, sec = st.elapsed_s || 0;
-  const dur = sec < 90 ? Math.max(1, sec) + " giây" : Math.round(sec / 60) + " phút";
+  const dur = sec < 90 ? Math.max(1, sec) + " s" : Math.round(sec / 60) + " min left";
   let level = st.status === "done" ? "ok" : st.status === "stopped" ? "warn" : "error", body = "";
   switch (st.mode) {
-    case "flow": body = nm.n ? (level === "ok" ? nm.img + "/" + nm.n + " ảnh · " + nm.rev + " review" : "ảnh " + nm.img + "/" + nm.n + " · review " + nm.rev + "/" + nm.n) : ""; if (level === "ok" && nm.n && nm.img < nm.n) level = "warn"; break;
-    case "scan": body = nm.total !== undefined ? (level === "ok" ? "Quét: " + nm.found + " sản phẩm / " + nm.done + " danh mục" : "Quét " + nm.done + "/" + nm.total + " danh mục") : ""; break;
-    case "reviews": body = nm.total !== undefined ? (level === "ok" ? "Review: " + nm.done + " link đã kiểm tra" : "Review " + nm.done + "/" + nm.total) : ""; break;
-    case "queue": body = nm.total !== undefined ? "Thêm vào hàng chờ " + nm.done + "/" + nm.total : "Thêm vào hàng chờ"; if (level === "ok" && nm.total && nm.done < nm.total) level = "warn"; break;
-    case "prep": body = nm.done !== undefined ? "Chuẩn bị " + nm.done + (nm.total && level !== "ok" ? "/" + nm.total : "") + " sản phẩm" : "Chuẩn bị trước"; break;
-    case "index": body = nm.done !== undefined ? "Gắn nhãn +" + nm.done + " ảnh" : "Gắn nhãn kho ảnh"; break;
+    case "flow": body = nm.n ? (level === "ok" ? nm.img + "/" + nm.n + " images · " + nm.rev + " review" : "images " + nm.img + "/" + nm.n + " · review " + nm.rev + "/" + nm.n) : ""; if (level === "ok" && nm.n && nm.img < nm.n) level = "warn"; break;
+    case "scan": body = nm.total !== undefined ? (level === "ok" ? "Scan: " + nm.found + " products / " + nm.done + " collections" : "Scan " + nm.done + "/" + nm.total + " collections") : ""; break;
+    case "reviews": body = nm.total !== undefined ? (level === "ok" ? "Review: " + nm.done + " links checked" : "Review " + nm.done + "/" + nm.total) : ""; break;
+    case "queue": body = nm.total !== undefined ? "Add to queue " + nm.done + "/" + nm.total : "Add to queue"; if (level === "ok" && nm.total && nm.done < nm.total) level = "warn"; break;
+    case "prep": body = nm.done !== undefined ? "Prepare " + nm.done + (nm.total && level !== "ok" ? "/" + nm.total : "") + " products" : "Prepare ahead"; break;
+    case "index": body = nm.done !== undefined ? "Tagging +" + nm.done + " images" : "Tag image library"; break;
     default: body = "";
   }
-  if (st.status === "done" && /chưa tải lên kho/.test(String(st.error || ""))) return { level: "warn", text: humanError(st.error), where: runWhere(st), name: FEATURE[st.mode] || st.mode, key: st.run_id + "|" + (st.updated || st.started || "") };
+  if (st.status === "done" && /not uploaded to the results repo/.test(String(st.error || ""))) return { level: "warn", text: humanError(st.error), where: runWhere(st), name: FEATURE[st.mode] || st.mode, key: st.run_id + "|" + (st.updated || st.started || "") };
   let text;
   if (st.status === "failed") {
     const err = humanError(st.error);
-    const cause = /CAUSE:QUOTA/.test(st.error || "") ? "Antigravity báo model quá tải" + (st.quota_reset ? ", thử lại lúc " + new Date(st.quota_reset).toTimeString().slice(0, 5) : "") : err.slice(0, 140) || "không rõ nguyên nhân";
-    text = "Lỗi · " + cause + (body ? " · " + body : "");
-  } else if (level === "warn" && st.status === "stopped") text = "Đã dừng" + (body ? " · " + body : "");
-  else text = (level === "warn" ? "Xong một phần · " : "Xong · ") + (body ? body + " · " : "") + dur;
+    const cause = /CAUSE:QUOTA/.test(st.error || "") ? "Antigravity reports the model is overloaded" + (st.quota_reset ? ", try again at " + new Date(st.quota_reset).toTimeString().slice(0, 5) : "") : err.slice(0, 140) || "unknown cause";
+    text = "Error · " + cause + (body ? " · " + body : "");
+  } else if (level === "warn" && st.status === "stopped") text = "Stopped" + (body ? " · " + body : "");
+  else text = (level === "warn" ? "Partly done · " : "Done · ") + (body ? body + " · " : "") + dur;
   return { level, text, where: runWhere(st), name: FEATURE[st.mode] || st.mode, key: st.run_id + "|" + (st.updated || st.started || "") };
 }
 const withProgress = (st) => ({ ...st, progress: progressOf(st), where: st.active ? runWhere(st) : "" });
@@ -776,14 +776,14 @@ function cleanShardFiles() { if (!shardFiles.length || light.isActive()) return;
 // Runs src/scan.ps1 in this session (PR_WORKSPACE) and returns its one JSON line.
 // What the person reads when a command gives no result: the reason in Vietnamese (timeout / the last stderr line), never the raw command line.
 const cliFailure = (err, stderr, timeout, what) => {
-  if (err && (err.killed || err.signal || /timed? ?out|ETIMEDOUT/i.test(err.code || ""))) return "Quá thời gian: " + what + " chạy quá " + Math.round(timeout / 1000) + " giây. Thử lại sau, hoặc chạy ít sản phẩm hơn.";
+  if (err && (err.killed || err.signal || /timed? ?out|ETIMEDOUT/i.test(err.code || ""))) return "Timed out: " + what + " ran longer than " + Math.round(timeout / 1000) + " s. Try again later, or run fewer products.";
   const line = String(stderr || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
-  return line ? what + " báo lỗi: " + line.slice(0, 240) : what + " không trả về kết quả.";
+  return line ? what + " reported an error: " + line.slice(0, 240) : what + " returned no result.";
 };
 function runScan(args, timeout = 180000) {
   return new Promise((resolveScan) => execFile(PWSH, psFile(join(root, "src", "scan.ps1"), args), { cwd: root, env: toolEnv, timeout, windowsHide: true, encoding: "utf8" }, (err, out, stderr) => {
     let r = null; try { r = JSON.parse(String(out || "").trim().split(String.fromCharCode(10)).pop()); } catch { /* below */ }
-    resolveScan(r || { ok: false, error: cliFailure(err, stderr, timeout, "Lệnh quét / hàng chờ (scan.ps1 " + String(args[0] || "") + ")") });
+    resolveScan(r || { ok: false, error: cliFailure(err, stderr, timeout, "Scan / queue command (scan.ps1 " + String(args[0] || "") + ")") });
   }));
 }
 const projectArgs = (given) => [...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : [])];
@@ -798,7 +798,7 @@ const REVIEWS_MAX_ROUNDS = 12;
 const armReviewsLoop = (id) => Object.assign(reviewsLoop, { project: id, pass: 1, prev: Infinity, handled: "", since: Date.now() });
 const disarmReviewsLoop = () => { reviewsLoop.project = ""; };
 const fastView = () => {
-  if (reviewsLoop.project && !fastJob.active && !agent.isActive()) return { active: true, status: "running", run_id: "reviews-next", mode: "reviews", project: reviewsLoop.project, started: new Date(reviewsLoop.since).toISOString(), elapsed_s: Math.round((Date.now() - reviewsLoop.since) / 1000), last_text: "Lượt " + reviewsLoop.pass + " xong, kiểm tra link còn lại…", error: "", fast: true };
+  if (reviewsLoop.project && !fastJob.active && !agent.isActive()) return { active: true, status: "running", run_id: "reviews-next", mode: "reviews", project: reviewsLoop.project, started: new Date(reviewsLoop.since).toISOString(), elapsed_s: Math.round((Date.now() - reviewsLoop.since) / 1000), last_text: "Run " + reviewsLoop.pass + " done, checking the remaining links…", error: "", fast: true };
   if (fastJob.active) return { active: true, status: "running", run_id: "reviews-fast", mode: "reviews", project: fastJob.project, started: new Date(fastJob.started).toISOString(), elapsed_s: Math.round((Date.now() - fastJob.started) / 1000), last_text: fastJob.text, error: "", fast: true };
   if (fastJob.finished && Date.now() - fastJob.finished < 600000 && !agent.isActive()) {
     const st = agent.status(); if (Date.parse(st.updated || st.started || 0) > fastJob.finished) return null;
@@ -807,7 +807,7 @@ const fastView = () => {
   return null;
 };
 function startFastReviews(id) {
-  Object.assign(fastJob, { active: true, project: id, started: Date.now(), finished: 0, status: "running", text: "Đọc nhanh bằng API: đang bắt đầu…", error: "", stopped: false });
+  Object.assign(fastJob, { active: true, project: id, started: Date.now(), finished: 0, status: "running", text: "Quick API read: starting…", error: "", stopped: false });
   let doneLine = null, errLine = "", buf = "";
   const child = spawn(process.execPath, [join(root, "scripts", "reviews-fast.mjs"), "--project", id], { cwd: root, env: toolEnv, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   fastJob.child = child;
@@ -818,14 +818,14 @@ function startFastReviews(id) {
     if (!fastJob.active) return; line(buf); buf = "";
     fastJob.child = null;
     const finish = (status, text, error = "") => Object.assign(fastJob, { active: false, finished: Date.now(), status, text, error });
-    if (fastJob.stopped) return finish("stopped", "Đã dừng.", "");
+    if (fastJob.stopped) return finish("stopped", "Stopped.", "");
     const left = doneLine ? doneLine.remaining : null;
     // the fast path itself failed (no done line): the agent reads every link, as before
-    if (left === null && code !== 0) fastJob.text = "Đọc nhanh không chạy được" + (errLine ? " (" + errLine.slice(0, 120) + ")" : "") + ": agent đọc cả dự án.";
-    if (left === 0) return finish("done", doneLine.text || ("Xong: " + doneLine.resolved + "/" + doneLine.total + ", 0 dùng agent."));
+    if (left === null && code !== 0) fastJob.text = "Quick read could not run" + (errLine ? " (" + errLine.slice(0, 120) + ")" : "") + ": the agent reads the whole project.";
+    if (left === 0) return finish("done", doneLine.text || ("Done: " + doneLine.resolved + "/" + doneLine.total + ", 0 used the agent."));
     const r = agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id });
     if (r.ok) { Object.assign(fastJob, { active: false, finished: 0, status: "handoff" }); armReviewsLoop(id); return; }
-    return finish("failed", fastJob.text, "Còn " + (left === null ? "cả dự án" : left + " link") + " cần agent đọc nhưng chưa chạy được agent: " + r.error);
+    return finish("failed", fastJob.text, "Remaining: " + (left === null ? "the whole project" : left + " links") + " must be read by the agent, but the agent could not run: " + r.error);
   };
   child.on("error", () => end(1)); child.on("close", end);
 }
@@ -850,30 +850,30 @@ async function handle(req, res) {
   if (path === "/api/sessions/open" && req.method === "POST") {
     const b = JSON.parse((await body(req)).toString("utf8") || "{}");
     const name = String(b.name ?? "").trim().toLowerCase();
-    if (name && !SESSION_RE.test(name)) return send(res, 400, { error: "Tên phiên chỉ gồm chữ thường, số và dấu gạch ngang (tối đa 30 ký tự)." });
+    if (name && !SESSION_RE.test(name)) return send(res, 400, { error: "A session name may only contain lowercase letters, digits and hyphens (up to 30 characters)." });
     // A window opened for a project is named after it; a project another live session uses is refused (nothing is opened).
     const project = String(b.project || "").trim().toLowerCase();
     if (project) {
-      if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(project) || !existsSync(join(sharedWs, "projects", project, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+      if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(project) || !existsSync(join(sharedWs, "projects", project, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
       const busy = projectBusyBy(root, project, project);
-      if (busy) return send(res, 409, { error: "Dự án " + project + " đang được phiên \"" + sessionLabel(busy.session) + "\" dùng. Chọn dự án khác hoặc đóng phiên đó trước." });
+      if (busy) return send(res, 409, { error: "Project " + project + " is in use by session \"" + sessionLabel(busy.session) + "\". Pick another project or close that session first." });
       touchRecent(project);
       return send(res, 200, await openSession(project, project));
     }
     return send(res, 200, await openSession(name));
   }
-  if (path === "/api/project/counts" && req.method === "GET") { const id = String(url.searchParams.get("project") || ""); return send(res, projectExists(id) ? 200 : 400, projectExists(id) ? { project: id, ...projectCounts(id) } : { error: "Chọn một dự án có sẵn." }); }
+  if (path === "/api/project/counts" && req.method === "GET") { const id = String(url.searchParams.get("project") || ""); return send(res, projectExists(id) ? 200 : 400, projectExists(id) ? { project: id, ...projectCounts(id) } : { error: "Pick an existing project." }); }
   if (path === "/api/sessions/projects" && req.method === "GET") return send(res, 200, { projects: projectChoices(await liveSessions()) });
   // The project selected in this window's Dự án popup is the one this window uses: another live session cannot take it.
   if (path === "/api/session/project" && req.method === "POST") {
     const b = JSON.parse((await body(req)).toString("utf8") || "{}");
     let project = String(b.project || "").trim().toLowerCase();
-    if (agent.isActive() || light.isActive()) return send(res, 409, { error: "Đang có một lượt chạy trong cửa sổ này: chờ xong hoặc bấm Dừng rồi đổi dự án." });
-    if (lockedProject && project !== lockedProject) return send(res, 409, { error: "Cửa sổ này dành riêng cho dự án " + lockedProject + ". Mở cửa sổ khác từ Các phiên để làm dự án khác." });
-    if (project && !projectExists(project)) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+    if (agent.isActive() || light.isActive()) return send(res, 409, { error: "A run is in progress in this window: wait for it to finish or click Stop, then change the project." });
+    if (lockedProject && project !== lockedProject) return send(res, 409, { error: "This window is dedicated to project " + lockedProject + ". Open another window from Sessions to work on another project." });
+    if (project && !projectExists(project)) return send(res, 400, { error: "Pick an existing project." });
     // one atomic step under the registry lock: the old focus is released and the new one taken, or nothing changes
     const claimed = claimProjectFocus(root, session, process.pid, project);
-    if (!claimed.ok) return send(res, 409, { error: claimed.notRegistered ? "Cửa sổ chưa đăng ký xong, thử lại sau vài giây." : "Dự án " + project + " đang được phiên \"" + sessionLabel(claimed.holder) + "\" dùng. Chọn dự án khác hoặc đóng phiên đó trước." });
+    if (!claimed.ok) return send(res, 409, { error: claimed.notRegistered ? "The window has not finished registering, try again in a few seconds." : "Project " + project + " is in use by session \"" + sessionLabel(claimed.holder) + "\". Pick another project or close that session first." });
     if (project) touchRecent(project);
     return send(res, 200, { ok: true, project, name: project ? projectNameOf(project) : "", title: sessionInfo().title });
   }
@@ -881,7 +881,7 @@ async function handle(req, res) {
   // Errors in the window (app.js), kept like the Windows window's.
   if (path === "/api/client-error" && req.method === "POST") {
     const { message = "", stack = "" } = JSON.parse((await body(req)).toString("utf8") || "{}");
-    logError("Giao diện Mac", [message, stack].filter(Boolean).join("\n").slice(0, 4000));
+    logError("Mac UI", [message, stack].filter(Boolean).join("\n").slice(0, 4000));
     return send(res, 200, { ok: true });
   }
   // Menu bar star: Mở cửa sổ / Thoát.
@@ -904,7 +904,7 @@ async function handle(req, res) {
     // Pasted, dropped or picked images become local files the PowerShell code can snapshot.
     const name = (url.searchParams.get("name") || "image.png").replace(/[^\w.-]/g, "_");
     const ext = extname(name).toLowerCase();
-    if (![".png", ".jpg", ".jpeg"].includes(ext) && !([".zip", ".rar", ".7z"].includes(ext) && url.searchParams.get("import"))) return send(res, 400, { error: "Chọn ảnh PNG hoặc JPEG." });
+    if (![".png", ".jpg", ".jpeg"].includes(ext) && !([".zip", ".rar", ".7z"].includes(ext) && url.searchParams.get("import"))) return send(res, 400, { error: "Choose a PNG or JPEG image." });
     // import=<id>: an image of a dropped import folder, kept by its own name in <uploads>/import-<id>/images.
     const id = (url.searchParams.get("import") || "").replace(/[^\w]/g, "");
     const dir = id ? join(uploads, `import-${id}`, "images") : uploads;
@@ -916,8 +916,8 @@ async function handle(req, res) {
   if (path === "/api/sync" && req.method === "POST") {
     const { groups = [] } = JSON.parse((await body(req)).toString("utf8") || "{}");
     const names = groups.map(String).filter((g) => /^[\p{L}\p{N}][\p{L}\p{N} -]{0,59}$/u.test(g));
-    if (!names.length) return send(res, 400, { error: "Chưa chọn danh mục." });
-    return (await startSync(names)) ? send(res, 200, { ok: true }) : send(res, 409, { error: "Đang có một lượt tải về máy." });
+    if (!names.length) return send(res, 400, { error: "No category chosen." });
+    return (await startSync(names)) ? send(res, 200, { ok: true }) : send(res, 409, { error: "A download to this computer is already running." });
   }
   if (path === "/api/sync" && req.method === "GET") return send(res, 200, await syncState());
   if (path === "/api/import" && req.method === "POST") {
@@ -928,9 +928,9 @@ async function handle(req, res) {
       const mine = new Set(act.links.map(normLink));
       const parsed = await rpc("importParse", { text: String(text), folder: String(folder) }).catch(() => null);
       const hit = (parsed ? (Array.isArray(parsed.links) ? parsed.links : parsed.links ? [parsed.links] : []) : []).filter((u) => mine.has(normLink(u)));
-      if (hit.length) return send(res, 409, { error: `${hit.length} link trong bảng đang được lượt chạy dùng (${hit.slice(0, 2).join(", ")}${hit.length > 2 ? ", …" : ""}). Bỏ các dòng đó rồi nhập lại, hoặc chờ lượt chạy xong.` });
+      if (hit.length) return send(res, 409, { error: `${hit.length} links in the table are used by the current run (${hit.slice(0, 2).join(", ")}${hit.length > 2 ? ", …" : ""}). Remove those lines and import again, or wait for the run to finish.` });
     }
-    return (await startImport(String(text), String(folder))) ? send(res, 200, { ok: true }) : send(res, 409, { error: "Đang có một lượt nhập." });
+    return (await startImport(String(text), String(folder))) ? send(res, 200, { ok: true }) : send(res, 409, { error: "An import is already in progress." });
   }
   if (path === "/api/import" && req.method === "GET") {
     const status = await readFile(imports.statusFile, "utf8").then(JSON.parse).catch(() => null);
@@ -1017,16 +1017,16 @@ async function handle(req, res) {
   if (path === "/api/stop" && req.method === "POST") { stopRun(); return send(res, 200, { ok: true }); }
   // Agent mode: start, status (short sanitized progress), stop.
   if (path === "/api/agent/run" && req.method === "POST") {
-    if (run.proc) return send(res, 409, { error: "Đang chạy." });
+    if (run.proc) return send(res, 409, { error: "Running." });
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
-    if (agent.isActive()) return send(res, 409, { error: "Đã có một lượt AI đang chạy." });
+    if (agent.isActive()) return send(res, 409, { error: "An AI run is already in progress." });
     // Antigravity makes the images itself: no Flow, no Chrome, so no Flow sign-in check.
     // Browser engine DevTools: on the own profile (default) the own-profile sign-in is checked like Chrome riêng; attached to a running Chrome nothing is probed.
     const engNow = readBrowserEngine(workspace, sharedWs), ownChrome = ownChromeNow();
     const agentNow = readAgentSettings(workspace, sharedWs), login = (agentNow.backend === "antigravity" && agentNow.agyImages !== "flow") || !ownChrome ? { state: "logged_in" } : await flowLogin.status();
-    if (login.state !== "logged_in") return send(res, 409, { error: login.state === "logged_out" ? "Chưa đăng nhập Google Flow trong Chrome riêng: bấm Mở Chrome để đăng nhập, đăng nhập xong đóng cửa sổ đó rồi Kiểm tra lại." : "Chưa chạy được " + (agentNow.backend === "antigravity" ? "Antigravity" : "Claude") + ": " + login.detail });
+    if (login.state !== "logged_in") return send(res, 409, { error: login.state === "logged_out" ? "Not logged in to Google Flow in the separate Chrome: click Open Chrome to log in, close that window when done, then Check again." : "Could not run " + (agentNow.backend === "antigravity" ? "Antigravity" : "Claude") + ": " + login.detail });
     // given.run (Chạy tiếp): only an existing Claude run of this window (its folder is used as is).
-    if (given.run && (!/^agent-[0-9a-z-]{6,60}$/i.test(String(given.run)) || !existsSync(join(workspace, "output", String(given.run), "agent-items.json")))) return send(res, 400, { error: "Không tìm thấy lượt để chạy tiếp." });
+    if (given.run && (!/^agent-[0-9a-z-]{6,60}$/i.test(String(given.run)) || !existsSync(join(workspace, "output", String(given.run), "agent-items.json")))) return send(res, 400, { error: "No run found to resume." });
     // Luồng above 1 (and nothing else on the light runners): the no-browser steps run N at a time in phases; the profile / account preflight is done HERE, before any worker.
     const nowAgent = readAgentSettings(workspace, sharedWs), usesBrowser = nowAgent.backend === "claude" || nowAgent.agyImages === "flow", nThreads = savedThreads();
     const reviewAiNow = reviewAiOf();
@@ -1066,10 +1066,10 @@ async function handle(req, res) {
     if (site && !/^https?:\/\//i.test(site)) site = "https://" + site;
     let host = "";
     try { const u = new URL(site); if (/^https?:$/.test(u.protocol) && u.hostname.includes(".")) host = u.hostname; } catch { /* below */ }
-    if (!host) return send(res, 400, { error: "Dán link trang chủ của web cần quét, ví dụ https://shop.com." });
+    if (!host) return send(res, 400, { error: "Paste the home page link of the website to scan, e.g. https://shop.com." });
     const max = Math.min(200, Math.max(1, Math.round(Number(given.max)) || 20));
-    if (run.proc) return send(res, 409, { error: "Đang chạy." });
-    if (agent.isActive()) return send(res, 409, { error: "Đã có một lượt AI đang chạy (tạo ảnh hoặc quét). Chờ xong hoặc bấm Dừng." });
+    if (run.proc) return send(res, 409, { error: "Running." });
+    if (agent.isActive()) return send(res, 409, { error: "An AI run is already in progress (image generation or scan). Wait for it to finish or click Stop." });
     const r = agent.start({ run: "scan-" + newRunId().slice(6), mode: "scan", site, max });
     return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
   }
@@ -1079,7 +1079,7 @@ async function handle(req, res) {
     return send(res, 200, { ...withProgress(st), scan_run: true, other_active: false, scan: scanOfRun(st.run_id) });
   }
   if (path === "/api/scan/stop" && req.method === "POST") {
-    if (agent.status().mode !== "scan") return send(res, 409, { error: "Không có lượt quét nào đang chạy." });
+    if (agent.status().mode !== "scan") return send(res, 409, { error: "No scan is running." });
     const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
   // Dự án: read the review number each product page of a project shows (docs/reviews-count-prompt.md), READ ONLY, through the same runner.
@@ -1087,11 +1087,11 @@ async function handle(req, res) {
   if (path === "/api/project/reviews/run" && req.method === "POST") {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     const id = String(given.project || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
-    if (run.proc) return send(res, 409, { error: "Đang chạy." });
-    if (agent.isActive()) return send(res, 409, { error: "Đã có một lượt AI đang chạy (tạo ảnh, quét hoặc cập nhật review). Chờ xong hoặc bấm Dừng." });
-    if (fastJob.active) return send(res, 409, { error: "Đang đọc nhanh số review." });
+    if (run.proc) return send(res, 409, { error: "Running." });
+    if (agent.isActive()) return send(res, 409, { error: "An AI run is already in progress (image generation, scan or review update). Wait for it to finish or click Stop." });
+    if (fastJob.active) return send(res, 409, { error: "Quick-reading review counts." });
     startFastReviews(id);
     return send(res, 200, { ok: true, run: "reviews-fast", started: new Date(fastJob.started).toISOString(), fast: true });
   }
@@ -1104,19 +1104,19 @@ async function handle(req, res) {
   if (path === "/api/project/reviews/stop" && req.method === "POST") {
     disarmReviewsLoop();
     if (fastJob.active) { fastJob.stopped = true; try { fastJob.child && killTree(fastJob.child); } catch { /* gone */ } return send(res, 200, { ok: true }); }
-    if (agent.status().mode !== "reviews") return send(res, 409, { error: "Không có lượt cập nhật review nào đang chạy." });
+    if (agent.status().mode !== "reviews") return send(res, 409, { error: "No review update is running." });
     const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
   // Dự án: put products of a project into the run queue (urls.txt + references.json) with 2 library scenes each chosen by Claude
   // (docs/queue-prompt.md). Prepares only: no image creation, no review text. One agent run at a time, like the other modes.
-  // "Thêm vào hàng chờ": first the READY rows of prepared.csv go into the queue instantly (src/scan.ps1 queue-from-prepared, no agent); only for the
+  // "Add to queue": first the READY rows of prepared.csv go into the queue instantly (src/scan.ps1 queue-from-prepared, no agent); only for the
   // shortfall a Claude queue run starts on the light runner (no browser, so it may run while Bắt đầu runs).
   if (path === "/api/project/queue/run" && req.method === "POST") {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     const id = String(given.project || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
-    if (queueOrder && queueOrder.active) return send(res, 409, { error: "Đang có một lệnh Thêm vào hàng chờ chưa xong (" + orderLine() + "). Chờ xong hoặc bấm Dừng." });
+    if (queueOrder && queueOrder.active) return send(res, 409, { error: "An Add to queue command is still running (" + orderLine() + "). Wait for it to finish or click Stop." });
     const count = Math.min(200, Math.max(1, Math.round(Number(given.count)) || 10));
     const scenes = Math.min(4, Math.max(1, Math.round(Number(given.scenes)) || 2));
     const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
@@ -1124,18 +1124,18 @@ async function handle(req, res) {
     const base = queuedCountOf(id);
     // 1. the prepared stock first, instantly
     const fast = await runScan(["queue-from-prepared", "-Project", id, "-Limit", String(count), "-SceneCount", String(scenes), ...filters]);
-    if (!fast.ok) return send(res, 500, { error: fast.error || "Chưa lấy được từ kho đã chuẩn bị." });
+    if (!fast.ok) return send(res, 500, { error: fast.error || "Could not take from the prepared store." });
     const got = Number(fast.queued) || 0, need = count - got, dropped = fast.dropped || [];
     if (need <= 0) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true });
     // "Bốc ngẫu nhiên, không AI": the rest is drawn by code from the library group of each product, in seconds
     if (given.random) {
       const ra = await runScan(["scene-auto", "-Mode", "queue", "-Project", id, "-Limit", String(need), "-SceneCount", String(scenes), ...filters], 900000);
-      if (!ra.ok) return send(res, 500, { error: ra.error || "Chưa bốc ngẫu nhiên được.", from_prepared: got });
+      if (!ra.ok) return send(res, 500, { error: ra.error || "Could not pick at random.", from_prepared: got });
       const n = Number(ra.done) || 0, left = Number(ra.left_out) || 0;
-      return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: "Đã thêm " + n + " sản phẩm bốc ngẫu nhiên" + (left ? ", " + left + " sản phẩm chưa có ảnh phù hợp" : "") + ". Xem danh sách ở cửa sổ chính.", added: n });
+      return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: "Added " + n + " randomly picked products" + (left ? ", " + left + " products without a fitting image" : "") + ". See the list in the main window.", added: n });
     }
     // 2. nothing left that Claude could queue: say so instead of starting it
-    if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: got ? "Chỉ còn " + got + " sản phẩm để thêm: đã thêm hết (các sản phẩm khác đã dùng hoặc đã ở hàng chờ)." : "Không còn sản phẩm nào để thêm vào hàng chờ (đã dùng hoặc đã ở hàng chờ)." });
+    if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: got ? "Only " + got + " products left to add: all added (the other products are already used or already in the queue)." : "No products left to add to the queue (already used or already in the queue)." });
     // 3. the shortfall is NEVER dropped: an order of this session fills it (from the stock while a prep run adds rows, then Claude for the rest)
     queueOrder = { active: true, project: id, threads: clampThreads(given.threads, savedThreads()), total: count, scenes, category, filters, base, fromPrepared: got, state: "", message: "", lastMtime: 0, lastPull: 0, claudeNeed: 0, dropped };
     if (light.isActive()) queueOrder.state = "waiting";
@@ -1145,22 +1145,22 @@ async function handle(req, res) {
   }
   // The live state of this session's Thêm vào hàng chờ order (the popup shows it).
   if (path === "/api/project/queue/order" && req.method === "GET") return send(res, 200, orderStatus());
-  // "Chuẩn bị trước": Claude picks the scenes of every not-yet-prepared product and stores them in prepared.csv (docs/prep-prompt.md); no queue write.
+  // "Prepare ahead": Claude picks the scenes of every not-yet-prepared product and stores them in prepared.csv (docs/prep-prompt.md); no queue write.
   if (path === "/api/project/prep/run" && req.method === "POST") {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     const id = String(given.project || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     const scenes = Math.min(4, Math.max(1, Math.round(Number(given.scenes)) || 2));
     const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
     const limit = Math.min(500, Math.max(0, Math.round(Number(given.limit)) || 0));
     if (given.random) {
       const rp = await runScan(["scene-auto", "-Mode", "prep", "-Project", id, "-SceneCount", String(scenes), ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category })], 900000);
-      if (!rp.ok) return send(res, 500, { error: rp.error || "Chưa bốc ngẫu nhiên được." });
+      if (!rp.ok) return send(res, 500, { error: rp.error || "Could not pick at random." });
       const n = Number(rp.done) || 0, left = Number(rp.left_out) || 0;
-      return send(res, 200, { ok: true, finished: true, message: "Đã chuẩn bị " + n + " sản phẩm bốc ngẫu nhiên" + (left ? ", " + left + " chưa có ảnh phù hợp" : "") + "." });
+      return send(res, 200, { ok: true, finished: true, message: "Prepared " + n + " randomly picked products" + (left ? ", " + left + " without a fitting image" : "") + "." });
     }
-    if (light.isActive()) return send(res, 409, { error: lightBusyText("Đã có một lượt chuẩn bị / thêm hàng chờ đang chạy. Chờ xong hoặc bấm Dừng.") });
+    if (light.isActive()) return send(res, 409, { error: lightBusyText("A prepare / add-to-queue run is already in progress. Wait for it to finish or click Stop.") });
     const options = `category: ${category ? `"${category}"` : "(all categories)"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}`;
     let urls = null;
     const threads = clampThreads(given.threads, savedThreads());
@@ -1172,7 +1172,7 @@ async function handle(req, res) {
     const r = startLightShards({ mode: "prep", project: id, options, threads, urls });
     return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
   }
-  // "Gắn nhãn kho ảnh": the scene library tag index (workspace/source-photos/scene-index.json, shared by every project and session).
+  // "Tag image library": the scene library tag index (workspace/source-photos/scene-index.json, shared by every project and session).
   // GET = the counts the Dự án popup shows; run = Claude tags the untagged photos on the light runner (docs/index-prompt.md); stop = only an index run.
   if (path === "/api/library/index" && req.method === "GET") {
     const r = await runScan(["scene-index-status"], 90000);
@@ -1182,20 +1182,20 @@ async function handle(req, res) {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     const group = String(given.group || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 80);
     const limit = Math.min(5000, Math.max(0, Math.round(Number(given.limit)) || 0));
-    if (light.isActive()) return send(res, 409, { error: lightBusyText("Đã có một lượt chuẩn bị / thêm hàng chờ / gắn nhãn đang chạy trong cửa sổ này. Chờ xong hoặc bấm Dừng.") });
+    if (light.isActive()) return send(res, 409, { error: lightBusyText("A prepare / add-to-queue / tagging run is already in progress in this window. Wait for it to finish or click Stop.") });
     const options = `library group: ${group ? `"${group}"` : "(every group)"}; photos to tag: ${limit || "all"}`;
     { let n = 0; try { n = Object.keys(rj(join(sharedWs, "source-photos", "scene-index.json"))).length; } catch {} indexMeta = { base: n }; }
     const r = startLightShards({ mode: "index", project: "", options, threads: clampThreads(given.threads, savedThreads()) });
     return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
   }
   if (path === "/api/library/index/stop" && req.method === "POST") {
-    if (!light.isActive() || light.status().mode !== "index") return send(res, 409, { error: "Không có lượt gắn nhãn kho ảnh nào đang chạy." });
+    if (!light.isActive() || light.status().mode !== "index") return send(res, 409, { error: "No image library tagging run is in progress." });
     const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
   // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for a project (and the category filter of the popup).
   if (path === "/api/project/prepared" && req.method === "GET") {
     const id = String(url.searchParams.get("project") || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     const sc = Math.min(4, Math.max(0, Number(url.searchParams.get("scenes")) || 0));
     const r = await runScan(["prep-status", "-Project", id, ...(sc ? ["-SceneCount", String(sc)] : []), ...projectArgs({ category: url.searchParams.get("category") })], 60000);
@@ -1226,8 +1226,8 @@ async function handle(req, res) {
   if (path === "/api/light/status" && req.method === "GET") return send(res, 200, { ...withProgress(light.status()), light: true });
   if ((path === "/api/project/queue/stop" || path === "/api/project/prep/stop") && req.method === "POST") {
     const hadOrder = !!(queueOrder && queueOrder.active);
-    if (hadOrder) finishOrder("cancelled", "Đã dừng lệnh Thêm vào hàng chờ.");
-    if (!light.isActive()) return send(res, hadOrder ? 200 : 409, hadOrder ? { ok: true } : { error: "Không có lượt chuẩn bị / thêm vào hàng chờ nào đang chạy." });
+    if (hadOrder) finishOrder("cancelled", "Add to queue command stopped.");
+    if (!light.isActive()) return send(res, hadOrder ? 200 : 409, hadOrder ? { ok: true } : { error: "No prepare / add-to-queue run is in progress." });
     const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
   // Scenes box = 0: no Claude run. The N products with the fewest reviews (category filter) go into the queue with only their link and
@@ -1235,14 +1235,14 @@ async function handle(req, res) {
   if (path === "/api/project/queue/direct" && req.method === "POST") {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     const id = String(given.project || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     const count = Math.min(200, Math.max(1, Math.round(Number(given.count)) || 10));
     const args = ["queue-direct", "-Project", id, "-Limit", String(count), ...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : [])];
     return execFile(PWSH, psFile(join(root, "src", "scan.ps1"), args), { cwd: root, env: toolEnv, timeout: 120000, windowsHide: true, encoding: "utf8" }, (err, out) => {
       let r = null; try { r = JSON.parse(String(out || "").trim().split(String.fromCharCode(10)).pop()); } catch { /* below */ }
       if (r?.ok) return send(res, 200, { ok: true, added: r.added });
-      send(res, 500, { error: r?.error || (err && err.message) || "Chưa thêm vào hàng chờ được." });
+      send(res, 500, { error: r?.error || (err && err.message) || "Could not add to the queue." });
     });
   }
   if (path === "/api/project/queue/status" && req.method === "GET") return send(res, 200, { ...withProgress(light.status()), light: true });
@@ -1256,10 +1256,10 @@ async function handle(req, res) {
   if (path === "/api/flow-browser/install-extension" && req.method === "POST") {
     try {
       const b = JSON.parse((await body(req)).toString("utf8") || "{}"), folder = String(b.profile || "");
-      if (!/^(Default|Profile \d{1,3})$/.test(folder)) return send(res, 400, { error: "Profile không hợp lệ." });
-      if (!localChromeProfiles().profiles.some((p) => p.folder === folder)) return send(res, 400, { error: "Profile này không có trên máy." });
+      if (!/^(Default|Profile \d{1,3})$/.test(folder)) return send(res, 400, { error: "Invalid profile." });
+      if (!localChromeProfiles().profiles.some((p) => p.folder === folder)) return send(res, 400, { error: "This profile is not on this computer." });
       const chrome = findChrome();
-      if (!chrome) return send(res, 400, { error: "Không tìm thấy Google Chrome (đặt PR_CHROME_PATH nếu cài ở chỗ khác)." });
+      if (!chrome) return send(res, 400, { error: "Google Chrome not found (set PR_CHROME_PATH if it is installed elsewhere)." });
       const child = spawn(chrome, ["--profile-directory=" + folder, ...WINDOW_ARGS, "https://chromewebstore.google.com/detail/playwright-mcp-bridge/mmlmfjhmonkocbjadbfplnigmagldckm"], { detached: true, stdio: "ignore" });
       child.on("error", () => {}); child.unref();
       return send(res, 200, { ok: true, profile: folder });
@@ -1269,9 +1269,9 @@ async function handle(req, res) {
   if (path === "/api/flow-browser" && req.method === "POST") { try { const b = JSON.parse((await body(req)).toString("utf8") || "{}"); const saved = saveFlowBrowser(workspace, b, sharedWs); alignFlowAccount(saved); return send(res, 200, saved); } catch (e) { return send(res, 400, { error: e.message }); } }
   // Everyday-Chrome (extension) mode: nothing to probe in the tool's own profile; the button opens Flow in the CHOSEN profile instead.
   // Browser engine DevTools on the own profile (Cấu hình, Trình duyệt) uses the tool's own Chrome whatever the profile picker says: probe / open THAT profile.
-  if (path === "/api/flow-login/status" && req.method === "GET") return send(res, 200, ownChromeNow() ? await flowLogin.status({ fresh: url.searchParams.get("fresh") === "1" }) : { state: "extension", detail: "Chrome thật: không kiểm tra đăng nhập ở đây" });
+  if (path === "/api/flow-login/status" && req.method === "GET") return send(res, 200, ownChromeNow() ? await flowLogin.status({ fresh: url.searchParams.get("fresh") === "1" }) : { state: "extension", detail: "Real Chrome: login is not checked here" });
   if (path === "/api/flow-login/open" && req.method === "POST" && !ownChromeNow()) return send(res, ...openEverydayChrome(readFlowBrowser(workspace, sharedWs)));
-  if (path === "/api/flow-login/open" && req.method === "POST") { const h = lockHolder(root, "chrome", "own-" + (session || "_default"), session); if (h) return send(res, 409, { error: "Chrome riêng của tool đang được phiên \"" + sessionLabel(h.session) + "\" dùng: đóng nó trước." }); const r = flowLogin.open(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
+  if (path === "/api/flow-login/open" && req.method === "POST") { const h = lockHolder(root, "chrome", "own-" + (session || "_default"), session); if (h) return send(res, 409, { error: "The tool's own Chrome is in use by session \"" + sessionLabel(h.session) + "\": close it first." }); const r = flowLogin.open(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   if (path === "/api/agent/stop" && req.method === "POST") { disarmReviewsLoop(); const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   // Cấu hình (core/setup/config-api.mjs).
   if (await configApi(req, res, path)) return;
@@ -1284,7 +1284,7 @@ async function handle(req, res) {
   }
   if (path === "/api/reload" && req.method === "POST") {
     // Tải lại: a fresh server on the files as they are now; the page reloads once it answers again. Not mid-run.
-    if (run.proc || agent.isActive()) return send(res, 409, { error: "Đang chạy. Dừng hoặc chờ xong rồi tải lại." });
+    if (run.proc || agent.isActive()) return send(res, 409, { error: "A run is in progress. Stop it or wait for it to finish, then reload." });
     send(res, 200, { ok: true });
     setTimeout(() => {
       const out = openSync(logFile("mac-server.log"), "a");
@@ -1297,7 +1297,7 @@ async function handle(req, res) {
   }
   if (path === "/api/update" && req.method === "POST") {
     // Cập nhật rewrites the code and restarts this server: never under a running run (same rule as Tải lại).
-    if (run.proc || agent.isActive()) return send(res, 409, { error: "Đang chạy: Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng. Dừng hoặc chờ xong rồi cập nhật." });
+    if (run.proc || agent.isActive()) return send(res, 409, { error: "Running: Update replaces the code and reopens the app, which breaks the current run. Stop it or wait for it to finish, then update." });
     // Update the files, then start a fresh server on the new code; the page reloads itself.
     execFile(PWSH, psCommand(`. '${join(root, "core", "update.ps1").replace(/'/g, "''")}' -NoRun; Update-App '${root.replace(/'/g, "''")}'`), { cwd: root, env: toolEnv, timeout: 300000, windowsHide: true }, (err) => {
       if (err) return send(res, 500, { error: err.message });
@@ -1353,10 +1353,10 @@ function alignFlowAccount(browser, { force = false } = {}) {
 let everydayOpened = 0;
 function openEverydayChrome(browser) {
   const p = localChromeProfiles().profiles.find((x) => x.folder === browser.profile);
-  if (!p) return [400, { error: "Profile Chrome \"" + browser.profile + "\" không có trên máy này. Chọn profile khác ở ô Chrome profile." }];
+  if (!p) return [400, { error: "Profile Chrome \"" + browser.profile + "\" is not on this computer. Pick another profile in the Chrome profile box." }];
   const chrome = findChrome();
-  if (!chrome) return [400, { error: "Không tìm thấy Google Chrome (đặt PR_CHROME_PATH nếu cài ở chỗ khác)." }];
-  if (Date.now() - everydayOpened < 5000) return [429, { error: "Vừa mở xong, chờ vài giây." }];
+  if (!chrome) return [400, { error: "Google Chrome not found (set PR_CHROME_PATH if it is installed elsewhere)." }];
+  if (Date.now() - everydayOpened < 5000) return [429, { error: "Just opened, wait a few seconds." }];
   let account = "";
   try { account = String(readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}).flowAccount || ""); } catch {}
   if (account && p.accounts && p.accounts.length && !p.accounts.includes(account.toLowerCase())) account = "";
@@ -1371,7 +1371,7 @@ let self = null; // this window's registry entry, once the server listens
 // The Flow run drives the tool's own Chrome profile: Chrome riêng chosen, or browser engine DevTools on its default own profile.
 function ownChromeNow() { const e = readBrowserEngine(workspace, sharedWs); return e.engine === "devtools" ? e.connect === "own" : readFlowBrowser(workspace, sharedWs).mode === "own"; }
 function profileLabel() { try { const b = readFlowBrowser(workspace, sharedWs); return profileLabelOf(b, localChromeProfiles().profiles); } catch { return ""; } }
-// ----- the project this window works on (registry field project): none at start ("mặc định", as before) until the person picks one in the Dự án popup;
+// ----- the project this window works on (registry field project): none at start ("default", as before) until the person picks one in the Dự án popup;
 // an empty project gives it back ("Bỏ chọn dự án"). A window opened for a project (session named after it) stays locked to it.
 const lockedProject = /^[a-z0-9][a-z0-9-]{1,60}$/.test(process.env.PR_PROJECT || "") && process.env.PR_PROJECT === session ? process.env.PR_PROJECT : "";
 const projectExists = (id) => /^[a-z0-9][a-z0-9-]{1,60}$/.test(id) && existsSync(join(sharedWs, "projects", id, "project.json"));
@@ -1381,7 +1381,7 @@ function initFocus() {
   claimProjectFocus(root, session, process.pid, lockedProject || "");
 }
 // every project action of this window acts on the focused project: a request for another one is refused (no stale selection)
-const focusMismatch = (id) => { const f = selfProject(); return f === id ? "" : f ? "Dự án đang chọn của cửa sổ này là " + f + ", không phải " + id + ". Chọn lại dự án trong cửa sổ Dự án." : "Cửa sổ này chưa chọn dự án. Chọn một dự án trong cửa sổ Dự án trước."; };
+const focusMismatch = (id) => { const f = selfProject(); return f === id ? "" : f ? "The project selected in this window is " + f + ", not " + id + ". Pick the project again in the Project window." : "This window has no project selected. Pick a project in the Project window first."; };
 function selfProject() { try { return listSessions(root).find((e) => e.pid === process.pid)?.project || ""; } catch { return ""; } }
 function sessionInfo() {
   const label = profileLabel();
@@ -1433,9 +1433,9 @@ function touchRecent(id) { try { updateJsonLocked(recentFile, (all) => { all[id]
 // else a run lock of another session. current = it is THIS window.
 function projectHolder(live, n) {
   const w = live.find((e) => e.project === n) || live.find((e) => e.session === n);
-  if (w) return { session: w.session, label: w.session || "mặc định", stt: w.stt, current: w.pid === process.pid, via: "window" };
+  if (w) return { session: w.session, label: w.session || "default", stt: w.stt, current: w.pid === process.pid, via: "window" };
   const h = lockHolder(root, "project", n, session);
-  return h ? { session: h.session, label: h.session || "mặc định", stt: 0, current: false, via: "run" } : null;
+  return h ? { session: h.session, label: h.session || "default", stt: 0, current: false, via: "run" } : null;
 }
 function projectChoices(live) {
   const base = join(sharedWs, "projects");

@@ -6,9 +6,9 @@ function ConvertTo-UiEvent([string]$Line, [int]$CurrentIndex = 0) {
     if ($line -match '\(#(\d+)\)\s*$') { $event.Index = [int]$Matches[1] }
     if ($line -match '^Starting: (\d+) URLs') {
         $event.Kind = 'Start'; $event.Total = [int]$Matches[1]
-        $event.Text = "Bắt đầu tạo $($event.Total) ảnh."
+        $event.Text = "Started creating $($event.Total) images."
     } elseif ($line -match '^\[(\d+)/(\d+)\] ') {
-        $event.Kind = 'Item'; $event.Index = [int]$Matches[1]; $event.Total = [int]$Matches[2]; $event.Stage = 'Đang chuẩn bị'
+        $event.Kind = 'Item'; $event.Index = [int]$Matches[1]; $event.Total = [int]$Matches[2]; $event.Stage = 'Preparing'
     } elseif ($line -match '^Rows: ([\d,]+)$') {
         $event.Kind = 'Rows'; $event.Rows = @($Matches[1] -split ',' | ForEach-Object { [int]$_ })
     } elseif ($line -match '^Batch:\s*(.+)') {
@@ -17,108 +17,108 @@ function ConvertTo-UiEvent([string]$Line, [int]$CurrentIndex = 0) {
         $event.Kind = 'Tokens'; $event.TokensIn = [long]$Matches[1]; $event.TokensCached = [long]$Matches[2]; $event.TokensOut = [long]$Matches[3]
     } elseif ($line -match '^\[AI-CALL\] (\S+)') {
         $event.Kind = 'Call'; $event.Backend = $Matches[1]
-    } elseif ($line -match '^(Model AI|Viết review): (.+)$') {
+    } elseif ($line -match '^(AI model|Model AI|Review writing|Viết review): (.+)$') {
         $event.Kind = 'Info'; $event.Text = $line.Trim()
     } elseif ($line -match '^\[PRODUCT\]') {
-        $event.Kind = 'Stage'; $event.Stage = 'Đang chuẩn bị'
+        $event.Kind = 'Stage'; $event.Stage = 'Preparing'
     } elseif ($line -match '^\[CLASSIFY\]') {
-        $event.Kind = 'Stage'; $event.Stage = 'Đang nhận diện sản phẩm'
+        $event.Kind = 'Stage'; $event.Stage = 'Identifying the product'
     } elseif ($line -match '^\[MANUAL-REFERENCE\]') {
-        $event.Kind='Stage';$event.Stage='Đã nhận ảnh bạn gắn'
+        $event.Kind='Stage';$event.Stage='Received the images you attached'
     } elseif ($line -match '^\[IMAGE\]') {
-        $event.Kind = 'Stage'; $event.Stage = 'Đang tạo ảnh'
+        $event.Kind = 'Stage'; $event.Stage = 'Generating the image'
     } elseif ($line -match '^\[REVIEW\]') {
-        $event.Kind = 'Stage'; $event.Stage = 'Đang viết đánh giá'
+        $event.Kind = 'Stage'; $event.Stage = 'Writing the review'
     } elseif ($line -match '^\[IMAGE-ATTEMPT\]\s*(\d+)/(\d+)') {
-        $event.Kind='Stage';$event.Stage="Đang tạo ảnh, lượt gửi $($Matches[1])/$($Matches[2])"
+        $event.Kind='Stage';$event.Stage="Generating the image, submit $($Matches[1])/$($Matches[2])"
     } elseif ($line -match '^\[IMAGE-RETRY\]\s*(\S+)\s+(\d+)/(\d+)') {
-        $event.Kind='Retry';$event.Stage="Đang tự thử lại lượt $($Matches[2])/$($Matches[3])"
-        $event.Text="Sản phẩm $($event.Index): bị gián đoạn, thử lại $($Matches[2])/$($Matches[3])."
+        $event.Kind='Retry';$event.Stage="Retrying automatically, attempt $($Matches[2])/$($Matches[3])"
+        $event.Text="Product $($event.Index): interrupted, retry $($Matches[2])/$($Matches[3])."
     } elseif ($line -match '^\[IMAGE-RECOVERED\]') {
-        $event.Kind='Stage';$event.Stage='Đang kiểm tra ảnh đã lưu'
+        $event.Kind='Stage';$event.Stage='Checking the saved image'
     } elseif ($line -match '^\[AWAITING-REVIEW\]') {
-        $event.Kind='Stage';$event.Stage='Ảnh đã tạo'
+        $event.Kind='Stage';$event.Stage='Image created'
     } elseif ($line -match '^\[DOWNLOAD-RETRY\]') {
-        $event.Kind = 'Retry'; $event.Stage = 'Đang thử tải lại sản phẩm'
-        $event.Text = "Sản phẩm $($event.Index): trang chậm, đang tự thử tải lại."
+        $event.Kind = 'Retry'; $event.Stage = 'Retrying to load the product page'
+        $event.Text = "Product $($event.Index): page is slow, retrying to load it."
     } elseif ($line -match '^\[AI-CONNECTION\]') {
-        $event.Kind = 'Retry'; $event.Stage = 'Kết nối gián đoạn'
-        $event.Text = 'Mất kết nối AI, chờ tối đa 60 giây.'
+        $event.Kind = 'Retry'; $event.Stage = 'Connection interrupted'
+        $event.Text = 'Lost the AI connection, waiting up to 60 seconds.'
     } elseif ($line -match '^\[AI-RESUMED\]') {
-        $event.Kind = 'Retry'; $event.Stage = 'AI đã phản hồi trở lại'
+        $event.Kind = 'Retry'; $event.Stage = 'AI responded again'
     } elseif ($line -match '^\[AI-WAIT\] (\d+)/(\d+)s') {
-        $event.Kind = 'Stage'; $event.Stage = "Đang chờ AI $($Matches[1])/$($Matches[2]) giây"
+        $event.Kind = 'Stage'; $event.Stage = "Waiting for AI $($Matches[1])/$($Matches[2]) s"
     } elseif ($line -match '^\[RETRY\]') {
-        $event.Kind = 'Retry'; $event.Stage = 'Đang chờ dịch vụ'
-        $event.Text = 'Dịch vụ bận, đang tự thử lại.'
+        $event.Kind = 'Retry'; $event.Stage = 'Waiting for the service'
+        $event.Text = 'The service is busy, retrying automatically.'
     } elseif ($line -match '^\[RESULT-(UPLOAD|RETRY)\]') {
-        $event.Kind='Stage';$event.Stage='Đang tải ảnh lên kho kết quả';$event.Text='Đang tải ảnh lên kho kết quả (GitHub); CSV chỉ nhận ảnh đã tải thành công.'
+        $event.Kind='Stage';$event.Stage='Uploading images to the results repo';$event.Text='Uploading images to the results repo (GitHub); the CSV only takes images that uploaded successfully.'
     } elseif ($line -match '^\[RESULT-RESUME\]') {
-        $event.Kind='Stage';$event.Stage='Tiếp tục bàn giao ảnh đã lưu';$event.Text='Dùng lại ảnh và nội dung đã lưu, không gọi AI tạo lại.'
+        $event.Kind='Stage';$event.Stage='Resuming delivery of saved images';$event.Text='Reusing the saved images and content, no AI call to generate them again.'
     } elseif ($line -match '^\[METADATA\]') {
-        $event.Kind = 'Saving'; $event.Stage = 'Đang lưu kết quả'
+        $event.Kind = 'Saving'; $event.Stage = 'Saving results'
     } elseif ($line -match '^\[OK\]') {
         if ($line -match '\[ITEM (\d+)\]') { $event.Index = [int]$Matches[1] }
-        $event.Kind = 'Completed'; $event.Stage = 'Đã xong'
-        $event.Text = "Sản phẩm $($event.Index): xong."
+        $event.Kind = 'Completed'; $event.Stage = 'Done'
+        $event.Text = "Product $($event.Index): done."
     } elseif ($line -match '^WARNING:\s*(?:\[ITEM (\d+)\]\s*)?Failed;') {
         if ($Matches[1]) { $event.Index = [int]$Matches[1] }
-        $event.Kind = 'Failed'; $event.Stage = 'Chưa hoàn tất'
-        $event.Text = "Sản phẩm $($event.Index): lỗi, link được giữ để chạy lại."
+        $event.Kind = 'Failed'; $event.Stage = 'Not finished'
+        $event.Text = "Product $($event.Index): error, the link is kept to run again."
         if ($line -match '\[CAUSE:RESULT_CONFIG\]') {
-            $event.Text='Chưa kết nối được kho kết quả (GitHub). Kiểm tra mạng; chưa bàn giao CSV có đường dẫn local.'
+            $event.Text='Could not reach the results repo (GitHub). Check your network; the CSV with local paths was not delivered.'
         } elseif ($line -match '\[CAUSE:RESULT_UPLOAD\]') {
-            $event.Text='Ảnh đã lưu nhưng chưa tải được lên kho kết quả. Thử bàn giao lại để tiếp tục upload, không tạo ảnh mới.'
+            $event.Text='The image is saved but could not be uploaded to the results repo. Retry delivery to continue the upload without creating a new image.'
         } elseif ($line -match '\[CAUSE:PRODUCT_INPUT\]') {
-            $event.Text = "Sản phẩm $($event.Index): ảnh đã gắn (ảnh gốc hoặc ảnh review) bị thiếu hoặc thay đổi, hãy gắn lại."
+            $event.Text = "Product $($event.Index): the attached images (original or review image) are missing or changed, attach them again."
         } elseif ($line -match '\[CAUSE:PRODUCT_TIMEOUT\]') {
-            $event.Text = "Sản phẩm $($event.Index): trang quá chậm, thử lại sau."
+            $event.Text = "Product $($event.Index): the page is too slow, try again later."
         } elseif ($line -match '\[CAUSE:PRODUCT_NETWORK\]') {
-            $event.Text = "Sản phẩm $($event.Index): không vào được trang, kiểm tra mạng."
+            $event.Text = "Product $($event.Index): could not open the page, check your network."
         } elseif ($line -match '\[CAUSE:PRODUCT_ACCESS\]') {
-            $event.Text = "Sản phẩm $($event.Index): trang chặn truy cập, hãy gắn ảnh sản phẩm."
+            $event.Text = "Product $($event.Index): the page blocks access, attach the product image."
         } elseif ($line -match '\[CAUSE:PRODUCT_NOT_FOUND\]') {
-            $event.Text = "Sản phẩm $($event.Index): không tìm thấy sản phẩm, kiểm tra link."
+            $event.Text = "Product $($event.Index): product not found, check the link."
         } elseif ($line -match '\[CAUSE:PRODUCT_DOWNLOAD\]') {
-            $event.Text = "Sản phẩm $($event.Index): chưa tải được trang, thử lại sau."
+            $event.Text = "Product $($event.Index): could not load the page, try again later."
         } elseif ($line -match '\[CAUSE:POLICY\]') {
-            $event.Text = "Sản phẩm $($event.Index): AI từ chối tạo ảnh này (có thể vi phạm chính sách, không bị tính lượt). Đổi ảnh tham khảo, ví dụ ảnh có logo hay chữ thương hiệu thật, rồi chạy lại hoặc dùng Codex."
+            $event.Text = "Product $($event.Index): the AI refused to generate this image (it may violate a policy, no quota is used). Change the reference image, e.g. one with a real logo or brand text, then run again or use Codex."
         } elseif ($line -match '\[CAUSE:STORE_LOCKED\]') {
-            $event.Text = "Sản phẩm $($event.Index): cửa hàng có mật khẩu, hãy gắn ảnh sản phẩm."
+            $event.Text = "Product $($event.Index): the store is password protected, attach the product image."
         } elseif ($line -match '\[CAUSE:AUTH\]') {
-            $event.Text = 'Chưa đăng nhập ChatGPT, bấm Cấu hình.'
+            $event.Text = 'Not logged in to ChatGPT, open Settings.'
         } elseif ($line -match '\[CAUSE:QUOTA\]') {
-            $event.Text = 'Hết hạn mức, chờ được cấp lại.'
+            $event.Text = 'Out of quota, wait until it is granted again.'
             if($line -match 'HTTP\s+(\d{3})'){$event.Text+=" HTTP $($Matches[1])."}
             if($line -match 'Message:\s*([^;]+)'){$event.Text+=" $($Matches[1].Trim())"}
-            if($line -match 'Reset:\s*([^;]+)'){$event.Text+=" Đặt lại: $($Matches[1].Trim())."}
+            if($line -match 'Reset:\s*([^;]+)'){$event.Text+=" Resets: $($Matches[1].Trim())."}
         } elseif ($line -match '\[CAUSE:OUTPUT_MISSING\]') {
-            $event.Text = 'Chưa nhận được ảnh PNG; nguyên nhân chưa rõ. Đã giữ log và link để kiểm tra.'
-            if($line -match 'AI_REPLY:\s*(.+?); Details:'){$event.Text='AI chưa tạo ảnh. Phản hồi AI: '+$Matches[1]}
+            $event.Text = 'No PNG image received; the cause is unclear. The log and link are kept for checking.'
+            if($line -match 'AI_REPLY:\s*(.+?); Details:'){$event.Text='The AI did not create an image. AI reply: '+$Matches[1]}
         } elseif ($line -match '\[CAUSE:OUTPUT_INVALID\]') {
-            $event.Text = 'File PNG bị lỗi; nguyên nhân chưa rõ. Đã giữ log và link để kiểm tra.'
+            $event.Text = 'The PNG file is corrupt; the cause is unclear. The log and link are kept for checking.'
         } elseif ($line -match '\[CAUSE:TOOL_ERROR\]') {
-            $event.Text = 'Công cụ tạo ảnh báo lỗi. Đã giữ nguyên lỗi gốc trong log, link được giữ để chạy lại.'
+            $event.Text = 'The image tool reported an error. The original error is kept in the log, the link is kept to run again.'
         } elseif ($line -match '\[CAUSE:AI_TIMEOUT\]') {
-            $event.Text = 'AI quá thời gian chờ, link được giữ để chạy lại.'
+            $event.Text = 'The AI timed out, the link is kept to run again.'
         } elseif ($line -match '\[CAUSE:PROCESS_ACTIVE\]') {
-            $event.Text = 'Lượt AI cũ chưa dừng, giữ link để tránh tạo trùng.'
+            $event.Text = 'An earlier AI run has not stopped, the link is kept to avoid duplicates.'
         } elseif ($line -match '\[CAUSE:NETWORK\]') {
-            $event.Text = 'Mất mạng, kiểm tra Internet rồi chạy lại.'
+            $event.Text = 'No network, check your Internet and run again.'
         } elseif ($line -match '\[CAUSE:BUSY\]') {
-            $event.Text = 'Dịch vụ bận, thử lại sau.'
+            $event.Text = 'The service is busy, try again later.'
         } elseif ($line -match 'No product reference found|Invalid reference image URL') {
-            $event.Text = "Sản phẩm $($event.Index): không đọc được ảnh sản phẩm, kiểm tra link."
+            $event.Text = "Product $($event.Index): could not read the product image, check the link."
         } elseif ($line -match 'Image technical validation failed') {
-            $event.Text="Sản phẩm $($event.Index): file ảnh lỗi, link được giữ để chạy lại."
+            $event.Text="Product $($event.Index): the image file is corrupt, the link is kept to run again."
         }
     } elseif ($line -match '^Done: (\d+)/(\d+) exported in (\d+)s') {
         $event.Kind = 'Summary'; $event.Done = [int]$Matches[1]; $event.Total = [int]$Matches[2]; $event.Seconds = [int]$Matches[3]
-        $event.Text = "Xong $($event.Done)/$($event.Total) ảnh."
+        $event.Text = "Done $($event.Done)/$($event.Total) images."
     } elseif ($line -match '^WARNING: Invalid') {
-        $event.Kind = 'Warning'; $event.Text = 'Có link không hợp lệ.'
+        $event.Kind = 'Warning'; $event.Text = 'Some links are invalid.'
     } elseif ($line -match '^No product URLs') {
-        $event.Kind = 'Warning'; $event.Text = 'Chưa có link sản phẩm để xử lý.'
+        $event.Kind = 'Warning'; $event.Text = 'No product links to process.'
     }
     if ($event.Kind) { return $event }
 }

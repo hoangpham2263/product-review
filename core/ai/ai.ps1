@@ -33,7 +33,7 @@ $script:HubAIProviders = [ordered]@{
 
 function Get-HubAIProvider([string]$Id) {
     $provider = $script:HubAIProviders[$Id]
-    if (-not $provider) { throw "AI không hỗ trợ: $Id. [CAUSE:UNSUPPORTED]" }
+    if (-not $provider) { throw "Unsupported AI: $Id. [CAUSE:UNSUPPORTED]" }
     return $provider
 }
 
@@ -59,7 +59,7 @@ function Invoke-HubAI {
         [hashtable]$Options = @{}
     )
     $provider = Get-HubAIProvider $Ai
-    if ($provider.Kinds -notcontains $Kind) { throw "AI failed. $($provider.Name) không làm được việc này ($Kind). [CAUSE:UNSUPPORTED]" }
+    if ($provider.Kinds -notcontains $Kind) { throw "AI failed. $($provider.Name) cannot do this task ($Kind). [CAUSE:UNSUPPORTED]" }
     $timeout = if ($Options.ContainsKey('TimeoutSec')) { [Math]::Max(1, [int]$Options.TimeoutSec) } else { 0 }
     if ($provider.Via -eq 'cli') {
         # The CLIs are counted here, failures too, with what stopped them.
@@ -112,6 +112,6 @@ function Invoke-HubAIProvider([string]$Kind, [string]$Ai, [string]$Prompt, [stri
         }
         'antigravity' { return Invoke-AntigravityText $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) }
         'claude' { return Invoke-ClaudeText $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) ([string]$Options.Model) }
-        default { throw "AI không hỗ trợ: $Ai. [CAUSE:UNSUPPORTED]" }
+        default { throw "Unsupported AI: $Ai. [CAUSE:UNSUPPORTED]" }
     }
 }

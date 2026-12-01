@@ -114,7 +114,7 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             Assert-DraftRoot $A.root
             $url = [string]$A.url
             if ($A.role -eq 'Product' -and -not $url) { $url = 'https://local.invalid/products/manual-' + [Guid]::NewGuid().ToString('N') }
-            if (-not (Test-HttpUrl $url)) { throw 'Dán link hợp lệ trước khi thêm ảnh.' }
+            if (-not (Test-HttpUrl $url)) { throw 'Paste a valid link before adding images.' }
             $productIndex = if ($null -ne $A.productIndex) { [int]$A.productIndex } else { -1 }
             foreach ($path in @($A.paths)) { [void](Save-ManualReference $A.root $url ([string]$path) $(if ($A.role -eq 'Product') { 'Product' } else { 'Scene' }) $productIndex) }
             return $url
@@ -127,8 +127,8 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             # Same rules as Save-ProductQueueDraft in the Windows window.
             Assert-DraftRoot $A.root
             $url = ([string]$A.url).Trim()
-            if (-not (Test-HttpUrl $url)) { throw 'Link sản phẩm không hợp lệ.' }
-            if ($url -in @($A.others)) { throw 'Link này đã có trong danh sách.' }
+            if (-not (Test-HttpUrl $url)) { throw 'The product link is not valid.' }
+            if ($url -in @($A.others)) { throw 'This link is already in the list.' }
             $entry = @((Read-ManualReferenceMap (Join-Path $A.root 'workspace/reference-inputs/references.json')).entries | Where-Object product_url -eq $url)
             # Under the queue mutex, like queueSave: Thêm vào hàng chờ (queue-add) may write references.json meanwhile, also while a run goes.
             [void](Use-QueueMutex $workspace.Root {
@@ -146,19 +146,19 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             # Same rules as Save-ProductQueueEditor in the Windows window.
             $all = @(@($A.urls) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
             $duplicates = @($all | Group-Object | Where-Object Count -gt 1)
-            if ($duplicates.Count) { throw "Link bị trùng ở nhiều dòng: $($duplicates[0].Name). Mỗi link chỉ nên có một dòng." }
+            if ($duplicates.Count) { throw "Link repeated on several lines: $($duplicates[0].Name). Each link should have only one line." }
             $urls = @($all | Select-Object -Unique)
-            foreach ($url in $urls) { if (-not (Test-HttpUrl $url)) { throw "Link không hợp lệ: $url" } }
+            foreach ($url in $urls) { if (-not (Test-HttpUrl $url)) { throw "Invalid link: $url" } }
             $map = Read-ManualReferenceMap $mapPath; $map.allow_library_fallback = $false
             if ($A.requireReady) {
                 foreach ($url in $urls) {
                     $entry = @($map.entries | Where-Object product_url -eq $url)
                     $scenes = @(if ($entry.Count) { Get-ManualScenes $entry[0] })
-                    if (-not $scenes.Count) { throw "Chưa có ảnh review: $url" }
-                    if (@(Get-ManualProducts $entry[0] | Where-Object { -not @($_.scenes).Count }).Count) { throw "Có ảnh gốc chưa gắn ảnh review: $url" }
+                    if (-not $scenes.Count) { throw "No review image yet: $url" }
+                    if (@(Get-ManualProducts $entry[0] | Where-Object { -not @($_.scenes).Count }).Count) { throw "An original image has no review image attached: $url" }
                     foreach ($scene in $scenes) {
-                        if (-not (Test-Path -LiteralPath $scene.file)) { throw "Chưa có ảnh bối cảnh: $url" }
-                        if ((Get-BytesHash ([IO.File]::ReadAllBytes($scene.file))) -ine $scene.sha256) { throw "Ảnh đã thay đổi; hãy gắn lại cho link: $url" }
+                        if (-not (Test-Path -LiteralPath $scene.file)) { throw "No context image yet: $url" }
+                        if ((Get-BytesHash ([IO.File]::ReadAllBytes($scene.file))) -ine $scene.sha256) { throw "The image has changed; attach it again for the link: $url" }
                     }
                 }
             }
@@ -191,7 +191,7 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
         'importFile' { return [IO.File]::ReadAllText([string]$A.path) }
         'parseLinks' {
             $urls = @(([string]$A.text) -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') } | Select-Object -Unique)
-            foreach ($url in $urls) { if (-not (Test-HttpUrl $url)) { throw "Link không hợp lệ: $url" } }
+            foreach ($url in $urls) { if (-not (Test-HttpUrl $url)) { throw "Invalid link: $url" } }
             return $urls
         }
         'pending' { return (Get-PendingReviewCount ([string]$A.batch)) }
@@ -224,7 +224,7 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
         'projects' { return @(Get-ProjectList $projectsRoot | ForEach-Object { $_.dir = ([string]$_.dir).Replace('\', '/'); $_.csv = ([string]$_.csv).Replace('\', '/'); $_ }) }
         'projectRows' {
             $dir = Get-ProjectDir $projectsRoot ([string]$A.id)
-            if (-not $dir) { throw 'Không tìm thấy dự án.' }
+            if (-not $dir) { throw 'Project not found.' }
             $summary = Get-ProjectSummary $dir
             $summary.dir = ([string]$summary.dir).Replace('\', '/'); $summary.csv = ([string]$summary.csv).Replace('\', '/')
             $ratings = Get-ReviewRatings $dir

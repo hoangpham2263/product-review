@@ -20,5 +20,5 @@ try {
         $result = Import-ProductBatch $root $parsed.Rows { param($Done, $Total) $status.done = $Done; $status.total = $Total; & $save }
         foreach ($key in 'links', 'products', 'reviews', 'failed') { $status[$key] = $result[$key] }
     }
-} catch { $status.errors = @("Chưa nhập được: $($_.Exception.Message)") }
+} catch { $status.errors = @("Could not import: $($_.Exception.Message)") }
 $status.finished = $true; & $save

@@ -43,7 +43,7 @@ async function selectPort(root, session, base, addressFile) {
     if (isOurs(await getRoot(p), root, session)) return p;
   }
   if (firstFree) return firstFree;
-  throw new Error("Không tìm được cổng trống cho Product Review. Đóng các phiên cũ rồi mở lại.");
+  throw new Error("No free port found for Product Review. Close the old sessions, then reopen.");
 }
 
 // Resolves { port, started } once the session's server answers; throws with a Vietnamese message otherwise.
@@ -81,7 +81,7 @@ export async function ensureSession(root, { session = "", project = "", node = p
     child.unref();
     if (!exited || attempt === 2) base = port + 1;
   }
-  throw new Error(`Không mở được phiên "${session || "mặc định"}". Xem ${join(logs, "server-<cổng>.err.log")}.`);
+  throw new Error(`Could not open session "${session || "default"}". See ${join(logs, "server-<port>.err.log")}.`);
 }
 function saveAddress(file, root, session, port) {
   try {

@@ -46,7 +46,7 @@ function Get-SourceGroupChoices([string]$ProjectRoot) {
 function Get-SourceGroupListing([string]$Group) {
     $Group = $Group.Normalize([Text.NormalizationForm]::FormC)
     $entry = @(@((Get-SourceManifest).groups) | Where-Object { ([string]$_.name).Normalize([Text.NormalizationForm]::FormC) -eq $Group })
-    if (-not $entry.Count) { throw "Không có danh mục $Group trong kho ảnh." }
+    if (-not $entry.Count) { throw "No category $Group in the image library." }
     return @(@($entry[0].files) | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; md5 = [string]$_.md5; url = (Get-SourceFileUrl $Group ([string]$_.name)) } })
 }
 
@@ -121,7 +121,7 @@ function Get-SourcePickerFiles([string]$SourceDir, [string]$Group) {
         return @{ Files = @(Get-SourceGroupFiles $SourceDir $Group); Error = '' }
     } catch {
         $local = @(Get-LocalSourceFiles $SourceDir $Group | ForEach-Object { [pscustomobject]@{ name = [IO.Path]::GetFileName($_); md5 = ''; url = ''; local = $_ } })
-        return @{ Files = $local; Error = 'Không kết nối được kho ảnh (mạng). Đang hiện ảnh có trên máy.' }
+        return @{ Files = $local; Error = 'Could not reach the image library (network). Showing the images on this computer.' }
     }
 }
 

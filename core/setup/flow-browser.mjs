@@ -78,9 +78,9 @@ export function tokenProfiles(sharedWorkspace) { return Object.keys(readTokens(s
 // token "" clears it. Returns { profile, token_saved } (never the token).
 export function saveExtensionToken(sharedWorkspace, profile, token) {
   const p = String(profile || "").trim();
-  if (!PROFILE_RE.test(p)) throw new Error("Profile Chrome không hợp lệ.");
+  if (!PROFILE_RE.test(p)) throw new Error("Invalid Chrome profile.");
   const t = cleanToken(token);
-  if (t && !TOKEN_RE.test(t)) throw new Error("Token không hợp lệ: chỉ dán chuỗi token (hoặc cả dòng PLAYWRIGHT_MCP_EXTENSION_TOKEN=...) trên trang Playwright MCP Bridge của profile đó.");
+  if (t && !TOKEN_RE.test(t)) throw new Error("Invalid token: paste only the token string (or the whole PLAYWRIGHT_MCP_EXTENSION_TOKEN=... line) from that profile's Playwright MCP Bridge page.");
   const all = readTokens(sharedWorkspace);
   if (t) all[p] = t; else delete all[p];
   mkdirSync(sharedWorkspace, { recursive: true });

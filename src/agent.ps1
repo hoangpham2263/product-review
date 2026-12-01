@@ -29,7 +29,7 @@ function Enter-RunCliLock([string]$RunName) {
     while ($true) {
         try { return [IO.File]::Open($path, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
         catch [IO.IOException] {
-            if ((Get-Date) -gt $deadline) { throw '[CAUSE:LOCK_BUSY] Đợi worker khác của lượt này ghi xong, thử lại sau vài giây.' }
+            if ((Get-Date) -gt $deadline) { throw '[CAUSE:LOCK_BUSY] Wait for another worker of this run to finish writing, then try again in a few seconds.' }
             Start-Sleep -Milliseconds (80 + (Get-Random -Maximum 120))
         }
     }
@@ -200,14 +200,14 @@ function Invoke-AgentPrepare {
         $taken++; $number++
         $id = '{0:D3}-{1}' -f $number, $job.Handle
         try {
-            if (-not $productFile) { throw '[CAUSE:PRODUCT_INPUT] Sản phẩm chưa gắn ảnh sản phẩm gốc. Hãy gắn ảnh sản phẩm.' }
-            if (-not (Test-Path -LiteralPath $productFile -PathType Leaf)) { throw '[CAUSE:PRODUCT_INPUT] Ảnh sản phẩm đã gắn bị thiếu. Hãy gắn lại ảnh.' }
+            if (-not $productFile) { throw '[CAUSE:PRODUCT_INPUT] The product has no original product image attached. Attach the product image.' }
+            if (-not (Test-Path -LiteralPath $productFile -PathType Leaf)) { throw '[CAUSE:PRODUCT_INPUT] The attached product image is missing. Attach the image again.' }
             $pBytes = [IO.File]::ReadAllBytes($productFile)
-            if ((Get-BytesHash $pBytes) -ine $productSha) { throw '[CAUSE:PRODUCT_INPUT] Ảnh sản phẩm đã gắn bị thay đổi. Hãy gắn lại ảnh.' }
-            if (-not $sceneFile) { throw '[CAUSE:PRODUCT_INPUT] Ảnh gốc chưa gắn ảnh review. Hãy gắn ảnh review.' }
-            if (-not (Test-Path -LiteralPath $sceneFile -PathType Leaf)) { throw '[CAUSE:PRODUCT_INPUT] Ảnh review đã gắn bị thiếu. Hãy gắn lại ảnh.' }
+            if ((Get-BytesHash $pBytes) -ine $productSha) { throw '[CAUSE:PRODUCT_INPUT] The attached product image has changed. Attach the image again.' }
+            if (-not $sceneFile) { throw '[CAUSE:PRODUCT_INPUT] The original image has no review image attached. Attach a review image.' }
+            if (-not (Test-Path -LiteralPath $sceneFile -PathType Leaf)) { throw '[CAUSE:PRODUCT_INPUT] The attached review image is missing. Attach the image again.' }
             $sBytes = [IO.File]::ReadAllBytes($sceneFile)
-            if ((Get-BytesHash $sBytes) -ine $sceneSha) { throw '[CAUSE:PRODUCT_INPUT] Ảnh review đã gắn bị thay đổi. Hãy gắn lại ảnh.' }
+            if ((Get-BytesHash $sBytes) -ine $sceneSha) { throw '[CAUSE:PRODUCT_INPUT] The attached review image has changed. Attach the image again.' }
             $productRef = Join-Path $script:Batch.Refs ($id + '-manual-product' + [IO.Path]::GetExtension($productFile))
             $sceneRef = Join-Path $script:Batch.Refs ($id + '-manual-review' + [IO.Path]::GetExtension($sceneFile))
             [IO.File]::WriteAllBytes($productRef, $pBytes)

@@ -177,11 +177,11 @@ function Invoke-ImageGeneration($Request, [string]$ItemId, [int]$Attempt) {
             $replyInfo=([string]$reply).Trim() -replace '[\r\n]+',' '
             if($replyInfo){
                 if($replyInfo.Length -gt 600){$replyInfo=$replyInfo.Substring(0,600)+'…'}
-                throw "Output image not found; AI đã trả lời nhưng chưa tạo PNG, chưa có bằng chứng lỗi công cụ. [CAUSE:OUTPUT_MISSING] AI_REPLY: $replyInfo; Details: $trace"
+                throw "Output image not found; the AI replied but did not create a PNG, and there is no evidence of a tool error. [CAUSE:OUTPUT_MISSING] AI_REPLY: $replyInfo; Details: $trace"
             }
-            throw "Output image not found; nguyên nhân chưa rõ, không có bằng chứng lỗi công cụ. [CAUSE:OUTPUT_MISSING] Details: $trace"
+            throw "Output image not found; the cause is unclear, and there is no evidence of a tool error. [CAUSE:OUTPUT_MISSING] Details: $trace"
         }
-        throw "$validationError Nguyên nhân chưa rõ, không có bằng chứng lỗi công cụ. [CAUSE:OUTPUT_INVALID] Details: $trace"
+        throw "$validationError The cause is unclear, and there is no evidence of a tool error. [CAUSE:OUTPUT_INVALID] Details: $trace"
     }
     return $reply
 }

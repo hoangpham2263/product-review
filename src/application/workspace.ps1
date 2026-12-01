@@ -16,7 +16,7 @@ function Use-QueueMutex([string]$WorkspaceDir, [scriptblock]$Body, [int]$Timeout
     $owned = $false
     try {
         try { $owned = $mutex.WaitOne([TimeSpan]::FromSeconds($TimeoutSec)) } catch [Threading.AbandonedMutexException] { $owned = $true }
-        if (-not $owned) { throw '[CAUSE:QUEUE_BUSY] Hàng chờ đang được chương trình khác ghi, thử lại sau vài giây.' }
+        if (-not $owned) { throw '[CAUSE:QUEUE_BUSY] The queue is being written by another program, try again in a few seconds.' }
         return (& $Body)
     } finally {
         if ($owned) { try { $mutex.ReleaseMutex() } catch { } }

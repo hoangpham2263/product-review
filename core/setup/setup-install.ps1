@@ -17,7 +17,7 @@ if (-not (Test-Tool node)) {
             $lts = @(Invoke-RestMethod 'https://nodejs.org/dist/index.json' -TimeoutSec 30 | Where-Object { $_.lts })[0].version
             $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
             $msi = Join-Path ([IO.Path]::GetTempPath()) "node-$lts-$arch.msi"
-            Write-Host "Đang tải Node.js $lts..."
+            Write-Host "Downloading Node.js $lts..."
             Invoke-WebRequest "https://nodejs.org/dist/$lts/node-$lts-$arch.msi" -OutFile $msi -UseBasicParsing
             Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $msi + '"'), '/passive') -Verb RunAs -Wait
             Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue
@@ -25,8 +25,8 @@ if (-not (Test-Tool node)) {
         } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow }
     }
     if (-not (Test-Tool node)) {
-        Write-Host 'Chưa cài được Node.js. Kiểm tra mạng rồi bấm Cài lại.' -ForegroundColor Yellow
-        Read-Host 'Nhấn Enter để đóng'
+        Write-Host 'Could not install Node.js. Check your network, then click Install again.' -ForegroundColor Yellow
+        Read-Host 'Press Enter to close'
         exit 1
     }
 }
@@ -34,13 +34,13 @@ Write-Host "Node.js $(node --version)"
 
 Step 'Codex'
 if (-not (Test-Tool codex)) { npm install -g @openai/codex; Update-SessionPath }
-if (-not (Test-Tool codex)) { Write-Host 'Chưa cài được Codex. Bấm Cài lại để thử tiếp.' -ForegroundColor Yellow; Read-Host 'Nhấn Enter để đóng'; exit 1 }
+if (-not (Test-Tool codex)) { Write-Host 'Could not install Codex. Click Install again to retry.' -ForegroundColor Yellow; Read-Host 'Press Enter to close'; exit 1 }
 Write-Host (codex --version)
 
-Step 'Đăng nhập ChatGPT'
+Step 'Log in to ChatGPT'
 $status = (& codex login status 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -or $status -notmatch '(?i)logged in') { codex login } else { Write-Host 'Đã đăng nhập.' }
+if ($LASTEXITCODE -ne 0 -or $status -notmatch '(?i)logged in') { codex login } else { Write-Host 'Logged in.' }
 
 
-Step 'Kiểm tra'
+Step 'Check'
 & (Join-Path $PSScriptRoot 'setup-check.ps1')

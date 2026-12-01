@@ -105,7 +105,7 @@ function Update-App([string]$Root) {
         Invoke-WebRequest -Uri $asset[0].browser_download_url -Headers $headers -OutFile $zip -UseBasicParsing -TimeoutSec 120
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'x') -Force
         $source = @(Get-ChildItem -LiteralPath (Join-Path $temp 'x') -Directory)[0].FullName
-        if (-not (Test-Path -LiteralPath (Join-Path $source 'core/update.ps1'))) { throw 'ZIP không đúng cấu trúc Product Review.' }
+        if (-not (Test-Path -LiteralPath (Join-Path $source 'core/update.ps1'))) { throw 'The ZIP does not have the Product Review structure.' }
         Copy-AppUpdate $source $Root
         Merge-AgentInstructions $source $Root
         New-Item -ItemType Directory -Force -Path (Split-Path $versionFile -Parent) | Out-Null

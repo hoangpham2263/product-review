@@ -7,8 +7,8 @@ step() { printf '\n== %s\n' "$1"; }
 
 step "Homebrew"
 if ! command -v brew >/dev/null; then
-  read -r -p "Chưa có Homebrew (dùng để cài Node.js và PowerShell). Cài bây giờ? (y/n) " answer
-  [ "$answer" = "y" ] || { echo "Cài Homebrew theo https://brew.sh rồi mở lại start-app.command."; exit 1; }
+  read -r -p "Homebrew is not installed (used to install Node.js and PowerShell). Install now? (y/n) " answer
+  [ "$answer" = "y" ] || { echo "Install Homebrew from https://brew.sh, then reopen start-app.command."; exit 1; }
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || exit 1
   eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
 fi
@@ -26,9 +26,9 @@ step "Codex"
 command -v codex >/dev/null || npm install -g @openai/codex || exit 1
 codex --version
 
-step "Đăng nhập ChatGPT"
-if codex login status 2>&1 | grep -qi "logged in"; then echo "Đã đăng nhập."; else codex login; fi
+step "Log in to ChatGPT"
+if codex login status 2>&1 | grep -qi "logged in"; then echo "Logged in."; else codex login; fi
 
-step "Kiểm tra"
+step "Check"
 pwsh -NoProfile -File core/setup/setup-check.ps1
 echo

@@ -10,7 +10,7 @@ function Get-ClaudeCommand {
     if (-not $pick) { $pick = $found | Select-Object -First 1 }
     if ($pick) { return $pick }
     foreach ($path in @((Join-Path $HOME '.local/bin/claude'), (Join-Path $HOME '.local/bin/claude.exe'), (Join-Path $HOME '.claude/local/claude'))) { if (Test-Path -LiteralPath $path) { return $path } }
-    throw 'AI failed. Chưa có Claude Code CLI (claude). Cài Claude Code rồi đăng nhập (hoặc đặt PR_CLAUDE_CLI), hoặc chọn AI khác. [CAUSE:AUTH]'
+    throw 'AI failed. Claude Code CLI (claude) is not installed. Install Claude Code and log in (or set PR_CLAUDE_CLI), or choose another AI. [CAUSE:AUTH]'
 }
 
 # The cause of a failed call, from what the CLI said (never from the prompt).
@@ -80,7 +80,7 @@ function Invoke-ClaudeText([string]$Prompt, [string[]]$Images, [string]$ResultFi
                 $stderr = if ($timedOut) { '' } else { $err.Result }
                 $exitCode = if ($timedOut) { -1 } else { $process.ExitCode }
             } finally { $process.Dispose() }
-            if ($timedOut) { $cause = 'AI_TIMEOUT'; $detail = "hết $TimeoutSec giây"; if ($attempt -lt 2) { Write-Host '  [RETRY] Claude; attempt 2/2...' -ForegroundColor Yellow }; continue }
+            if ($timedOut) { $cause = 'AI_TIMEOUT'; $detail = "timed out after $TimeoutSec s"; if ($attempt -lt 2) { Write-Host '  [RETRY] Claude; attempt 2/2...' -ForegroundColor Yellow }; continue }
             $reply = $null
             try { $reply = $stdout | ConvertFrom-Json -ErrorAction Stop } catch {}
             # Tokens of this call (failed ones too), for the usage log. Claude's usage, never any credential.
@@ -99,7 +99,7 @@ function Invoke-ClaudeText([string]$Prompt, [string[]]$Images, [string]$ResultFi
                 return $text
             }
             $detail = (@($(if ($reply -and $reply.result -is [string]) { $reply.result }), $stderr, $(if (-not $reply) { $stdout })) | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim() }) -join ' '
-            if (-not $detail) { $detail = "claude thoát với mã $exitCode, không có nội dung." }
+            if (-not $detail) { $detail = "claude exited with code $exitCode, no content." }
             $cause = Get-ClaudeFailureCause $detail
             # Retry only a busy service or a lost connection, never a sign-in or limit problem.
             if ($cause -notin @('BUSY', 'NETWORK') -or $attempt -ge 2) { break }

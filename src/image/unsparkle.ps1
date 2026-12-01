@@ -5,7 +5,7 @@
 $script:ReviewUnsparkleScript = Join-Path $PSScriptRoot 'unsparkle.mjs'
 
 function Remove-ReviewImageSparkle([Parameter(Mandatory)][string]$Image, [string]$Backup = '', [switch]$Flow) {
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Chưa có Node.js nên chưa gỡ được dấu sao của Google.' }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js is not installed, so the Google sparkle mark cannot be removed.' }
     $clean = "$Image.clean.png"
     $reply = & node $script:ReviewUnsparkleScript '--image' $Image '--out' $clean $(if ($Flow) { '--flow' }) 2>&1
     if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath $clean -Force -ErrorAction SilentlyContinue; throw (($reply | ForEach-Object { "$_" }) -join ' ').Trim() }

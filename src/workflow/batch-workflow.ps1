@@ -32,7 +32,7 @@ function Invoke-BatchWorkflow([string]$ProjectRoot, [string]$List, [string]$OutD
         $row = @($rows | Where-Object { $_ -and $_.PSObject.Properties['photo_path'] })[-1]
         if ($row -and -not $row.review_only -and $script:Config.Results -and $row.photo_url -notmatch '^https://') {
             try { $row = Complete-ResultDelivery $row }
-            catch { Write-Warning "Upload kho kết quả sẽ thử lại sau: $($_.Exception.Message)" }
+            catch { Write-Warning "The results repo upload will be retried later: $($_.Exception.Message)" }
         }
         $rows
     }

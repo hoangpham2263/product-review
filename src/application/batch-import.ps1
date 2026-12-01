@@ -11,7 +11,7 @@ $script:ImportColumns = @('product_url', 'product_image', 'review_images', 'sign
 # $Folder is the folder of the table: image names are files in its images/ folder.
 function ConvertFrom-ProductBatch([string]$Text, [string]$Folder = '') {
     $lines = @($Text -replace '^\uFEFF', '' -split '\r?\n' | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') })
-    if (-not $lines.Count) { return @{ Rows = @(); Errors = @('Chưa có dòng nào.') } }
+    if (-not $lines.Count) { return @{ Rows = @(); Errors = @('No rows yet.') } }
     $header = $lines[0].Trim()
     $errors = [Collections.Generic.List[string]]::new()
     $rows = [Collections.Generic.List[object]]::new()
@@ -19,9 +19,9 @@ function ConvertFrom-ProductBatch([string]$Text, [string]$Folder = '') {
         # Plain links: one per line, nothing to attach.
         for ($i = 0; $i -lt $lines.Count; $i++) { $rows.Add([pscustomobject]@{ Line = $i + 1; Url = $lines[$i].Trim(); Product = ''; Reviews = @() }) }
     } else {
-        if (-not $Folder) { return @{ Rows = @(); Errors = @('Bấm Chọn file… và chọn products.csv trong thư mục ảnh.') } }
+        if (-not $Folder) { return @{ Rows = @(); Errors = @('Click Choose file… and pick products.csv in the images folder.') } }
         $names = @($header -split ',' | ForEach-Object { $_.Trim().Trim('"').ToLowerInvariant() })
-        foreach ($name in $names) { if ($name -and $name -notin $script:ImportColumns) { $errors.Add("Dòng 1: cột lạ '$name'. Chỉ dùng: $($script:ImportColumns -join ', ').") } }
+        foreach ($name in $names) { if ($name -and $name -notin $script:ImportColumns) { $errors.Add("Line 1: unknown column '$name'. Only use: $($script:ImportColumns -join ', ').") } }
         $records = @($lines | ConvertFrom-Csv)
         for ($i = 0; $i -lt $records.Count; $i++) {
             $r = $records[$i]
@@ -32,11 +32,11 @@ function ConvertFrom-ProductBatch([string]$Text, [string]$Folder = '') {
     }
     $images = if ($Folder) { Join-Path $Folder 'images' } else { '' }
     foreach ($row in $rows) {
-        if (-not (Test-ImportLink $row.Url)) { $errors.Add("Dòng $($row.Line): link sản phẩm không hợp lệ '$($row.Url)'.") }
+        if (-not (Test-ImportLink $row.Url)) { $errors.Add("Line $($row.Line): invalid product link '$($row.Url)'.") }
         $row.Product = if ($row.Product) { Join-Path $images $row.Product } else { '' }
         $row.Reviews = @($row.Reviews | ForEach-Object { Join-Path $images $_ })
         foreach ($image in @(@($row.Product) + @($row.Reviews) | Where-Object { $_ })) {
-            if (-not (Test-Path -LiteralPath $image -PathType Leaf)) { $errors.Add("Dòng $($row.Line): không có ảnh '$(Split-Path -Leaf $image)' trong thư mục images.") }
+            if (-not (Test-Path -LiteralPath $image -PathType Leaf)) { $errors.Add("Line $($row.Line): no image '$(Split-Path -Leaf $image)' in the images folder.") }
         }
     }
     return @{ Rows = $rows.ToArray(); Errors = $errors.ToArray() }
@@ -49,10 +49,10 @@ function Expand-ProductBatchArchive([string]$Archive, [string]$Temp) {
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     & tar -xf $Archive -C $dest 2>$null
     if ($LASTEXITCODE -and $Archive -match '\.zip$') { try { Expand-Archive -LiteralPath $Archive -DestinationPath $dest -Force; $global:LASTEXITCODE = 0 } catch {} }
-    if ($LASTEXITCODE) { throw "Không giải nén được $([IO.Path]::GetFileName($Archive)). Thử nén lại bằng zip." }
+    if ($LASTEXITCODE) { throw "Could not extract $([IO.Path]::GetFileName($Archive)). Try compressing it again as zip." }
     $csv = Get-ChildItem -LiteralPath $dest -Filter *.csv -File -Recurse -Depth 1 | Where-Object { $_.FullName -notmatch '__MACOSX' } |
         Sort-Object { $_.Name -ne 'products.csv' } | Select-Object -First 1
-    if (-not $csv) { throw 'File nén chưa có products.csv.' }
+    if (-not $csv) { throw 'The archive has no products.csv.' }
     return $csv.DirectoryName
 }
 
@@ -71,7 +71,7 @@ function Get-ImportImage([string]$Source, [string]$Folder) {
     $extension = if ($head[0] -eq 0xFF -and $head[1] -eq 0xD8) { '.jpg' } elseif ($head[0] -eq 0x89 -and $head[1] -eq 0x50 -and $head[2] -eq 0x4E -and $head[3] -eq 0x47) { '.png' } else { '' }
     if (-not $extension -or $size -gt 25MB) {
         Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        throw $(if ($size -gt 25MB) { 'ảnh quá 25 MB' } else { 'không phải ảnh JPG hoặc PNG' })
+        throw $(if ($size -gt 25MB) { 'image over 25 MB' } else { 'not a JPG or PNG image' })
     }
     Rename-Item -LiteralPath $path -NewName ([IO.Path]::GetFileName($path) + $extension)
     return $path + $extension
@@ -100,7 +100,7 @@ function Import-ProductBatch([string]$ProjectRoot, $Rows, [scriptblock]$OnProgre
                     for ($i = 0; $i -lt $saved.Count; $i++) { if ($saved[$i].sha256 -eq $hash) { $target = $i } }
                     $result.products++
                 } catch {
-                    $result.failed += [ordered]@{ line = $row.Line; image = $row.Product; reason = "ảnh sản phẩm: $($_.Exception.Message)" }
+                    $result.failed += [ordered]@{ line = $row.Line; image = $row.Product; reason = "product image: $($_.Exception.Message)" }
                     $done += 1 + @($row.Reviews).Count; & $step
                     continue
                 }
@@ -113,7 +113,7 @@ function Import-ProductBatch([string]$ProjectRoot, $Rows, [scriptblock]$OnProgre
                 } catch { $result.failed += [ordered]@{ line = $row.Line; image = $review; reason = $_.Exception.Message } }
                 $done++; & $step
             }
-            if ($row.PSObject.Properties['SignText'] -and $row.SignText) { try { Set-ManualSignText $mapPath $row.Url $target ([string]$row.SignText) } catch { $result.failed += [ordered]@{ line = $row.Line; image = ''; reason = "chữ trên biển: $($_.Exception.Message)" } } }
+            if ($row.PSObject.Properties['SignText'] -and $row.SignText) { try { Set-ManualSignText $mapPath $row.Url $target ([string]$row.SignText) } catch { $result.failed += [ordered]@{ line = $row.Line; image = ''; reason = "sign text: $($_.Exception.Message)" } } }
         }
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     return $result

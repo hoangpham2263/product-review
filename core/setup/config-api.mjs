@@ -30,7 +30,7 @@ export function createConfigApi({ hubRoot, pwsh, env = process.env }) {
   const ps = (script, extraEnv = {}) => new Promise((done) => {
     const command = `$ErrorActionPreference='Stop'; try { ${script} } catch { @{ error = $_.Exception.Message } | ConvertTo-Json -Compress }`;
     execFile(pwsh, psCommand(command), { cwd: hubRoot, env: { ...env, ...extraEnv }, timeout: 120000, windowsHide: true }, (err, stdout) => {
-      try { done(JSON.parse(String(stdout).trim().split(/\r?\n/).pop())); } catch { done({ error: "Chưa đọc được cấu hình." }); }
+      try { done(JSON.parse(String(stdout).trim().split(/\r?\n/).pop())); } catch { done({ error: "Could not read the settings." }); }
     });
   });
   const load = (file) => `. '${q(join(here, file))}'`;
@@ -43,21 +43,21 @@ export function createConfigApi({ hubRoot, pwsh, env = process.env }) {
   // Google's own installer for agy (checks the SHA-512 of what it downloads, puts agy.exe in %LOCALAPPDATA%\agy\bin and
   // sets it up). It is saved to a file and run from there, never piped into PowerShell. agy updates itself afterwards.
   const installAntigravity = async () => {
-    if (!onWindows) return { ok: false, message: "Chưa cài tự động được trên máy này. Cài Antigravity thủ công." };
+    if (!onWindows) return { ok: false, message: "Could not install automatically on this computer. Install Antigravity manually." };
     const had = agyFile();
     let dir = "";
     try {
       const r = await fetch(AGY_INSTALLER, { signal: AbortSignal.timeout(60000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const script = await r.text();
-      if (script.length > 200000 || !script.includes("agy.exe")) throw new Error("Bộ cài trả về nội dung lạ, không chạy.");
+      if (script.length > 200000 || !script.includes("agy.exe")) throw new Error("The installer returned unexpected content, not running it.");
       dir = mkdtempSync(join(tmpdir(), "agy-install-"));
       const file = join(dir, "install.ps1");
       writeFileSync(file, script);
       const ran = await new Promise((done) => execFile(pwsh, psFile(file, []), { cwd: dir, env, timeout: 10 * 60000, windowsHide: true }, (err, stdout, stderr) => done({ err, stdout, stderr })));
       if (ran.err && !agyFile()) throw new Error(lastLine(ran.stderr) || lastLine(ran.stdout) || ran.err.message);
-      if (!agyFile()) return { ok: false, message: "Đã chạy bộ cài nhưng chưa thấy agy. Mở lại app rồi bấm Kiểm tra lại." };
-      return { ok: true, message: had ? "Đã có sẵn, agy tự cập nhật ở nền." : "Đã cài. Bấm Đăng nhập ở Antigravity CLI để đăng nhập Google." };
+      if (!agyFile()) return { ok: false, message: "The installer ran but agy was not found. Reopen the app, then click Check again." };
+      return { ok: true, message: had ? "Already installed, agy updates itself in the background." : "Installed. Click Log in on Antigravity CLI to log in to Google." };
     } catch (e) { return { ok: false, message: String(e.message || e).slice(0, 300) }; }
     finally { if (dir) rmSync(dir, { recursive: true, force: true }); }
   };
@@ -90,7 +90,7 @@ export function createConfigApi({ hubRoot, pwsh, env = process.env }) {
       if (!current()) return;
       login = null;
       loginCode = "";
-      done(code === 0 ? { ok: true } : { error: (out.trim().split(/\r?\n/).pop() || "Chưa đăng nhập được ChatGPT.").slice(0, 300) });
+      done(code === 0 ? { ok: true } : { error: (out.trim().split(/\r?\n/).pop() || "Could not log in to ChatGPT.").slice(0, 300) });
     });
   };
 
@@ -122,7 +122,7 @@ export function createConfigApi({ hubRoot, pwsh, env = process.env }) {
       if (step === "antigravity") {
         // Antigravity signs in on its own (not through Chrome), from inside agy.
         const agy = agyFile();
-        if (!agy) { json(res, 400, { error: "Chưa cài Antigravity CLI (agy)." }); return true; }
+        if (!agy) { json(res, 400, { error: "Antigravity CLI (agy) is not installed." }); return true; }
         openTerminal(agy);
         json(res, 200, { ok: true });
         return true;
@@ -132,21 +132,21 @@ export function createConfigApi({ hubRoot, pwsh, env = process.env }) {
         // installer; it updates itself after that). ChatGPT is a website in Chrome and needs nothing installed.
         const npmCmd = findTool("npm");
         const results = [];
-        results.push({ name: "Codex", ...(npmCmd ? await runAsync(npmCmd, ["install", "-g", "@openai/codex@latest"]) : { ok: false, message: "Chưa có Node.js (npm). Mở lại start-app để cài." }) });
+        results.push({ name: "Codex", ...(npmCmd ? await runAsync(npmCmd, ["install", "-g", "@openai/codex@latest"]) : { ok: false, message: "Node.js (npm) is not installed. Reopen start-app to install it." }) });
         results.push({ name: "Antigravity CLI", ...(await installAntigravity()) });
         json(res, 200, { results });
         return true;
       }
       const npm = findTool("npm"), codex = findTool("codex");
       if (step === "login") {
-        if (!codex) { json(res, 400, { error: "Chưa cài Codex." }); return true; }
+        if (!codex) { json(res, 400, { error: "Codex is not installed." }); return true; }
         let answered = false;
         codexLogin(codex, (r) => { if (!answered) { answered = true; json(res, r.error ? 500 : 200, r); } });
         return true;
       }
       // Anything else (a site not listed, an unknown step) is refused; only Cài is left below.
-      if (step !== "install") { json(res, 400, { error: "Bước không hỗ trợ." }); return true; }
-      if (!npm) { json(res, 400, { error: "Chưa có Node.js. Mở lại start-app để cài." }); return true; }
+      if (step !== "install") { json(res, 400, { error: "Unsupported step." }); return true; }
+      if (!npm) { json(res, 400, { error: "Node.js is not installed. Reopen start-app to install it." }); return true; }
       const [cmd, args] = [npm, ["install", "-g", "@openai/codex"]];
       runTool(cmd, args, { cwd: hubRoot, timeout: 15 * 60000, env, windowsHide: true }, (err, stdout, stderr) => {
         if (err) return json(res, 500, { error: (String(stderr || stdout).trim().split(/\r?\n/).pop() || err.message).slice(0, 300) });

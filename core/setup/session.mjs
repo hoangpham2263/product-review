@@ -169,9 +169,9 @@ export function takeGroup(workspace, session, now = new Date()) {
 
 // Text of the window title and header badge.
 // Window title: the project the window works on (its name), else the session name ("mặc định" for the default window).
-export const sessionTitle = ({ stt, session, profileLabel, projectName = "" }) => `Product Review · #${stt || "?"} · ${projectName || session || "mặc định"} · ${profileLabel || ""}`.replace(/ · $/, "");
+export const sessionTitle = ({ stt, session, profileLabel, projectName = "" }) => `Product Review · #${stt || "?"} · ${projectName || session || "default"} · ${profileLabel || ""}`.replace(/ · $/, "");
 export const profileLabelOf = (browser, profiles = []) => {
-  if (!browser || browser.mode === "own") return "Chrome riêng";
+  if (!browser || browser.mode === "own") return "Separate Chrome";
   const p = profiles.find((x) => x.folder === browser.profile);
   return p ? `${p.email || p.name || p.folder} (${p.folder})` : String(browser.profile || "");
 };

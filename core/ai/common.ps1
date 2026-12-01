@@ -51,7 +51,7 @@ function ConvertTo-PngFile([string]$Path) {
     }
     $temp = "$Path.convert.png"
     & sips -s format png $Path --out $temp *> $null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temp)) { throw "Không đổi được ảnh sang PNG: $Path" }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temp)) { throw "Could not convert the image to PNG: $Path" }
     Move-Item -LiteralPath $temp -Destination $Path -Force
 }
 

@@ -221,7 +221,7 @@ function Remove-ManualEntriesExcept([string]$MapPath,[string[]]$Urls) {
 function Format-ShortProductUrl([string]$Url) {
     $uri = $null
     if (-not [Uri]::TryCreate($Url.Trim(), [UriKind]::Absolute, [ref]$uri)) { return $Url.Trim() }
-    if ($uri.Host -eq 'local.invalid') { return 'Sản phẩm tự thêm (không có link)' }
+    if ($uri.Host -eq 'local.invalid') { return 'Added product (no link)' }
     $site = $uri.Host -replace '^www\.', ''
     $slug = @($uri.AbsolutePath -split '/' | Where-Object { $_ })
     if (-not $slug.Count) { return $site }

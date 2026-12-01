@@ -50,8 +50,8 @@ $script:Config.TextBackend = $TextBackend
 if($ReferenceMapFile){$script:Config.ManualReferences=Read-ManualReferenceMap $ReferenceMapFile}
 # What each step runs on; the Codex model only matters where Codex is used.
 $name = { param($Id) if ($Id -eq 'codex') { "Codex ($(Get-AiModelSummary $ProjectRoot))" } else { (Get-HubAIProvider $Id).Name } }
-$imageLabel = if ($ReviewOnly) { 'không (chỉ viết review, dùng ảnh review gốc)' } else { & $name $ImageBackend }
-Write-Host "Viết review: $(& $name $TextBackend) | Tạo ảnh: $imageLabel"
+$imageLabel = if ($ReviewOnly) { 'none (review writing only, using the original review images)' } else { & $name $ImageBackend }
+Write-Host "Review writing: $(& $name $TextBackend) | Image generation: $imageLabel"
 try {
     Invoke-BatchWorkflow $ProjectRoot $List $OutDir $ThrottleLimit $script:WorkflowModuleFiles
 } catch {

@@ -11,10 +11,10 @@
 # Every image of the runs with its decision; throws while one is undecided or nothing is accepted.
 function Get-ReviewedForExport([string[]]$BatchDirs) {
     $all = @(foreach ($dir in $BatchDirs) { foreach ($item in @(Get-BatchReview $dir)) { [pscustomobject]@{ Dir = $dir; Item = $item } } })
-    if (-not $all.Count) { throw 'Chưa có ảnh nào để duyệt.' }
+    if (-not $all.Count) { throw 'No images to review yet.' }
     $left = @($all | Where-Object { -not $_.Item.Decision })
-    if ($left.Count) { throw "Còn $($left.Count) ảnh chưa duyệt." }
-    if (-not @($all | Where-Object { $_.Item.Decision -in @('ok', 'text') }).Count) { throw 'Chưa có đánh giá nào được giữ.' }
+    if ($left.Count) { throw "$($left.Count) images are not reviewed yet." }
+    if (-not @($all | Where-Object { $_.Item.Decision -in @('ok', 'text') }).Count) { throw 'No review has been kept.' }
     return $all
 }
 
@@ -35,7 +35,7 @@ function Export-ReviewedCsvMany([string[]]$BatchDirs, [string]$ExportRoot) {
     $ok = @($all | Where-Object { $_.Item.Decision -in @('ok', 'text') })
     # A review-only row has no image: its photo_url stays empty on purpose (Loox accepts an empty photo column).
     $noLink = @($ok | Where-Object { $_.Item.Decision -ne 'text' -and -not $_.Item.ReviewOnly -and [string]$_.Item.Row.photo_url -notmatch '^https://' })
-    if ($noLink.Count) { throw "[CAUSE:RESULT_UPLOAD] $($noLink.Count) ảnh Giữ chưa có link công khai (chạy ở chế độ chỉ lưu máy), Loox không đọc được. Chạy bằng nút Bắt đầu để ảnh được đưa lên kho kết quả." }
+    if ($noLink.Count) { throw "[CAUSE:RESULT_UPLOAD] $($noLink.Count) kept images have no public link (run in local-only mode), so Loox cannot read them. Run with the Start button so the images are uploaded to the results repo." }
     $bare = @($ok | Where-Object { -not [string]$_.Item.Row.rating })
     if ($bare.Count) {
         Complete-ReviewMetadata @($bare | ForEach-Object { $_.Item.Row }) (Join-Path $PSScriptRoot '../../data/names.txt')

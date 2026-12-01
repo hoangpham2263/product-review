@@ -10,11 +10,11 @@
     const name = p.folder + (p.email ? " (" + p.email + ")" : "");
     let block = "", warn = "", short = "";
     if (acct && !accounts.includes(acct)) {
-      block = `Tài khoản Flow ${acct} không đăng nhập trong profile ${name}${accounts.length ? " (có: " + accounts.join(", ") + ")" : ""}: Flow sẽ mở nhầm tài khoản. Cách sửa: chọn tài khoản của profile này trong Cấu hình (mục Tài khoản Flow), hoặc chọn profile Chrome có ${acct}, hoặc đăng nhập ${acct} vào profile này.`;
+      block = `Flow account ${acct} is not logged in to profile ${name}${accounts.length ? " (available: " + accounts.join(", ") + ")" : ""}: Flow would open the wrong account. Fix: choose this profile's account in Settings (Flow account row), or choose a Chrome profile that has ${acct}, or log ${acct} in to this profile.`;
       short = "● Sai profile";
     }
-    if (accounts.length > 1) { warn = `Profile này có ${accounts.length} tài khoản (${accounts.join(", ")}): Google có thể khoá cả profile; nên dùng profile chỉ 1 tài khoản cho Flow.`; short = short || "● " + accounts.length + " tài khoản"; }
-    else if (!accounts.length) { warn = "Profile " + name + " chưa đăng nhập tài khoản Google nào: đăng nhập đúng 1 tài khoản cho Flow vào profile này (nút Mở Chrome để đăng nhập)."; short = short || "● Chưa đăng nhập"; }
+    if (accounts.length > 1) { warn = `This profile has ${accounts.length} accounts (${accounts.join(", ")}): Google may lock the whole profile; use a profile with only 1 account for Flow.`; short = short || "● " + accounts.length + " accounts"; }
+    else if (!accounts.length) { warn = "Profile " + name + " has no Google account logged in: log in exactly 1 account for Flow in this profile (Open Chrome to log in button)."; short = short || "● Not logged in"; }
     return { block, warn, short };
   }
   window.FlowCheck = { flowAccountCheck };

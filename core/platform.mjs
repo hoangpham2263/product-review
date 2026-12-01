@@ -44,7 +44,7 @@ export function killTree(proc) {
 // or a page opened in it. background: Chrome is not brought to the front (a run starting it).
 export function openChrome(url = "", { background = false } = {}) {
   return new Promise((resolve) => {
-    const done = (err) => resolve(err ? "Không mở được Google Chrome. Cài Google Chrome rồi thử lại." : "");
+    const done = (err) => resolve(err ? "Could not open Google Chrome. Install Google Chrome and try again." : "");
     if (onWindows) return execFile("cmd", ["/c", "start", "", "chrome", ...(url ? [url] : [])], { windowsHide: true }, done);
     execFile("open", [...(background ? ["-g"] : []), "-a", "Google Chrome", ...(url ? [url] : [])], done);
   });
@@ -62,15 +62,15 @@ export function openTerminal(program) {
 export function chooseFiles({ folder = "", table = false }, done) {
   const lines = (err, stdout) => done(err ? [] : String(stdout).split(/\r?\n/).map((p) => p.trim()).filter(Boolean));
   if (onWindows) {
-    const filter = table ? "Bảng nhập|*.csv;*.zip;*.rar;*.7z" : "Ảnh|*.png;*.jpg;*.jpeg";
-    const script = `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.OpenFileDialog; $d.Multiselect=$true; $d.Title=${quote(table ? "Chọn bảng nhập" : "Chọn ảnh")}; $d.Filter=${quote(filter)}; `
+    const filter = table ? "Import table|*.csv;*.zip;*.rar;*.7z" : "Images|*.png;*.jpg;*.jpeg";
+    const script = `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.OpenFileDialog; $d.Multiselect=$true; $d.Title=${quote(table ? "Choose import table" : "Choose images")}; $d.Filter=${quote(filter)}; `
       + `if(${quote(folder)} -and (Test-Path -LiteralPath ${quote(folder)})){$d.InitialDirectory=${quote(folder)}}; `
       + `$owner=New-Object Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false;Opacity=0}; $owner.Show(); `
       + `if($d.ShowDialog($owner) -eq 'OK'){$d.FileNames}; $owner.Dispose()`;
     return execFile(PWSH, ["-STA", ...psCommand(script)], { windowsHide: true }, lines);
   }
   const at = folder && existsSync(folder) ? ` default location (POSIX file ${JSON.stringify(folder)})` : "";
-  const what = table ? `"Chọn bảng nhập" of type {"csv", "zip", "rar", "7z"}` : `"Chọn ảnh" of type {"public.png", "public.jpeg"}`;
+  const what = table ? `"Choose import table" of type {"csv", "zip", "rar", "7z"}` : `"Choose images" of type {"public.png", "public.jpeg"}`;
   const script = `set picked to choose file with prompt ${what} with multiple selections allowed${at}
 set out to ""
 repeat with f in picked

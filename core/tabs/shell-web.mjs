@@ -96,7 +96,7 @@ const portClosed = (port) => new Promise((ok) => {
 const within = (promise, ms, fallback) => Promise.race([promise, new Promise((ok) => setTimeout(() => ok(fallback), ms))]);
 
 const statuses = new Map();
-const STATE_WORD = { running: "Đang chạy", done: "Xong", error: "Lỗi", stopped: "Đã dừng", idle: "Chưa chạy" };
+const STATE_WORD = { running: "Running", done: "Done", error: "Error", stopped: "Stopped", idle: "Not run" };
 async function readStatus(t) {
   const [a, r] = await Promise.all([getJson(t.port, "/api/agent/status").catch(() => null), getJson(t.port, "/api/run").catch(() => null)]);
   if (!a && !r) return null;
@@ -132,7 +132,7 @@ async function liveTabs() {
       } catch { return null; }
     } else if (await within(portClosed(port), 1000, false)) { confirmed.delete(key); return null; }
     const project = projectOf(e, live), project_name = project ? projectNameOf(project) : "";
-    const t = { session: e.session || "", label: `#${e.stt || "?"} ${project_name || e.session || "mặc định"}`, stt: e.stt || 0, port, pid: e.pid, project, project_name, profile_label: e.profile_label || "", running: !!e.running };
+    const t = { session: e.session || "", label: `#${e.stt || "?"} ${project_name || e.session || "default"}`, stt: e.stt || 0, port, pid: e.pid, project, project_name, profile_label: e.profile_label || "", running: !!e.running };
     pollStatus(t, `${t.session}|${t.pid}`);
     const st = statuses.get(`${t.session}|${t.pid}`);
     return { ...t, state: st?.state || (t.running ? "running" : "idle"), status_line: st?.line || "", path: pathOf(t.session) };
@@ -180,8 +180,8 @@ const DROP_RES = new Set(["content-security-policy", "x-frame-options", "set-coo
 const BLOCKED_THROUGH_PROXY = new Set(["/api/quit"]); // a browser tab never stops a session server; "Dừng phiên" / stop-app do it with their own checks
 function proxy(req, res, session, rest, search) {
   const e = liveEntry(session);
-  if (!e) return send(res, 502, { error: "Phiên này không còn chạy." });
-  if (BLOCKED_THROUGH_PROXY.has(rest)) return send(res, 403, { error: "Không dùng được qua trình duyệt." });
+  if (!e) return send(res, 502, { error: "This session is no longer running." });
+  if (BLOCKED_THROUGH_PROXY.has(rest)) return send(res, 403, { error: "Not available through the browser." });
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) if (!DROP_REQ.has(k)) headers[k] = v;
   headers.host = `127.0.0.1:${e.port}`;
@@ -192,7 +192,7 @@ function proxy(req, res, session, rest, search) {
     res.writeHead(r.statusCode || 502, out);
     r.pipe(res);
   });
-  up.on("error", () => { if (!res.headersSent) send(res, 502, { error: "Phiên không trả lời." }); else res.destroy(); });
+  up.on("error", () => { if (!res.headersSent) send(res, 502, { error: "The session did not respond." }); else res.destroy(); });
   res.on("close", () => { if (!res.writableEnded) up.destroy(); });
   req.pipe(up);
 }
@@ -214,7 +214,7 @@ const server = createServer(async (req, res) => {
   try {
     // ----- local plumbing (no login, loopback and no Origin only; the launchers and the sessions use these) -----
     if (path === "/api/shell" && req.method === "GET" && loopback && !viaProxy(req)) return send(res, 200, { service: SERVICE, root, pid: process.pid, port: PORT, ui: "web", lan: auth.lan, primary: (await addressSet()).primary });
-    if (path === "/api/focus" && req.method === "POST" && localTool) { const s = String((await readBody(req)).session ?? "").toLowerCase(); if (s && !SESSION_RE.test(s)) return send(res, 400, { error: "Tên phiên không hợp lệ." }); focusNext = s; return send(res, 200, { ok: true }); }
+    if (path === "/api/focus" && req.method === "POST" && localTool) { const s = String((await readBody(req)).session ?? "").toLowerCase(); if (s && !SESSION_RE.test(s)) return send(res, 400, { error: "Invalid session name." }); focusNext = s; return send(res, 200, { ok: true }); }
     if ((path === "/api/quit" || path === "/shell/api/quit") && req.method === "POST" && localTool) { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); return; }
     if (path === "/shell/api/quit-all" && req.method === "POST" && localTool) return quitAll(res);
 
@@ -255,12 +255,12 @@ const server = createServer(async (req, res) => {
     if (path === "/shell/api/projects" && req.method === "GET") return send(res, 200, { projects: projectChoices(await liveTabs()) });
     if (path === "/shell/api/focus" && req.method === "POST") {
       const s = String((await readBody(req)).session ?? "").toLowerCase();
-      if (s && !SESSION_RE.test(s)) return send(res, 400, { error: "Tên phiên không hợp lệ." });
+      if (s && !SESSION_RE.test(s)) return send(res, 400, { error: "Invalid session name." });
       focusNext = s; return send(res, 200, { ok: true });
     }
     if (path === "/shell/api/open" && req.method === "POST") {
       const id = String((await readBody(req)).project || "").toLowerCase();
-      if (!projectExists(id)) return send(res, 400, { error: "Chọn một dự án có sẵn." });
+      if (!projectExists(id)) return send(res, 400, { error: "Pick an existing project." });
       const p = projectChoices(await liveTabs()).find((x) => x.id === id);
       if (p && p.holder !== null) { focusNext = p.holder; return send(res, 200, { ok: true, focus: p.holder }); }
       if (Date.now() - (starting.get(id) || 0) < 30000) return send(res, 200, { ok: true, starting: id });
@@ -273,10 +273,10 @@ const server = createServer(async (req, res) => {
       const b = await readBody(req);
       const t = (await liveTabs()).find((x) => x.session === String(b.session ?? "") && x.pid === Number(b.pid));
       if (!t) return send(res, 200, { ok: true, gone: true });
-      if (!t.session) return send(res, 409, { error: "Phiên mặc định không dừng từ cửa sổ tab." });
+      if (!t.session) return send(res, 409, { error: "The default session cannot be stopped from the tab window." });
       const st = await readStatus(t);
-      if (!st || st.active) return send(res, 409, { error: st ? "Phiên đang chạy: bấm Dừng trong tab trước." : "Không đọc được trạng thái phiên, nên chưa dừng." });
-      if (!(await quitSession(t.port))) return send(res, 500, { error: "Phiên không nhận lệnh dừng." });
+      if (!st || st.active) return send(res, 409, { error: st ? "The session is running: click Stop in the tab first." : "Could not read the session state, so it was not stopped." });
+      if (!(await quitSession(t.port))) return send(res, 500, { error: "The session did not accept the stop command." });
       stopped.add(`${t.session}|${t.pid}|${t.port}`); confirmed.delete(`${t.session}|${t.pid}|${t.port}`);
       return send(res, 200, { ok: true });
     }
@@ -285,7 +285,7 @@ const server = createServer(async (req, res) => {
     const m = /^\/s\/([^/]+)(\/.*)?$/.exec(path);
     if (m) {
       const name = decodeURIComponent(m[1]), session = name === "_default" ? "" : name;
-      if (session && !SESSION_RE.test(session)) return send(res, 404, { error: "Phiên không hợp lệ." });
+      if (session && !SESSION_RE.test(session)) return send(res, 404, { error: "Invalid session." });
       if (m[2] === undefined) { res.writeHead(302, { location: `/s/${m[1]}/${url.search}`, ...SEC }); return res.end(); }
       const rest = m[2];
       if (req.method === "GET" && rest === "/") return sendFile(res, join(web, "session", "index.html"));
@@ -313,8 +313,8 @@ function sendFile(res, file) {
 async function quitAll(res) {
   const tabs = await liveTabs();
   const states = await Promise.all(tabs.map(async (t) => ({ t, st: await readStatus(t) })));
-  const busy = states.filter((x) => !x.st || x.st.active).map((x) => x.t.label + (x.st ? " (đang chạy)" : " (không đọc được trạng thái)"));
-  if (busy.length) return send(res, 409, { error: "Chưa dừng: " + busy.join(", ") + ". Dừng lượt chạy trước, hoặc dừng phiên trong tab." });
+  const busy = states.filter((x) => !x.st || x.st.active).map((x) => x.t.label + (x.st ? " (running)" : " (state could not be read)"));
+  if (busy.length) return send(res, 409, { error: "Not stopped: " + busy.join(", ") + ". Stop the run first, or stop the session in the tab." });
   const stoppedList = [], kept = [];
   for (const { t } of states) {
     if (await quitSession(t.port)) stoppedList.push(t.label); else kept.push(t.label);
@@ -326,8 +326,8 @@ async function quitAll(res) {
 server.once("error", async (e) => {
   // Fixed port, no fallback. This install's own shell already there = nothing to do; anything else on the port = say so and exit 2.
   if (e.code === "EADDRINUSE") {
-    try { const j = await (await fetch(`${shellBase(root)}/api/shell`, { signal: AbortSignal.timeout(1500) })).json(); if (j.service === SERVICE && j.root === root) { console.log(`Product Review đã chạy trên cổng ${PORT}.`); process.exit(0); } } catch {}
-    console.error(`Cổng ${PORT} (cổng cố định của Product Review) đang bị chương trình khác dùng. Đóng chương trình đó rồi mở lại start-app.`);
+    try { const j = await (await fetch(`${shellBase(root)}/api/shell`, { signal: AbortSignal.timeout(1500) })).json(); if (j.service === SERVICE && j.root === root) { console.log(`Product Review is already running on port ${PORT}.`); process.exit(0); } } catch {}
+    console.error(`Port ${PORT} (the fixed port of Product Review) is in use by another program. Close that program, then reopen start-app.`);
     process.exit(2);
   }
   throw e;

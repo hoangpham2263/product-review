@@ -23,7 +23,7 @@ export const LIGHT_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"];
 // ctx / rev = the no-browser PHASE workers of an image run with Luồng above 1 (context + sign wording, review writing); they work on a slice of its items.
 export const LIGHT_MODES = ["queue", "prep", "index", "ctx", "rev"];
 // The name of each feature as the person knows it: every log line of a run starts with [feature · project].
-export const FEATURE = { flow: "Tạo ảnh & review (Bắt đầu)", scan: "Quét web", reviews: "Cập nhật số review", queue: "Thêm vào hàng chờ", prep: "Chuẩn bị trước", index: "Gắn nhãn kho ảnh", ctx: "Ngữ cảnh ảnh", rev: "Viết review" };
+export const FEATURE = { flow: "Images & reviews (Start)", scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library", ctx: "Image context", rev: "Review writing" };
 
 const SCRUBS = [
   [/\bBearer\s+\S+/gi, "Bearer [hidden]"],
@@ -40,31 +40,31 @@ export function sanitize(text, max = MAX_LINE) {
 // What the person reads in "Tiến trình & thông báo": one plain Vietnamese line per Claude step instead of tool names.
 // A tool input is only matched against keywords to pick the wording; it is never stored or shown.
 const TOOL_TEXT = {
-  browser_tabs: "Kiểm tra tab trình duyệt", browser_navigate: "Mở trang Google Flow", browser_snapshot: "Đọc nội dung trang Flow",
-  browser_click: "Bấm nút trên Flow", browser_type: "Nhập nội dung vào Flow", browser_press_key: "Nhấn phím trên Flow",
-  browser_wait_for: "Chờ Flow xử lý", browser_run_code_unsafe: "Thao tác trên Flow (tải ảnh, gửi yêu cầu, tải ảnh về)",
-  browser_take_screenshot: "Chụp màn hình Flow để kiểm tra", browser_evaluate: "Đọc trạng thái trang Flow", browser_file_upload: "Tải ảnh tham chiếu lên Flow",
+  browser_tabs: "Check browser tabs", browser_navigate: "Open Google Flow page", browser_snapshot: "Read Flow page content",
+  browser_click: "Click on Flow", browser_type: "Type into Flow", browser_press_key: "Press a key on Flow",
+  browser_wait_for: "Wait for Flow", browser_run_code_unsafe: "Act on Flow (upload images, submit requests, download images)",
+  browser_take_screenshot: "Take a Flow screenshot to check", browser_evaluate: "Read the Flow page state", browser_file_upload: "Upload reference images to Flow",
 };
 // Quét web: the same browser tools, worded for a shop website instead of Google Flow.
 const SCAN_TOOL_TEXT = {
-  browser_tabs: "Kiểm tra tab trình duyệt", browser_navigate: "Mở trang web cần quét", browser_snapshot: "Đọc nội dung trang",
-  browser_click: "Bấm trên trang web", browser_type: "Nhập vào trang web", browser_press_key: "Nhấn phím trên trang web",
-  browser_wait_for: "Chờ trang tải", browser_run_code_unsafe: "Thao tác trên trang web (cuộn, đọc danh sách sản phẩm)",
-  browser_take_screenshot: "Chụp ảnh trang hoặc ảnh sản phẩm", browser_evaluate: "Đọc danh sách link và ảnh trên trang", browser_file_upload: "Tải file lên trang",
+  browser_tabs: "Check browser tabs", browser_navigate: "Open the website to scan", browser_snapshot: "Read page content",
+  browser_click: "Click on the website", browser_type: "Type into the website", browser_press_key: "Press a key on the website",
+  browser_wait_for: "Wait for the page to load", browser_run_code_unsafe: "Act on the website (scroll, read the product list)",
+  browser_take_screenshot: "Capture the page or a product image", browser_evaluate: "Read the links and images on the page", browser_file_upload: "Upload a file to the page",
 };
 // Cập nhật số review: the same browser tools, worded for reading the review number on a product page (read only).
 const REVIEWS_TOOL_TEXT = {
-  browser_tabs: "Kiểm tra tab trình duyệt", browser_navigate: "Mở trang sản phẩm", browser_snapshot: "Đọc số review hiển thị trên trang",
-  browser_click: "Bấm trên trang sản phẩm (mở phần review)", browser_type: "Nhập vào trang web", browser_press_key: "Nhấn phím trên trang web",
-  browser_wait_for: "Chờ trang tải", browser_run_code_unsafe: "Cuộn trang tới phần review", browser_take_screenshot: "Chụp trang để xem số review",
-  browser_evaluate: "Đọc chữ trên trang sản phẩm", browser_file_upload: "Tải file lên trang",
+  browser_tabs: "Check browser tabs", browser_navigate: "Open the product page", browser_snapshot: "Read the review count shown on the page",
+  browser_click: "Click on the product page (open the review section)", browser_type: "Type into the website", browser_press_key: "Press a key on the website",
+  browser_wait_for: "Wait for the page to load", browser_run_code_unsafe: "Scroll to the review section", browser_take_screenshot: "Capture the page to see the review count",
+  browser_evaluate: "Read the text on the product page", browser_file_upload: "Upload a file to the page",
 };
 // Thêm vào hàng chờ: no browser, only the library photos, the product photos and the queue commands.
 const QUEUE_TOOL_TEXT = {
-  browser_tabs: "Kiểm tra tab trình duyệt", browser_navigate: "Mở trang web", browser_snapshot: "Đọc nội dung trang",
-  browser_click: "Bấm trên trang web", browser_type: "Nhập vào trang web", browser_press_key: "Nhấn phím trên trang web",
-  browser_wait_for: "Chờ trang tải", browser_run_code_unsafe: "Thao tác trên trang web", browser_take_screenshot: "Chụp ảnh trang",
-  browser_evaluate: "Đọc chữ trên trang", browser_file_upload: "Tải file lên trang",
+  browser_tabs: "Check browser tabs", browser_navigate: "Open the web page", browser_snapshot: "Read page content",
+  browser_click: "Click on the website", browser_type: "Type into the website", browser_press_key: "Press a key on the website",
+  browser_wait_for: "Wait for the page to load", browser_run_code_unsafe: "Act on the website", browser_take_screenshot: "Capture the page",
+  browser_evaluate: "Read the text on the page", browser_file_upload: "Upload a file to the page",
 };
 export function friendlyTool(name, input = {}, mode = "flow", ai = "") {
   const n = asPlaywrightTool(name); // a Chrome DevTools tool (engine devtools) is worded as the Playwright tool it stands for
@@ -75,48 +75,48 @@ export function friendlyTool(name, input = {}, mode = "flow", ai = "") {
   const cmd = String(input?.command || input?.file_path || "");
   if (n === "Bash") {
     if (/scan\.ps1/i.test(cmd)) {
-      if (/scene-index-todo/i.test(cmd)) return "Lấy lô ảnh kho chưa gắn nhãn (một tấm ảnh ghép)";
-      if (/scene-index-add/i.test(cmd)) return "Lưu nhãn ảnh kho vừa xem";
-      if (/scene-index-status/i.test(cmd)) return "Xem số ảnh kho đã gắn nhãn";
-      if (/scene-candidates/i.test(cmd)) return "Bốc mẫu ảnh bối cảnh ngẫu nhiên (tấm ảnh ghép)";
-      if (/contact-sheet/i.test(cmd)) return "Ghép ảnh thành một tấm để xem";
-      if (/prep-todo/i.test(cmd)) return "Lấy danh sách sản phẩm cần chuẩn bị";
-      if (/prep-add/i.test(cmd)) return "Lưu các ảnh bối cảnh đã chọn vào kho chuẩn bị";
-      if (/prep-status/i.test(cmd)) return "Xem số đã chuẩn bị";
-      if (/queue-from-prepared/i.test(cmd)) return "Lấy sản phẩm từ kho chuẩn bị vào hàng chờ";
-      if (/queue-todo/i.test(cmd)) return "Lấy danh sách sản phẩm cần thêm vào hàng chờ";
-      if (/queue-add/i.test(cmd)) return "Thêm sản phẩm vào hàng chờ (link, ảnh gốc, các ảnh bối cảnh)";
-      if (/scene-get/i.test(cmd)) return "Lấy ảnh bối cảnh từ kho ảnh để xem";
-      if (/scenes/i.test(cmd)) return "Xem danh sách ảnh bối cảnh trong kho";
-      if (/set-reviews/i.test(cmd)) return "Lưu số review vừa đọc";
-      if (/reviews-todo/i.test(cmd)) return "Lấy danh sách link cần kiểm tra review";
-      if (/\bstart\b/i.test(cmd)) return "Mở dự án và bắt đầu quét";
-      if (/\bknown\b/i.test(cmd)) return "Xem các link dự án đã có";
-      if (/set-menu/i.test(cmd)) return "Lưu menu của web";
-      if (/add-many|\badd\b/i.test(cmd)) return "Lưu sản phẩm đã quét vào bảng";
-      if (/\bfinish\b/i.test(cmd)) return "Tổng kết lượt quét";
-      return "Kiểm tra bảng dự án";
+      if (/scene-index-todo/i.test(cmd)) return "Get a batch of untagged library images (one contact sheet)";
+      if (/scene-index-add/i.test(cmd)) return "Save the tags of the library images just viewed";
+      if (/scene-index-status/i.test(cmd)) return "View how many library images are tagged";
+      if (/scene-candidates/i.test(cmd)) return "Pick random context image samples (contact sheet)";
+      if (/contact-sheet/i.test(cmd)) return "Combine images into one sheet to view";
+      if (/prep-todo/i.test(cmd)) return "Get the list of products to prepare";
+      if (/prep-add/i.test(cmd)) return "Save the chosen context images to the prepared store";
+      if (/prep-status/i.test(cmd)) return "View how many are prepared";
+      if (/queue-from-prepared/i.test(cmd)) return "Move products from the prepared store to the queue";
+      if (/queue-todo/i.test(cmd)) return "Get the list of products to add to the queue";
+      if (/queue-add/i.test(cmd)) return "Add products to the queue (link, original image, context images)";
+      if (/scene-get/i.test(cmd)) return "Get a context image from the image library to view";
+      if (/scenes/i.test(cmd)) return "View the list of context images in the library";
+      if (/set-reviews/i.test(cmd)) return "Save the review count just read";
+      if (/reviews-todo/i.test(cmd)) return "Get the list of links to check reviews for";
+      if (/\bstart\b/i.test(cmd)) return "Open the project and start scanning";
+      if (/\bknown\b/i.test(cmd)) return "View the project links already known";
+      if (/set-menu/i.test(cmd)) return "Save the website menu";
+      if (/add-many|\badd\b/i.test(cmd)) return "Save the scanned products to the table";
+      if (/\bfinish\b/i.test(cmd)) return "Summarize the scan";
+      return "Check the project table";
     }
     // Every per-item step names its item ("Mục 035 · ...") so the progress line tells at a glance what is happening to which item.
     const item = (cmd.match(/-Item\s+["']?(\d{3})/i) || cmd.match(/--tag\s+["']?(\d{3})/i) || [])[1];
-    const m = (t) => (item ? `Mục ${item} · ${t}` : t);
+    const m = (t) => (item ? `Item ${item} · ${t}` : t);
     const agy = ai === "antigravity"; // Antigravity makes the pictures itself: no Flow in the wording
-    if (/register-image/i.test(cmd)) return m(/-SignRead/i.test(cmd) ? (agy ? "Lưu ảnh + kiểm chữ trên biển" : "Lưu ảnh Flow + kiểm chữ trên biển") : (agy ? "Lưu ảnh vừa tạo vào kết quả" : "Lưu ảnh Flow vừa tạo vào kết quả"));
-    if (/flow-brief/i.test(cmd)) return m(/-Safe/i.test(cmd) ? (agy ? "Ảnh bị từ chối → thử lại 1 lần bằng mô tả an toàn" : "Flow từ chối → thử lại 1 lần bằng mô tả an toàn") : (agy ? "Chuẩn bị nội dung tạo ảnh" : "Chuẩn bị nội dung gửi Flow"));
-    if (/set-sign-text/i.test(cmd)) return m("Lưu chữ trên biển đã chọn");
-    if (/sign-brief/i.test(cmd)) return m("Chọn chữ trên biển theo cảnh");
-    if (/agent\.ps1\s+context-brief/i.test(cmd)) return m("Xem ảnh để lập ngữ cảnh");
-    if (/agent\.ps1\s+context\b/i.test(cmd)) return m("Lưu ngữ cảnh sản phẩm");
-    if (/agent\.ps1\s+(review-brief|write-review)/i.test(cmd)) return m("Viết review");
-    if (/agent\.ps1\s+finish/i.test(cmd)) return m("Hoàn tất (tải kết quả lên kho)");
-    if (/flow-pace\.mjs\s+gate/i.test(cmd)) return m("Chờ nhịp rồi gửi prompt Flow");
-    if (/flow-pace\.mjs\s+download-lock/i.test(cmd)) return "Khóa / mở khóa tải ảnh";
-    return "Chạy lệnh của công cụ";
+    if (/register-image/i.test(cmd)) return m(/-SignRead/i.test(cmd) ? (agy ? "Save image + check sign text" : "Save Flow image + check sign text") : (agy ? "Save the new image to the results" : "Save the new Flow image to the results"));
+    if (/flow-brief/i.test(cmd)) return m(/-Safe/i.test(cmd) ? (agy ? "Image refused → retry once with a safe description" : "Flow refused → retry once with a safe description") : (agy ? "Prepare the image prompt" : "Prepare the prompt to send to Flow"));
+    if (/set-sign-text/i.test(cmd)) return m("Save the chosen sign text");
+    if (/sign-brief/i.test(cmd)) return m("Choose sign text to fit the scene");
+    if (/agent\.ps1\s+context-brief/i.test(cmd)) return m("View images to build context");
+    if (/agent\.ps1\s+context\b/i.test(cmd)) return m("Save product context");
+    if (/agent\.ps1\s+(review-brief|write-review)/i.test(cmd)) return m("Review writing");
+    if (/agent\.ps1\s+finish/i.test(cmd)) return m("Finished (upload results to the results repo)");
+    if (/flow-pace\.mjs\s+gate/i.test(cmd)) return m("Wait for pacing, then send the Flow prompt");
+    if (/flow-pace\.mjs\s+download-lock/i.test(cmd)) return "Lock / unlock image downloads";
+    return "Run a tool command";
   }
-  if (n === "Read") return /contact-sheets/i.test(cmd) ? "Xem tấm ảnh ghép (nhiều ảnh một lần)" : /\.(png|jpe?g|webp)$/i.test(cmd) ? "Xem ảnh sản phẩm / ảnh bối cảnh" : "Đọc dữ liệu của lượt chạy";
-  if (n === "AgyImage") return input?.count > 1 ? `Antigravity tạo ${input.count} ảnh cùng lúc` : "Antigravity tạo ảnh";
-  if (n === "Write" || n === "Edit") return "Ghi file tạm của lượt chạy";
-  return "Đang xử lý: " + n;
+  if (n === "Read") return /contact-sheets/i.test(cmd) ? "View a contact sheet (several images at once)" : /\.(png|jpe?g|webp)$/i.test(cmd) ? "View a product / context image" : "Read run data";
+  if (n === "AgyImage") return input?.count > 1 ? `Antigravity generates ${input.count} images at once` : "Antigravity generates an image";
+  if (n === "Write" || n === "Edit") return "Write run temp file";
+  return "Working on: " + n;
 }
 
 // Playwright MCP on the tool's OWN Chrome profile (workspace/chrome-profile, signed in to Google by the person once). Never the
@@ -178,10 +178,10 @@ export const CLAUDE_MODEL_RE = /^[A-Za-z0-9._\-\[\]]{1,60}$/;
 const fam = (name, note, items) => ({ family: name, note, models: items.map(([id, label]) => ({ id, label })) });
 // All ids verified with `claude --model <id>` on CLI 2.1.323. Not offered: claude-opus-4-1 / -4-0 (remapped), claude-sonnet-4-0 (retired), claude-haiku-3-5 (unknown).
 export const CLAUDE_MODEL_GROUPS = [
-  fam("Fable", "Mạnh nhất, cho việc khó và chạy lâu", [["fable", "Fable mới nhất · fable"], ["claude-fable-5-2", "Fable 5.2 · claude-fable-5-2"], ["claude-fable-5-1", "Fable 5.1 · claude-fable-5-1"], ["claude-fable-5", "Fable 5 · claude-fable-5"]]),
-  fam("Opus", "Tốt cho việc phức tạp hằng ngày", [["opus", "Opus mới nhất · opus"], ["claude-opus-5-5", "Opus 5.5 · claude-opus-5-5"], ["claude-opus-5", "Opus 5 · claude-opus-5"], ["claude-opus-4-8", "Opus 4.8 · claude-opus-4-8"], ["claude-opus-4-7", "Opus 4.7 · claude-opus-4-7"], ["claude-opus-4-6", "Opus 4.6 · claude-opus-4-6"], ["claude-opus-4-5", "Opus 4.5 · claude-opus-4-5"]]),
-  fam("Sonnet", "Nhẹ, cho việc thường ngày", [["sonnet", "Sonnet mới nhất · sonnet"], ["claude-sonnet-5-5", "Sonnet 5.5 · claude-sonnet-5-5"], ["claude-sonnet-5", "Sonnet 5 · claude-sonnet-5"], ["claude-sonnet-4-6", "Sonnet 4.6 · claude-sonnet-4-6"], ["claude-sonnet-4-5", "Sonnet 4.5 · claude-sonnet-4-5"]]),
-  fam("Haiku", "Nhẹ, cho việc thường ngày", [["haiku", "Haiku mới nhất · haiku"], ["claude-haiku-5-5", "Haiku 5.5 · claude-haiku-5-5"], ["claude-haiku-4-5", "Haiku 4.5 · claude-haiku-4-5"]]),
+  fam("Fable", "Strongest, for hard and long-running work", [["fable", "Fable latest · fable"], ["claude-fable-5-2", "Fable 5.2 · claude-fable-5-2"], ["claude-fable-5-1", "Fable 5.1 · claude-fable-5-1"], ["claude-fable-5", "Fable 5 · claude-fable-5"]]),
+  fam("Opus", "Good for complex everyday work", [["opus", "Opus latest · opus"], ["claude-opus-5-5", "Opus 5.5 · claude-opus-5-5"], ["claude-opus-5", "Opus 5 · claude-opus-5"], ["claude-opus-4-8", "Opus 4.8 · claude-opus-4-8"], ["claude-opus-4-7", "Opus 4.7 · claude-opus-4-7"], ["claude-opus-4-6", "Opus 4.6 · claude-opus-4-6"], ["claude-opus-4-5", "Opus 4.5 · claude-opus-4-5"]]),
+  fam("Sonnet", "Light, for everyday work", [["sonnet", "Sonnet latest · sonnet"], ["claude-sonnet-5-5", "Sonnet 5.5 · claude-sonnet-5-5"], ["claude-sonnet-5", "Sonnet 5 · claude-sonnet-5"], ["claude-sonnet-4-6", "Sonnet 4.6 · claude-sonnet-4-6"], ["claude-sonnet-4-5", "Sonnet 4.5 · claude-sonnet-4-5"]]),
+  fam("Haiku", "Light, for everyday work", [["haiku", "Haiku latest · haiku"], ["claude-haiku-5-5", "Haiku 5.5 · claude-haiku-5-5"], ["claude-haiku-4-5", "Haiku 4.5 · claude-haiku-4-5"]]),
 ];
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 export const isClaudeModel = (v) => typeof v === "string" && CLAUDE_MODEL_RE.test(v);
@@ -193,14 +193,14 @@ export function readClaudeSettings(workspaceDir, seedDir = "") {
   } catch { return { model: CLAUDE_DEFAULT_MODEL, effort: "" }; }
 }
 // The first line of every Claude run: the model the CLI REPORTS as running (init event), with a friendly name from CLAUDE_MODEL_GROUPS.
-const EFFORT_VI = { low: "thấp", medium: "vừa", high: "cao", xhigh: "rất cao", max: "tối đa" };
+const EFFORT_VI = { low: "low", medium: "medium", high: "cao", xhigh: "extra high", max: "max" };
 export function claudeModelName(id) {
   for (const g of CLAUDE_MODEL_GROUPS) { const m = g.models.find((x) => x.id === id); if (m) return m.label.split(" · ")[0]; }
   return "";
 }
 export function modelLineText(id, effort, provisional = false, backend = "claude") {
   const agy = backend === "antigravity", name = agy ? "" : claudeModelName(id);
-  return "Model đang dùng: " + (id || (agy ? "mặc định của Antigravity" : "")) + (name && name !== id ? " (" + name + ")" : "") + " · mức suy nghĩ: " + (EFFORT_VI[effort] || "mặc định") + (provisional ? ` (theo cài đặt, đang chờ ${AGENT_NAME[backend] || "Claude"} xác nhận)` : "");
+  return "Model in use: " + (id || (agy ? "Antigravity default" : "")) + (name && name !== id ? " (" + name + ")" : "") + " · reasoning: " + (EFFORT_VI[effort] || "default") + (provisional ? ` (from settings, waiting for ${AGENT_NAME[backend] || "Claude"} to confirm)` : "");
 }
 // The setting may be an alias ("haiku") or carry a suffix ("[1m]"): that still counts as the same model.
 export function modelMatches(asked, actual) {
@@ -235,14 +235,14 @@ const AGY_FALLBACK = [
 ];
 // Same shape as CLAUDE_MODEL_GROUPS: [{family, note, models:[{id,label}]}], grouped by the model family in its id.
 export function groupAgyModels(pairs) {
-  const fams = [["Gemini 4", /^gemini-4-/, "Gemini mới nhất, mức suy nghĩ nằm trong tên model"], ["Orchestrator", /orchestrator/, "Điều phối nhiều bước"], ["Gemini 3.8", /^gemini-3/, "Nhẹ, nhanh"], ["Claude", /^claude-/, "Claude chạy qua Antigravity"], ["Khác", /./, ""]];
+  const fams = [["Gemini 4", /^gemini-4-/, "Latest Gemini, reasoning level is part of the model name"], ["Orchestrator", /orchestrator/, "Multi-step orchestration"], ["Gemini 3.8", /^gemini-3/, "Light, fast"], ["Claude", /^claude-/, "Claude through Antigravity"], ["Other", /./, ""]];
   const out = fams.map(([family, re, note]) => ({ family, re, note, models: [] }));
   // Flash Low / Medium are the fast ones for browser-driving work ("nhanh"); every High / XHigh model thinks for minutes per step.
   const FAST = /flash-(low|medium)$/, order = (id) => (FAST.test(id) ? 0 : 1);
   for (const [id, name] of pairs) { const g = out.find((f) => f.re.test(id)); g.models.push({ id, label: `${FAST.test(id) ? "nhanh · " : ""}${name} · ${id}` }); }
   for (const g of out) g.models.sort((a, b) => order(a.id) - order(b.id));
   out.sort((a, b) => (/^Gemini 3/.test(a.family) ? -1 : 0) - (/^Gemini 3/.test(b.family) ? -1 : 0));
-  return out.filter((g) => g.models.length).map(({ family, note, models }) => ({ family, note: /^Gemini 3/.test(family) ? "Nhanh: hợp việc điều khiển trình duyệt" : /^Gemini 4/.test(family) ? "Mạnh hơn nhưng chậm: High / XHigh mất vài phút mỗi bước" : note, models }));
+  return out.filter((g) => g.models.length).map(({ family, note, models }) => ({ family, note: /^Gemini 3/.test(family) ? "Fast: suits browser control" : /^Gemini 4/.test(family) ? "More powerful but slower: High / XHigh take a few minutes per step" : note, models }));
 }
 export function parseAgyModels(text) {
   const pairs = [];
@@ -337,10 +337,10 @@ export function readFlowAccount(workspaceDir, seedDir = "") {
 }
 export function checkExtensionProfile(profile, { profiles = localChromeProfiles().profiles, account = "" } = {}) {
   const p = profiles.find((x) => x.folder === profile);
-  if (!p) return { ok: false, error: `Profile Chrome "${profile}" không có trên máy này. Chọn profile khác ở ô trình duyệt.` };
-  if (!p.playwright_extension) return { ok: false, error: `Profile ${profile}${p.email ? " (" + p.email + ")" : ""} chưa có extension Playwright MCP Bridge. Cài extension vào profile đó (nút "Cài extension vào profile này") hoặc chọn profile khác; tool không dùng profile khác thay thế.` };
+  if (!p) return { ok: false, error: `Chrome profile "${profile}" is not on this computer. Pick another profile in the browser box.` };
+  if (!p.playwright_extension) return { ok: false, error: `Profile ${profile}${p.email ? " (" + p.email + ")" : ""} does not have the Playwright MCP Bridge extension. Install the extension in that profile (the "Install extension" button) or pick another profile; the tool does not substitute another profile.` };
   const want = String(account || "").toLowerCase();
-  if (want && !(p.accounts || []).includes(want)) return { ok: false, error: `Tài khoản ${account} không đăng nhập trong profile ${profile}${p.email ? " (" + p.email + ")" : ""} (có: ${(p.accounts || []).join(", ") || "không có tài khoản nào"}). Chọn tài khoản khác ở ô tài khoản Flow hoặc đăng nhập tài khoản đó vào profile này.` };
+  if (want && !(p.accounts || []).includes(want)) return { ok: false, error: `Account ${account} is not logged in to profile ${profile}${p.email ? " (" + p.email + ")" : ""} (available: ${(p.accounts || []).join(", ") || "no accounts"}). Pick another account in the Flow account box or log that account in to this profile.` };
   return { ok: true };
 }
 // A random suffix: two windows starting in the same second never share a run id (it names output folders, logs and the files copied to Downloads).
@@ -496,9 +496,9 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       const { moved, left } = sweepStrayImages({ dirs, since: run.strayFrom || 0, ids, dest, nowMs: now() });
       if (moved.length) {
         const names = moved.slice(0, 5).map((m) => basename(m.from)).join(", ") + (moved.length > 5 ? ", …" : "");
-        addLine(run, "⚠ Cảnh báo: " + (run.who || "Agent") + " đã lưu " + moved.length + " ảnh ra ngoài thư mục lượt chạy (thư mục tool / workspace / thư mục tạm): " + names + ". Đã chuyển (không xoá) vào " + dest);
+        addLine(run, "⚠ Warning: " + (run.who || "Agent") + " saved " + moved.length + " images outside the run folder (tool folder / workspace / temp folder): " + names + ". Moved (not deleted) to " + dest);
       }
-      if (left.length) addLine(run, "⚠ Cảnh báo: còn " + left.length + " ảnh mới ở thư mục tool / workspace không mang tên mục nào của lượt này (có thể của cửa sổ khác đang chạy), chưa chuyển: " + left.slice(0, 5).map((p) => basename(p)).join(", ") + (left.length > 5 ? ", …" : "") + ". Kiểm tra bằng tay.");
+      if (left.length) addLine(run, "⚠ Warning: " + left.length + " new images in the tool folder / workspace do not belong to any item of this run (may be from another window that is running), not moved: " + left.slice(0, 5).map((p) => basename(p)).join(", ") + (left.length > 5 ? ", …" : "") + ". Check by hand.");
     } catch {}
   };
   // Antigravity's own image generation ran out of quota (HTTP 429 RESOURCE_EXHAUSTED, "reset after 3h28m59s"): stop the whole run at once (the remaining items
@@ -523,18 +523,18 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
   const quotaStop = (run, text) => {
     if (run.abort || run.ended || run.retryDelay) return;
     const raw = sanitize(text, 600);
-    run.state.quota_raw = raw; addLine(run, "Chi tiết lỗi: " + raw);
+    run.state.quota_raw = raw; addLine(run, "Error details: " + raw);
     const m = String(text).match(/reset after\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?/i);
     const ms = m ? (((+m[1] || 0) * 3600) + ((+m[2] || 0) * 60) + (+m[3] || 0)) * 1000 : 0, at = ms ? new Date(now() + ms) : null;
     if (at) run.state.quota_reset = at.toISOString();
     if (run.startOpts && capTry.n < CAP_WAITS.length) {
       const delay = CAP_WAITS[capTry.n++];
       run.retryDelay = delay;
-      addLine(run, "⚠ Antigravity báo model quá tải (429, không phải hạn mức tài khoản): tự thử lại lần " + capTry.n + "/" + CAP_WAITS.length + " sau " + (delay >= 60000 ? Math.round(delay / 60000) + " phút" : Math.round(delay / 1000) + " giây")); touch(run);
+      addLine(run, "⚠ Antigravity reports the model is overloaded (429, not an account quota): retrying automatically, attempt " + capTry.n + "/" + CAP_WAITS.length + " in " + (delay >= 60000 ? Math.round(delay / 60000) + " min" : Math.round(delay / 1000) + " s")); touch(run);
       killTree(run.child); setTimeout(() => finish(run, null), graceMs).unref?.();
       return;
     }
-    const friendly = "Antigravity báo model quá tải / hết dung lượng tạm thời (không phải hạn mức tài khoản)" + (at ? ", thử lại sau " + at.toTimeString().slice(0, 5) : "") + ". Đổi model Antigravity (Gemini 3.8 Flash hoặc Claude Sonnet 4.6) hoặc chọn Codex / Claude (Flow) rồi bấm Chạy tiếp.";
+    const friendly = "Antigravity reports the model is overloaded / out of capacity for now (not an account quota)" + (at ? ", try again after " + at.toTimeString().slice(0, 5) : "") + ". Change the Antigravity model (Gemini 3.8 Flash or Claude Sonnet 4.6) or choose Codex / Claude (Flow), then click Resume.";
     run.abort = "[CAUSE:QUOTA] " + friendly;
     addLine(run, "⚠ " + friendly); touch(run);
     killTree(run.child); setTimeout(() => finish(run, null), graceMs).unref?.();
@@ -543,10 +543,10 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
   const netRetry = (run, text) => {
     if (run.retryDelay || run.abort || run.forced || run.ended || !run.startOpts || run.backend !== "antigravity" || !isTransientAgyError(text)) return false;
     if ((run.evCount || 0) > 5) netTry.n = 0;   // this launch got somewhere: the count starts again
-    if (netTry.n >= 5) { run.abort = "Mất kết nối với Antigravity, đã tự chạy lại 5 lần nhưng vẫn lỗi: " + sanitize(text, 200); return false; }
+    if (netTry.n >= 5) { run.abort = "Lost connection to Antigravity, restarted automatically 5 times but it still fails: " + sanitize(text, 200); return false; }
     const delay = NET_WAITS[Math.min(netTry.n, NET_WAITS.length - 1)]; netTry.n++;
     run.retryDelay = delay; run.retryKind = "net";
-    addLine(run, "⚠ Mất kết nối với Antigravity, tự chạy lại (lần " + netTry.n + "/5, sau " + Math.round(delay / 1000) + " giây)"); touch(run);
+    addLine(run, "⚠ Lost connection to Antigravity, restarting automatically (attempt " + netTry.n + "/5, in " + Math.round(delay / 1000) + " s)"); touch(run);
     return true;
   };
   const handleLine = (run, raw) => {
@@ -556,7 +556,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (ev.type === "system" && ev.subtype === "init" && typeof ev.model === "string" && ev.model) {
       run.state.model_in_use = ev.model;
       setModelLine(run, modelLineText(ev.model, run.asked?.effort));
-      if (!modelMatches(run.asked?.model, ev.model)) addLine(run, "⚠ Model thực tế khác cài đặt: cài đặt = " + run.asked.model + ", đang chạy = " + ev.model);
+      if (!modelMatches(run.asked?.model, ev.model)) addLine(run, "⚠ The model actually in use differs from the setting: setting = " + run.asked.model + ", running = " + ev.model);
       touch(run); return;
     }
     if (ev.type === "assistant" && Array.isArray(ev.message?.content)) {
@@ -570,7 +570,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       run.result = { is_error: !!ev.is_error, subtype: String(ev.subtype || "") };
       if (typeof ev.num_turns === "number") run.state.turns = ev.num_turns;
       if (typeof ev.result === "string" && ev.result) run.state.last_text = sanitize(ev.result);
-      addLine(run, run.result.is_error ? `Claude báo lỗi (${run.result.subtype || "không rõ"})` : "Claude đã xử lý xong các bước");
+      addLine(run, run.result.is_error ? `Claude reported an error (${run.result.subtype || "unknown"})` : "Claude finished all steps");
       touch(run);
     }
   };
@@ -581,9 +581,9 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       const m = typeof ev.init.model === "string" ? ev.init.model : "";
       run.agySeen = true;
       if (m) { run.state.model_in_use = m; setModelLine(run, modelLineText(m, run.asked?.effort, false, "antigravity")); }
-      else if (run.asked?.model) { run.state.model_in_use = run.asked.model; setModelLine(run, modelLineText(run.asked.model, run.asked?.effort, false, "antigravity") + " (theo cài đặt: agy không báo model)"); }
-      else setModelLine(run, "Model đang dùng: mặc định của Antigravity (agy không báo tên model) · mức suy nghĩ: " + (EFFORT_VI[run.asked?.effort] || "mặc định"));
-      if (m && run.asked?.model && !modelMatches(run.asked.model, m)) addLine(run, "⚠ Model thực tế khác cài đặt: cài đặt = " + run.asked.model + ", đang chạy = " + m);
+      else if (run.asked?.model) { run.state.model_in_use = run.asked.model; setModelLine(run, modelLineText(run.asked.model, run.asked?.effort, false, "antigravity") + " (from settings: agy does not report the model)"); }
+      else setModelLine(run, "Model in use: Antigravity default (agy does not report the model name) · reasoning: " + (EFFORT_VI[run.asked?.effort] || "default"));
+      if (m && run.asked?.model && !modelMatches(run.asked.model, m)) addLine(run, "⚠ The model actually in use differs from the setting: setting = " + run.asked.model + ", running = " + m);
       touch(run); return;
     }
     if (ev.event === "step_update" && ev.step_update) {
@@ -603,32 +603,32 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
         const subs = s.subagent_info?.subagents || [], imgRun = run.agyImage;
         run.agyShown = run.agyShown || new Set();
         const gen = subs.some((x) => /^image-generator$/i.test(String(x.type_name || "")));
-        const bad = !imgRun ? (gen && run.state.label_ai === "antigravity-flow" ? "subagent image-generator khi ảnh do Flow tạo (không cho dùng image-generator)" : "một subagent") : subs.length && !subs.every((x) => /^image-generator$/i.test(String(x.type_name || ""))) ? "subagent không phải image-generator" : "";
+        const bad = !imgRun ? (gen && run.state.label_ai === "antigravity-flow" ? "the image-generator subagent while images come from Flow (image-generator is not allowed)" : "a subagent") : subs.length && !subs.every((x) => /^image-generator$/i.test(String(x.type_name || ""))) ? "a subagent other than image-generator" : "";
         if (bad) {
-          run.abort = "Antigravity dùng " + bad + ", không phải việc của lượt chạy: đã dừng.";
+          run.abort = "Antigravity used " + bad + ", which is not part of the run: stopped.";
           addLine(run, "⚠ " + run.abort); touch(run);
           killTree(run.child); setTimeout(() => finish(run, null), graceMs).unref?.();
           return;
         }
         if (subs.length && !run.agyShown.has(idx)) { run.agyShown.add(idx); const c = agyToolToClaude("invoke_subagent", { count: subs.length }); addLine(run, friendlyTool(c.name, c.input, run.state.mode, run.state.label_ai)); touch(run); }
-        else if (!subs.length && s.state === "DONE" && !run.agyShown.has(idx)) { run.agyShown.add(idx); addLine(run, "⚠ Antigravity gọi một subagent nhưng không báo loại: bỏ qua kiểm tra bước này"); touch(run); }
+        else if (!subs.length && s.state === "DONE" && !run.agyShown.has(idx)) { run.agyShown.add(idx); addLine(run, "⚠ Antigravity called a subagent without reporting its type: skipping the check for this step"); touch(run); }
       } else if ((s.step_type === "tool" || s.step_type === "subagent") && s.tool_name && !run.agySteps.has(idx)) {
         run.agySteps.add(idx);
         const p = s.tool_info?.parameters || {};
         if (s.tool_name === "manage_task" || s.tool_name === "schedule") {
           // slow, not harmful: counted and shown, the run goes on
           run.bgCount = (run.bgCount || 0) + 1; run.lastTool = s.tool_name;
-          addLine(run, "⚠ Antigravity dùng tác vụ nền (" + s.tool_name + ") lần " + run.bgCount + ": chậm hơn, lượt vẫn chạy"); touch(run);
+          addLine(run, "⚠ Antigravity used a background task (" + s.tool_name + ") attempt " + run.bgCount + ": slower, the run continues"); touch(run);
           return;
         }
         run.lastTool = s.tool_name;
         const imgRun = run.agyImage, noMcp = LIGHT_MODES.includes(run.state.mode) || imgRun;
         const bad = (imgRun && s.tool_name === "generate_image") ? ""
-          : AGY_FORBIDDEN_TOOL.test(s.tool_name) ? "công cụ " + s.tool_name + " của chính Antigravity"
-          : s.tool_name === "call_mcp_tool" && !noMcp && p.ServerName !== AGY_MCP_SERVER ? "máy chủ MCP \"" + String(p.ServerName || "?") + "\" (không phải " + AGY_MCP_SERVER + ")"
-          : s.tool_name === "call_mcp_tool" && noMcp ? "công cụ MCP trong lượt không dùng trình duyệt" : "";
+          : AGY_FORBIDDEN_TOOL.test(s.tool_name) ? "tool " + s.tool_name + " built into Antigravity"
+          : s.tool_name === "call_mcp_tool" && !noMcp && p.ServerName !== AGY_MCP_SERVER ? "MCP server \"" + String(p.ServerName || "?") + "\" (not " + AGY_MCP_SERVER + ")"
+          : s.tool_name === "call_mcp_tool" && noMcp ? "an MCP tool in a run that does not use the browser" : "";
         if (bad) {
-          run.abort = "Antigravity dùng " + bad + ", không phải Playwright MCP của lượt chạy: đã dừng để không mở trình duyệt thứ hai.";
+          run.abort = "Antigravity used " + bad + ", which is not the run's Playwright MCP: stopped so a second browser is not opened.";
           addLine(run, "⚠ " + run.abort); touch(run);
           killTree(run.child); setTimeout(() => finish(run, null), graceMs).unref?.();
           return;
@@ -645,7 +645,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       if (typeof r.response === "string" && r.response.trim()) run.state.last_text = sanitize(r.response);
       if (!ok && r.error) run.agyError = sanitize(r.error);
       if (!ok) netRetry(run, String(r.error || run.stderr.join(" ")));
-      addLine(run, ok ? "Antigravity đã xử lý xong các bước" : `Antigravity báo lỗi (${run.result.subtype || "không rõ"})`);
+      addLine(run, ok ? "Antigravity finished all steps" : `Antigravity reported an error (${run.result.subtype || "unknown"})`);
       touch(run);
     }
   };
@@ -677,20 +677,20 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
         try { made = readdirSync(join(dir, "images")).filter((x) => /\.(png|jpe?g|webp)$/i.test(x)).length; } catch {}
         let results = 0;
         try { const r = JSON.parse(readFileSync(join(dir, "results.json"), "utf8")); results = Array.isArray(r) ? r.length : 0; } catch {}
-        if (n > 0 && made === 0 && results === 0) nothing = "0/" + n + " mục hoàn tất: không có ảnh nào được tạo và không có kết quả nào. Xem lý do của từng mục trong báo cáo cuối của " + (run.who || "Claude") + ".";
+        if (n > 0 && made === 0 && results === 0) nothing = "0/" + n + " items finished: no image was created and there are no results. See each item's reason in the final report of " + (run.who || "Claude") + ".";
       } catch {}
     }
     if (!run.retryDelay && !run.forced && !run.abort && run.backend === "antigravity" && code !== 0 && (!run.result || run.result.is_error) && run.stderr.some((l) => isTransientAgyError(l))) netRetry(run, run.stderr.join(" "));
     const status = run.retryDelay && !run.forced ? "retrying" : nothing || run.abort ? "failed" : run.forced || (code === 0 && !run.result?.is_error ? "done" : "failed");
     const error = status === "failed" ? sanitize(nothing || run.abort || err || run.agyError || run.stderr.at(-1) || (run.result?.is_error ? `${run.who || "Claude"} reported ${run.result.subtype || "an error"}.` : `${run.who || "Claude"} exited with code ${code}.`))
       : status === "timeout" ? `Stopped after the ${minutes}-minute limit.` : "";
-    addLine(run, { retrying: "Chờ để tự thử lại", done: "Lượt chạy kết thúc", failed: `Lượt chạy dừng vì lỗi${code === null || code === undefined ? "" : " (mã " + code + ")"}`, timeout: "Lượt chạy dừng vì quá thời gian" }[status] || `Lượt chạy: ${status}`);
+    addLine(run, { retrying: "Waiting to retry automatically", done: "Run ended", failed: `Run stopped with an error${code === null || code === undefined ? "" : " (code " + code + ")"}`, timeout: "Run stopped because it timed out" }[status] || `Run: ${status}`);
     try { writeFileSync(logFile, run.lines.join("\n") + "\n"); } catch {}
     touch(run, { status, exit_code: code ?? null, error });
     last = run.state; cur = null;
     if (status === "retrying") {
       const delay = run.retryDelay, opts = { ...run.startOpts, _retry: true, _carry: run.lines.slice() };
-      retry = { wakeAt: now() + delay, n: run.retryKind === "net" ? netTry.n : capTry.n, of: run.retryKind === "net" ? 5 : 3, kind: run.retryKind || "cap", timer: setTimeout(() => { retry = null; const r = start(opts); if (!r.ok) last = { ...last, status: "failed", error: r.error || "Chưa thử lại được.", updated: new Date(now()).toISOString() }; }, delay) };
+      retry = { wakeAt: now() + delay, n: run.retryKind === "net" ? netTry.n : capTry.n, of: run.retryKind === "net" ? 5 : 3, kind: run.retryKind || "cap", timer: setTimeout(() => { retry = null; const r = start(opts); if (!r.ok) last = { ...last, status: "failed", error: r.error || "Could not retry.", updated: new Date(now()).toISOString() }; }, delay) };
       retry.timer.unref?.();
     }
   };
@@ -703,7 +703,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (!/^[\w.-]{3,64}$/.test(runId)) return { ok: false, status: 400, error: "Invalid run id." };
     const lightMode = LIGHT_MODES.includes(mode);
     if ((kind === "light") !== lightMode) return { ok: false, status: 400, error: `Mode ${mode} does not run on this runner.` };
-    if (retry && !_retry) return { ok: false, status: 409, error: "Antigravity đang chờ để tự thử lại: đợi xong hoặc bấm Dừng." };
+    if (retry && !_retry) return { ok: false, status: 409, error: "Antigravity is waiting to retry automatically: wait for it to finish or click Stop." };
     if (!_retry) { capTry = { runId, n: 0 }; netTry = { n: 0 }; }
     if (cur) return { ok: false, status: 409, error: `An agent run is already active (started ${cur.state.started}). Wait for it or press Stop.` };
     const agentSet = readAgentSettings(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace"), mode), backend = agentSet.backend, agy = backend === "antigravity", who = AGENT_NAME[backend];
@@ -724,26 +724,26 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     const bc = noBrowser ? {} : (getBrowser() || {}), ext = !noBrowser && !devtools && bc.mode !== "own";
     if (ext) { const chk = checkProfile(bc.profile, { account: mode === "flow" ? readFlowAccount(workspace, join(toolRoot, "workspace")) : "" }); if (!chk.ok) return { ok: false, status: 409, error: chk.error }; }
     // Sessions (several windows): the own Chrome profile and a project are used by one live session at a time.
-    const holderText = (h) => "phiên \"" + sessionLabel(h.session) + "\"";
+    const holderText = (h) => "session \"" + sessionLabel(h.session) + "\"";
     if (!noBrowser && !ext && !attached) {
       const c = claimLock(toolRoot, "chrome", "own-" + (session || "_default"), session, process.pid, lockTag);
-      if (!c.ok) return { ok: false, status: 409, error: "Chrome riêng của tool đang được " + holderText(c.holder) + " dùng. Chọn Chrome thật (profile có sẵn trên máy) hoặc đợi phiên đó chạy xong." };
+      if (!c.ok) return { ok: false, status: 409, error: "The tool's own Chrome is in use by " + holderText(c.holder) + ". Pick the real Chrome (a profile on this computer) or wait for that session to finish." };
     }
     // DevTools attached to the person's running Chrome: one agent on that browser at a time too (one browser = one agent).
     if (!noBrowser && attached) {
       const c = claimLock(toolRoot, "chrome", "devtools-attached", session, process.pid, lockTag);
-      if (!c.ok) return { ok: false, status: 409, error: "Chrome đang mở đang được " + holderText(c.holder) + " điều khiển qua Chrome DevTools. Đợi phiên đó chạy xong." };
+      if (!c.ok) return { ok: false, status: 409, error: "The open Chrome is being controlled by " + holderText(c.holder) + " through Chrome DevTools. Wait for that session to finish." };
     }
     let projectId = project;
     if (!projectId && mode === "scan" && site) { try { projectId = new URL(site).hostname.replace(/^www\./, "").replace(/\./g, "-"); } catch {} }
     if (projectId) {
       const c = claimLock(toolRoot, "project", projectId, session, process.pid, lockTag);
-      if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "Dự án " + projectId + " đang được " + holderText(c.holder) + " dùng. Chọn dự án khác hoặc đợi phiên đó xong để khỏi ghi đè dữ liệu của nhau." }; }
+      if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "Project " + projectId + " is in use by " + holderText(c.holder) + ". Pick another project or wait for that session to finish so you do not overwrite each other's data." }; }
     }
     // Gắn nhãn kho ảnh: the library index is shared by every session, so one index run at a time on this machine (no two windows tagging the same photos).
     if (mode === "index") {
       const c = claimLock(toolRoot, "library", "scene-index", session, process.pid, lockTag);
-      if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "Kho ảnh đang được " + holderText(c.holder) + " gắn nhãn. Đợi lượt đó xong." }; }
+      if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "The image library is being tagged by " + holderText(c.holder) + ". Wait for that run to finish." }; }
     }
     const group = ext ? takeGroup(workspace, session) : null;
     const engOpts = { engine: eng.engine, connect: eng.connect, roots: devtools ? devtoolsRoots(toolRoot, workspace) : [] };
@@ -811,22 +811,22 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       state: { run_id: runId, mode, project, pid: child.pid ?? null, started, updated: started, status: "running", exit_code: null, last_text: "", turns: 0, error: "", model_in_use: asked.model, agent: backend, label_ai: agyImage ? "antigravity" : agyFlow ? "antigravity-flow" : backend, ...(noBrowser ? {} : { browser_engine: eng.engine }) } };
     run.asked = asked; run.backend = backend; run.who = who; run.agyDir = agyDir; run.agyImage = agyImage;
     run.strayFrom = strayFrom; run.strayBefore = strayBefore; run.batchId = targetRun || runId;
-    run.prefix = "[" + (FEATURE[mode] || mode) + (project ? " · " + project : "") + (shard ? " · luồng " + shard : "") + "] ";
+    run.prefix = "[" + (FEATURE[mode] || mode) + (project ? " · " + project : "") + (shard ? " · thread " + shard : "") + "] ";
     run.startOpts = { run: runId, options, mode, site, max, project, shard, tabs, targetRun, phased };
     if (_retry && _carry.length) run.modelLine = true; // the carried log keeps its first (model) line: it is replaced in place, not duplicated
     cur = run; if (kind === "light") lightRuns.set(lightKey, (lightRuns.get(lightKey) || 0) + 1);
     if (!_retry) { try { writeFileSync(logFile, ""); } catch {} }
     setModelLine(run, modelLineText(asked.model, asked.effort, true, backend));
-    addLine(run, mode === "ctx" ? "Bắt đầu: " + who + " lập ngữ cảnh cho các mục được giao (mã lượt " + runId + ")" : mode === "rev" ? "Bắt đầu: " + who + " viết review cho các mục được giao (mã lượt " + runId + ")" : mode === "index" ? "Bắt đầu: " + who + " gắn nhãn kho ảnh bối cảnh (mã lượt " + runId + ")"
-      : mode === "prep" ? "Bắt đầu: " + who + " chuẩn bị trước ảnh bối cảnh cho các sản phẩm của dự án " + project + " (mã lượt " + runId + ")"
-      : mode === "scan" ? "Bắt đầu: " + who + " quét " + site + " (mã lượt " + runId + ")"
-      : mode === "queue" ? "Bắt đầu: " + who + " thêm sản phẩm của dự án " + project + " vào hàng chờ (mã lượt " + runId + ")"
-      : mode === "reviews" ? "Bắt đầu: " + who + " đọc số review trên các trang sản phẩm của dự án " + project + " (mã lượt " + runId + ")"
-      : (agyImage ? "Bắt đầu: Antigravity (tạo ảnh) tạo ảnh và viết review (mã lượt " + runId + ")" : "Bắt đầu: " + who + " điều khiển Google Flow (mã lượt " + runId + ")"));
-    if (devtools && !noBrowser) addLine(run, "Trình duyệt: " + ENGINE_NAME.devtools + " · " + (eng.connect === "own" ? "Chrome riêng của tool" + (headless ? " (chạy nền)" : "") : eng.connect === "auto" ? "Chrome đang mở (autoConnect)" : "Chrome đang mở (" + eng.connect + ")"));
+    addLine(run, mode === "ctx" ? "Started: " + who + " is building the context of the assigned items (run ID " + runId + ")" : mode === "rev" ? "Started: " + who + " is writing reviews for the assigned items (run ID " + runId + ")" : mode === "index" ? "Started: " + who + " is tagging the context image library (run ID " + runId + ")"
+      : mode === "prep" ? "Started: " + who + " is preparing context images ahead for the products of project " + project + " (run ID " + runId + ")"
+      : mode === "scan" ? "Started: " + who + " is scanning " + site + " (run ID " + runId + ")"
+      : mode === "queue" ? "Started: " + who + " is adding products of project " + project + " to the queue (run ID " + runId + ")"
+      : mode === "reviews" ? "Started: " + who + " is reading review counts on the product pages of project " + project + " (run ID " + runId + ")"
+      : (agyImage ? "Started: Antigravity (image generation) generates images and writes reviews (run ID " + runId + ")" : "Started: " + who + " is driving Google Flow (run ID " + runId + ")"));
+    if (devtools && !noBrowser) addLine(run, "Browser: " + ENGINE_NAME.devtools + " · " + (eng.connect === "own" ? "The tool's own Chrome" + (headless ? " (background)" : "") : eng.connect === "auto" ? "Chrome already open (autoConnect)" : "Chrome already open (" + eng.connect + ")"));
     saveState(run.state);
     child.stdout?.on("data", (c) => feed(run, c));
-    child.stderr?.on("data", (c) => { for (const l of c.toString("utf8").split(/\r?\n/)) { if (run.backend === "antigravity" && realQuota(l)) quotaStop(run, l); const bg = l.match(/idle; waiting for (\d+) background task/i); if (bg) { run.idleHint = true; addLine(run, "Antigravity đang chờ " + bg[1] + " tác vụ nền …"); continue; } const t = sanitize(l); if (t) { run.stderr.push(t); if (run.stderr.length > 20) run.stderr.shift(); addLine(run, "Cảnh báo: " + t); } } });
+    child.stderr?.on("data", (c) => { for (const l of c.toString("utf8").split(/\r?\n/)) { if (run.backend === "antigravity" && realQuota(l)) quotaStop(run, l); const bg = l.match(/idle; waiting for (\d+) background task/i); if (bg) { run.idleHint = true; addLine(run, "Antigravity is waiting for " + bg[1] + " background tasks …"); continue; } const t = sanitize(l); if (t) { run.stderr.push(t); if (run.stderr.length > 20) run.stderr.shift(); addLine(run, "Warning: " + t); } } });
     child.on("error", (e) => finish(run, null, e.message));
     child.on("close", (code) => finish(run, code));
     child.stdin?.on("error", () => {});
@@ -834,7 +834,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (minutes > 0) run.timer = setTimeout(() => { if (run.ended) return; run.forced = "timeout"; killTree(child); setTimeout(() => finish(run, null), graceMs).unref?.(); }, minutes * 60000);
     run.timer?.unref?.();
     // Antigravity stream batches / background-task waits can leave minutes without an event: say so in the run log after 30 s instead of looking frozen.
-    if (agy) { run.lastEventAt = now(); run.idleTimer = setInterval(() => { if (run.ended || run.idleNoted) return; const gap = Math.round((now() - (run.lastEventAt || now())) / 1000); if (gap < 30) return; run.idleNoted = true; addLine(run, run.lastTool === "manage_task" || run.idleHint ? "Antigravity đang chờ tác vụ nền … (" + gap + " giây chưa có hoạt động mới)" : "Antigravity đang chờ … (" + gap + " giây chưa có hoạt động mới)"); }, 10000); run.idleTimer.unref?.(); }
+    if (agy) { run.lastEventAt = now(); run.idleTimer = setInterval(() => { if (run.ended || run.idleNoted) return; const gap = Math.round((now() - (run.lastEventAt || now())) / 1000); if (gap < 30) return; run.idleNoted = true; addLine(run, run.lastTool === "manage_task" || run.idleHint ? "Antigravity is waiting for a background task … (" + gap + " s without new activity)" : "Antigravity is waiting … (" + gap + " s without new activity)"); }, 10000); run.idleTimer.unref?.(); }
     return { ok: true, status: 200, run_id: runId, started };
   }
 
@@ -866,12 +866,12 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
   }
   function status() {
     const run = cur, st = run ? run.state : last || readState();
-    const shown = st && !run && st.status === "running" ? { ...st, status: "stopped", error: "Ứng dụng đã đóng khi lượt này đang chạy (không phải lỗi của lượt). Bấm chạy lại để tiếp tục." } : st;
+    const shown = st && !run && st.status === "running" ? { ...st, status: "stopped", error: "The app was closed while this run was in progress (not an error of the run). Click run again to continue." } : st;
     const lines = run ? run.lines : (() => { try { return readFileSync(logFile, "utf8").split("\n").filter(Boolean); } catch { return []; } })();
     return {
       active: !!run || !!(!run && retry), status: !run && retry ? "running" : shown?.status || "idle", run_id: shown?.run_id || "", mode: shown?.mode || "flow", project: shown?.project || "", started: shown?.started || "",
       elapsed_s: shown?.started ? Math.max(0, Math.round(((run ? now() : Date.parse(shown.updated) || now()) - Date.parse(shown.started)) / 1000)) : 0,
-      model_in_use: shown?.model_in_use || "", agent: shown?.agent || "", label_ai: shown?.label_ai || "", quota_reset: shown?.quota_reset || "", last_text: !run && retry ? (retry.kind === "net" ? "Mất kết nối với Antigravity: tự chạy lại lúc " : "Antigravity báo model quá tải: tự thử lại lúc ") + new Date(retry.wakeAt).toTimeString().slice(0, 5) + " (lần " + retry.n + "/" + (retry.of || 3) + ")" : shown?.last_text || "", turns: shown?.turns || 0, error: shown?.error || "", updated: shown?.updated || "", tail: lines.slice(-TAIL_LINES),
+      model_in_use: shown?.model_in_use || "", agent: shown?.agent || "", label_ai: shown?.label_ai || "", quota_reset: shown?.quota_reset || "", last_text: !run && retry ? (retry.kind === "net" ? "Lost connection to Antigravity: restarting automatically at " : "Antigravity reported the model is overloaded: retrying automatically at ") + new Date(retry.wakeAt).toTimeString().slice(0, 5) + " (attempt " + retry.n + "/" + (retry.of || 3) + ")" : shown?.last_text || "", turns: shown?.turns || 0, error: shown?.error || "", updated: shown?.updated || "", tail: lines.slice(-TAIL_LINES),
     };
   }
   return { start, stop, status, shutdown, setFinal, isActive: () => !!cur || !!retry };

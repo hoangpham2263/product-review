@@ -74,11 +74,11 @@ export function createFlowLogin({ workspace, runActive = () => false, plat = pro
   let cache = null, checking = null, opened = null;
 
   async function check() {
-    if (runActive()) return { state: "busy", detail: "Đang có lượt Claude chạy, đang dùng Chrome riêng." };
-    if (profileLocked(dir)) return { state: "busy", detail: "Chrome riêng đang mở (cửa sổ đăng nhập?). Đóng nó rồi bấm Kiểm tra lại." };
+    if (runActive()) return { state: "busy", detail: "A Claude run is in progress and is using the separate Chrome." };
+    if (profileLocked(dir)) return { state: "busy", detail: "The separate Chrome is open (login window?). Close it, then click Check again." };
     const chrome = findChrome({ plat });
-    if (!chrome) return { state: "error", detail: "Không tìm thấy Google Chrome (đặt PR_CHROME_PATH nếu cài chỗ khác)." };
-    if (!existsSync(dir)) return { state: "logged_out", detail: "Chưa có Chrome riêng: bấm Mở Chrome để đăng nhập." };
+    if (!chrome) return { state: "error", detail: "Google Chrome not found (set PR_CHROME_PATH if it is installed elsewhere)." };
+    if (!existsSync(dir)) return { state: "logged_out", detail: "No separate Chrome yet: click Open Chrome to log in." };
     let child;
     try {
       const port = await freePort();
@@ -97,11 +97,11 @@ export function createFlowLogin({ workspace, runActive = () => false, plat = pro
       }
       kill(child, plat); child = null;
       await new Promise((r) => setTimeout(r, 1200)); // let the profile unlock and write cookies
-      if (outcome === "out") return { state: "logged_out", detail: "Google yêu cầu đăng nhập." };
-      if (outcome !== "stay") return { state: "error", detail: "Không mở được Flow trong 25 giây (mạng chậm?). Bấm Kiểm tra lại." };
+      if (outcome === "out") return { state: "logged_out", detail: "Google requires login." };
+      if (outcome !== "stay") return { state: "error", detail: "Could not open Flow within 25 seconds (slow network?). Click Check again." };
       const c = await googleCookie(dir);
-      if (c === false) return { state: "logged_out", detail: "Flow mở được nhưng chưa có phiên đăng nhập Google." };
-      return { state: "logged_in", detail: "Đã đăng nhập Google Flow trong Chrome riêng." };
+      if (c === false) return { state: "logged_out", detail: "Flow opened but there is no Google login session." };
+      return { state: "logged_in", detail: "Logged in to Google Flow in the separate Chrome." };
     } catch (e) { return { state: "error", detail: String(e.message || e).slice(0, 200) }; }
     finally { kill(child, plat); }
   }
@@ -116,12 +116,12 @@ export function createFlowLogin({ workspace, runActive = () => false, plat = pro
 
   // A NORMAL Chrome window (no automation or remote-debugging flags) for the person to sign in by hand.
   function open() {
-    if (runActive()) return { ok: false, status: 409, error: "Đang có lượt Claude chạy: chờ xong hoặc bấm Dừng rồi mở Chrome đăng nhập." };
-    if (checking) return { ok: false, status: 409, error: "Đang kiểm tra đăng nhập: chờ vài giây rồi thử lại." };
-    if (profileLocked(dir)) return { ok: false, status: 409, error: "Chrome riêng đã mở: dùng cửa sổ đó, hoặc đóng nó trước." };
+    if (runActive()) return { ok: false, status: 409, error: "A Claude run is in progress: wait for it to finish or click Stop, then open Chrome to log in." };
+    if (checking) return { ok: false, status: 409, error: "Checking the login: wait a few seconds, then try again." };
+    if (profileLocked(dir)) return { ok: false, status: 409, error: "The separate Chrome is already open: use that window, or close it first." };
     const chrome = findChrome({ plat });
-    if (!chrome) return { ok: false, status: 400, error: "Không tìm thấy Google Chrome (đặt PR_CHROME_PATH nếu cài chỗ khác)." };
-    if (opened && now() - opened < 5000) return { ok: false, status: 429, error: "Vừa mở xong, chờ vài giây." };
+    if (!chrome) return { ok: false, status: 400, error: "Google Chrome not found (set PR_CHROME_PATH if it is installed elsewhere)." };
+    if (opened && now() - opened < 5000) return { ok: false, status: 429, error: "Just opened, wait a few seconds." };
     try {
       mkdirSync(dir, { recursive: true });
       const p = spawnFn(chrome, [`--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", ...WINDOW_ARGS, flowOpenUrl(chosenAccount())], { detached: true, stdio: "ignore" });

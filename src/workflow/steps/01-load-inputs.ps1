@@ -81,14 +81,14 @@ function Read-ProductInput($Item, [string]$ItemId) {
     $attached=if($Item.PSObject.Properties['Product']){$Item.Product}elseif($manual.Count){@(Get-ManualProducts $manual[0]|Where-Object file)|Select-Object -First 1}
     if($attached -and $attached.file){
         $source=$attached.file
-        if(-not (Test-Path -LiteralPath $source -PathType Leaf)){throw '[CAUSE:PRODUCT_INPUT] Ảnh sản phẩm đã gắn bị thiếu. Hãy gắn lại ảnh.'}
+        if(-not (Test-Path -LiteralPath $source -PathType Leaf)){throw '[CAUSE:PRODUCT_INPUT] The attached product image is missing. Attach the image again.'}
         $bytes=[IO.File]::ReadAllBytes($source)
-        if((Get-BytesHash $bytes) -ine $attached.sha256){throw '[CAUSE:PRODUCT_INPUT] Ảnh sản phẩm đã gắn bị thay đổi. Hãy gắn lại ảnh.'}
+        if((Get-BytesHash $bytes) -ine $attached.sha256){throw '[CAUSE:PRODUCT_INPUT] The attached product image has changed. Attach the image again.'}
         $reference=Join-Path $script:Batch.Refs ($ItemId+'-manual-product'+[IO.Path]::GetExtension($source))
         [IO.File]::WriteAllBytes($reference,$bytes)
         Write-Host '  [PRODUCT-MANUAL] Using attached product image; no product URL request.' -ForegroundColor Cyan
     }else{
-        if(([Uri]$Item.Url).Host -eq 'local.invalid'){throw '[CAUSE:PRODUCT_INPUT] Sản phẩm không có link cần được gắn ảnh sản phẩm gốc.'}
+        if(([Uri]$Item.Url).Host -eq 'local.invalid'){throw '[CAUSE:PRODUCT_INPUT] A product without a link needs an original product image attached.'}
         $reference = Get-Reference $Item.Url $ItemId
     }
     [pscustomobject]@{
@@ -104,7 +104,7 @@ function Get-ReviewPhoto([string]$ItemId, $Context) {
     $scene=if($script:Config.ActiveScene){$script:Config.ActiveScene}elseif($entry.Count){@(Get-ManualScenes $entry[0])[0]}
     if($scene){
         $photo=$scene.file
-        if(-not (Test-Path -LiteralPath $photo) -or (Get-BytesHash ([IO.File]::ReadAllBytes($photo))) -ine $scene.sha256){throw '[CAUSE:PRODUCT_INPUT] Ảnh review đã gắn bị thiếu hoặc thay đổi. Hãy gắn lại ảnh.'}
+        if(-not (Test-Path -LiteralPath $photo) -or (Get-BytesHash ([IO.File]::ReadAllBytes($photo))) -ine $scene.sha256){throw '[CAUSE:PRODUCT_INPUT] The attached review image is missing or has changed. Attach the image again.'}
         $role=if($Context.presentation -and $Context.presentation -ne 'worn'){'Scene'}else{'Subject'}
         Write-Host '  [MANUAL-REFERENCE] Using the image attached to this product URL; user performs visual review.' -ForegroundColor Cyan
         $verdict='USER_SELECTED'
@@ -112,5 +112,5 @@ function Get-ReviewPhoto([string]$ItemId, $Context) {
         return $photo
     }
     # A missing review photo is an input error to fix by attaching one.
-    throw '[CAUSE:PRODUCT_INPUT] Ảnh gốc chưa gắn ảnh review. Hãy gắn ảnh review.'
+    throw '[CAUSE:PRODUCT_INPUT] The original image has no review image attached. Attach a review image.'
 }
