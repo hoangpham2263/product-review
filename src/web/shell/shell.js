@@ -175,7 +175,7 @@ function paintInd() {
   if (!running.length) return;
   const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "default", e.job.prog, mmss(Date.now() - e.job.t0)].filter(Boolean).join(" · ");
   const text = running.length === 1 ? line(running[0][1]) : `${running.length} sessions running · ` + running.map(([, e]) => e.row.label.replace(/\.[a-z]{2,}$/i, "")).join(", ");
-  const t = b.querySelector(".run-chip-t"); if (t.textContent !== text) t.textContent = text;
+  const t = b.querySelector(".run-chip-t"); if (t.textContent !== text) { t.textContent = text;b.setAttribute("aria-label", text); }
   b.title = running.map(([, e]) => `${e.row.label}: ${line(e)}`).join("\n") + "\n(Click to open the running session)";
 }
 $("#runind").onclick = () => {
