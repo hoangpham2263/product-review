@@ -206,19 +206,16 @@
   const rvThreads = number("rv-threads", 1, 4, "Threads"), projThreads = number("proj-threads", 1, 4, "Project threads");
   const qCount = number("q-count", 1, 200, "Products added to the queue"), qScenes = number("q-scenes", 1, 4, "Context photos per product (queue)");
   const pCount = number("p-count", 0, 500, "Products to prepare ahead"), pScenes = number("p-scenes", 1, 4, "Context photos per product (prepare ahead)");
-  const sMax = number("s-max", 1, 200, "Max products per collection");
   const rThreads = row("Threads", "Links processed at the same time when you click Start (1-4). Unset: Codex 2, agent 1.", rvThreads);
   const rProjThreads = row("Project threads", "Runs at the same time for Add to queue and Prepare ahead, and tabs for Scan for updates and Update review counts (1-4).", projThreads);
   const rQ = row("Add to queue", "Defaults prefilled in the Project card: number of products (1-200, fewest reviews first) and context photos per product (1-4).", mini("Products", qCount), mini("Context photos", qScenes));
   const rP = row("Prepare ahead", "Defaults prefilled in the Project card: number of products (0 = all remaining, fewest reviews first) and context photos (1-4, 4 recommended).", mini("Products", pCount), mini("Context photos", pScenes));
-  const rS = row("Scan website", "Max products per collection when scanning (1-200).", sMax);
-  rowsRun.append(rThreads, rProjThreads, rQ, rP, rS);
+  rowsRun.append(rThreads, rProjThreads, rQ, rP);
   const saveNum = (r, input, key, lo, hi, d) => () => { const n = clamp(input.value, lo, hi, d); input.value = n; rs[key] = n; saveRs({ [key]: n }).then((x) => r.result(x)); };
   rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, 4, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
   projThreads.onchange = saveNum(rProjThreads, projThreads, "projectThreads", 1, 4, 1);
   qCount.onchange = saveNum(rQ, qCount, "queueCount", 1, 200, 10); qScenes.onchange = saveNum(rQ, qScenes, "queueScenes", 1, 4, 2);
   pCount.onchange = saveNum(rP, pCount, "prepCount", 0, 500, 50); pScenes.onchange = saveNum(rP, pScenes, "prepScenes", 1, 4, 4);
-  sMax.onchange = saveNum(rS, sMax, "scanMax", 1, 200, 20);
 
   // ===== load =====
   const loadRun = async () => {

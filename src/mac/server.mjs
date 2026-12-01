@@ -1067,7 +1067,7 @@ async function handle(req, res) {
     let host = "";
     try { const u = new URL(site); if (/^https?:$/.test(u.protocol) && u.hostname.includes(".")) host = u.hostname; } catch { /* below */ }
     if (!host) return send(res, 400, { error: "Paste the home page link of the website to scan, e.g. https://shop.com." });
-    const max = Math.min(200, Math.max(1, Math.round(Number(given.max)) || 20));
+    const max = 5000; // no limit: a scan reads the whole website (every collection, every product)
     if (run.proc) return send(res, 409, { error: "Running." });
     if (agent.isActive()) return send(res, 409, { error: "An AI run is already in progress (image generation or scan). Wait for it to finish or click Stop." });
     const r = agent.start({ run: "scan-" + newRunId().slice(6), mode: "scan", site, max });

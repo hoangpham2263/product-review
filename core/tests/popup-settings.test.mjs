@@ -10,9 +10,9 @@ const server = readFileSync(join(root, "src", "mac", "server.mjs"), "utf8");
 const app = readFileSync(join(root, "src", "web", "session", "app.js"), "utf8");
 
 test("the server validates and stores every popup pick", () => {
-  for (const key of ["lastProject", "lastCategory", "scanSite", "scanProject", "scanMax"]) assert.ok(server.includes("given." + key) || server.includes('"' + key + '"'), key);
+  for (const key of ["lastProject", "lastCategory", "scanSite", "scanProject"]) assert.ok(server.includes("given." + key) || server.includes('"' + key + '"'), key);
 });
 test("the popups write them on change and restore them on open", () => {
-  for (const key of ["lastProject", "lastCategory", "scanSite", "scanMax", "scanProject"]) assert.ok(app.includes(key), key);
+  for (const key of ["lastProject", "lastCategory", "scanSite", "scanProject"]) assert.ok(app.includes(key), key);
   assert.ok(/savedPick\.category/.test(app));
 });

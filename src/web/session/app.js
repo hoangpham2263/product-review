@@ -788,7 +788,6 @@ function showScanDialog() {
   const hint = label("The AI opens the website in the app's own Chrome, reads the menu, collects the products and the main image of each collection, then saves them to that website's project (products.csv for Bulk import, column used = F; a link switches to T once it has run). Scanning a website again only adds new products.");
   const siteBox = el("input", "text", { value: "", placeholder: "https://ten-shop.com" });
   const projectBox = combo(["", ]);
-  const maxBox = el("input", "text", { type: "number", value: "20", min: "1", max: "200" });
   const log = el("textarea", "text mono");
   log.readOnly = true; log.wrap = "off"; log.rows = 10;
   const status = label("", "pre");
@@ -797,7 +796,7 @@ function showScanDialog() {
   const start = button("Start scan", true);
   const stop = button("Stop");
   const close = button("Close");
-  const form = gridOf("scan-form", field("Website home page link", siteBox), field("Or pick an existing project", projectBox), field("Max", maxBox));
+  const form = gridOf("scan-form", field("Website home page link", siteBox), field("Or pick an existing project", projectBox));
   const foot = el("footer", "dlg-foot"); start.style.order = "2"; stop.style.order = "2"; close.style.order = "2";
   const gap = el("span"); gap.style.flex = "1 1 auto"; gap.style.order = "1";
   foot.append(openDir, toImport, gap, start, stop, close);
@@ -806,12 +805,12 @@ function showScanDialog() {
   let timer = null, scan = null, startedAt = 0;
   const say = (text, color = "") => { tone(status, color); status.textContent = text; };
   // Quét web uses the main runner (one run per window, the server refuses it during Bắt đầu): the button says so instead of failing on click.
-  const setBusy = (on) => { start.disabled = on || run.active; start.title = !on && run.active ? "Running — Scan website uses the main runner (one run at a time): wait for the image run to finish or click Stop." : ""; stop.disabled = !on; siteBox.readOnly = maxBox.readOnly = on; projectBox.disabled = on; };
+  const setBusy = (on) => { start.disabled = on || run.active; start.title = !on && run.active ? "Running — Scan website uses the main runner (one run at a time): wait for the image run to finish or click Stop." : ""; stop.disabled = !on; siteBox.readOnly = on; projectBox.disabled = on; };
   setBusy(false);
   // The link, "Max" and the project picked last time come back (saved per window); a scan that is running shows its own link.
   let known = [];
-  const rememberScan = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ scanSite: siteBox.value.trim(), scanMax: Number(maxBox.value) || 20, scanProject: projectBox.value }) }).catch(() => {});
-  const savedScan = fetch("/api/run-settings").then((x) => x.json()).then((s) => { if (s.scanSite) siteBox.value = s.scanSite; if (s.scanMax) maxBox.value = s.scanMax; return s.scanProject || ""; }).catch(() => "");
+  const rememberScan = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ scanSite: siteBox.value.trim(), scanProject: projectBox.value }) }).catch(() => {});
+  const savedScan = fetch("/api/run-settings").then((x) => x.json()).then((s) => { if (s.scanSite) siteBox.value = s.scanSite; return s.scanProject || ""; }).catch(() => "");
   api("projects").then(async (all) => {
     known = list(all);
     projectBox.setItems(["", ...known.map((p) => p.id)], ["Choose a project…", ...known.map((p) => `${p.name || p.id} (${p.products} products)`)]);
@@ -820,10 +819,10 @@ function showScanDialog() {
   }).catch(() => {});
   projectBox.onchange = () => {
     const p = known.find((x) => x.id === projectBox.value);
-    if (p) { siteBox.value = p.site; maxBox.value = p.max_per_collection || 20; }
+    if (p) { siteBox.value = p.site; }
     rememberScan();
   };
-  siteBox.onchange = maxBox.onchange = rememberScan;
+  siteBox.onchange = rememberScan;
   const poll = async () => {
     const st = await fetch("/api/scan/status").then((x) => x.json()).catch(() => null);
     if (!st) return;
@@ -846,7 +845,7 @@ function showScanDialog() {
     const site = siteBox.value.trim();
     if (!site) return say("Paste the home page link of the website to scan.", "var(--destructive)");
     openDir.hidden = toImport.hidden = true; log.value = ""; scan = null; startedAt = Date.now();
-    const r = await fetch("/api/scan/run", { method: "POST", body: JSON.stringify({ site, max: Number(maxBox.value) || 20 }) });
+    const r = await fetch("/api/scan/run", { method: "POST", body: JSON.stringify({ site }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) return say(body.error || "Could not start the scan.", "var(--destructive)");
     setBusy(true); say("Starting…", "var(--primary)"); watch();
@@ -858,7 +857,7 @@ function showScanDialog() {
   // Closing the dialog leaves a running scan running; opening it again picks it up.
   view.onClose = () => { if (timer) { clearInterval(timer); timer = null; } };
   view.cancel = close.onclick = () => view.close();
-  fetch("/api/scan/status").then((x) => x.json()).then((st) => { if (st?.scan_run && st.active) { siteBox.value = st.scan?.site || ""; maxBox.value = st.scan?.max || 20; watch(); } else if (st?.other_active) poll(); }).catch(() => {});
+  fetch("/api/scan/status").then((x) => x.json()).then((st) => { if (st?.scan_run && st.active) { siteBox.value = st.scan?.site || ""; watch(); } else if (st?.other_active) poll(); }).catch(() => {});
   siteBox.focus();
 }
 
@@ -1140,7 +1139,7 @@ function buildProjectCard() {
     refreshButtons(); say("Starting…", "var(--primary)"); watch();
   };
 
-  scanBtn.onclick = () => { if (data) begin("/api/scan/run", { site: data.project.site, max: data.project.max_per_collection || 20 }, "scan", "Could not start the scan."); };
+  scanBtn.onclick = () => { if (data) begin("/api/scan/run", { site: data.project.site }, "scan", "Could not start the scan."); };
   reviewsBtn.onclick = () => { if (data) begin("/api/project/reviews/run", { project: current }, "reviews", "Could not start updating review counts."); };
   // Thêm vào hàng chờ: first the READY products of the prepared store go into the queue instantly (no agent); Claude only picks scenes for the shortfall.
   // It never starts image creation and writes no review text.
