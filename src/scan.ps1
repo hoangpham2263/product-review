@@ -752,7 +752,8 @@ switch ($Command) {
             # -File = JSON array [{url, count, rating, source}] (reviews-fast.mjs): the same storage as set-reviews, one lock and one write for the whole array.
             $dir = Get-ScanDir $ProjectId
             if (-not $File -or -not (Test-Path -LiteralPath $File)) { Fail-Scan '-File (a JSON array of {url,count,rating,source}) is required.' 'BAD_FILE' }
-            $items = @([IO.File]::ReadAllText($File).TrimStart([char]0xFEFF) | ConvertFrom-Json)
+            # Windows PowerShell 5.1 hands a JSON array over as ONE object: unroll it, or every field of the 'item' is the list of all of them
+            $items = @(([IO.File]::ReadAllText($File).TrimStart([char]0xFEFF) | ConvertFrom-Json) | ForEach-Object { $_ })
             $r = Set-ProjectReviewsMany $dir $items
             Write-ScanJson ([ordered]@{ project = $ProjectId; saved = $r.saved; rejected = @($r.rejected); checked_at = (Get-Stamp) })
         }
