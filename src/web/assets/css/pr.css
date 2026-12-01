@@ -336,3 +336,9 @@ table.usage .warn { color: var(--amber-700); }
 .rv-filter { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 0.5rem 1rem; }
 .rv-filter .rv-hint { justify-self: end; text-align: right; }
 @media (max-width: 63.99rem) { .rv-filter { grid-template-columns: minmax(0, 1fr); } .rv-filter .rv-hint { justify-self: start; text-align: left; } }
+
+.statline { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: baseline; font-size: var(--fs); }
+.statitem { display: inline-flex; gap: 0.5rem; align-items: baseline; }
+.statitem strong { font-weight: 500; }
+.projsplit { column-gap: 1.5rem; }
+.qempty { padding: 1rem; }

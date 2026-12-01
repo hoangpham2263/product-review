@@ -891,8 +891,9 @@ function buildProjectCard() {
     thead.append(tr); table.append(thead, tbody); tableBox.append(table); }
   const status = label("", "pre"); status.hidden = true; // the card footer line (.status-text[data-state] through tone()); shown while it has a message
   const stats = {};
-  const tiles = el("div", "cardgrid c3");
-  for (const [key, text, icon] of [["products", "Sản phẩm", "package"], ["reviewed", "Đã kiểm tra review", "star"], ["queued", "Trong hàng chờ", "link"]]) { const t = statTile(text, icon); stats[key] = t.num; tiles.append(t.el); }
+  // The project numbers are one calm line (the big tiles above already show the run); same three numbers as before.
+  const tiles = el("div", "statline");
+  for (const [key, text] of [["products", "Sản phẩm"], ["reviewed", "Đã kiểm tra review"], ["queued", "Trong hàng chờ"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
   const prepLine = label("", "muted small"); // "Chuẩn bị trước: X sẵn sàng · Y chưa chuẩn bị · Z đã ở hàng chờ"
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
   // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
