@@ -33,6 +33,7 @@ $("#root").innerHTML = `
       <button class="hc desk-only" id="collapse" type="button" aria-label="Thu gọn menu" title="Thu gọn menu">${icon("panelLeftClose")}</button>
       <nav class="crumbs" id="crumbs" aria-label="Vị trí"></nav>
       <div class="controls">
+        <button class="hc has-text" id="update" type="button" hidden>${icon("download")}<span class="lbl">Cập nhật</span></button>
         <button class="hc t-theme" id="theme" type="button" title="Giao diện: ${THEME_VI[theme]}" aria-label="Giao diện">${themeIcon()}</button>
         <div class="dropdown-menu" id="usermenu">
           <button class="hc t-primary round" type="button" id="usermenu-trigger" aria-haspopup="menu" aria-controls="usermenu-menu" aria-expanded="false" aria-label="Tài khoản">${icon("user")}</button>
@@ -43,6 +44,10 @@ $("#root").innerHTML = `
         </div>
       </div>
     </header>
+    <div class="snav" id="snav" hidden>
+      <nav class="snav-tabs" id="snavtabs" aria-label="Trang của phiên"></nav>
+      <div class="snav-end"><span class="status-text snav-state" id="snavstate" role="status"></span><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Tải lại</span></button></div>
+    </div>
     <main class="stage" id="stage">
       <div class="stage-empty" id="empty" hidden><div class="hp-empty"><span class="chip tint-slate">${icon("layers")}</span><p>Chưa có phiên nào đang mở. Bấm Mở dự án để bắt đầu.</p></div></div>
       <div class="page stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
@@ -56,6 +61,7 @@ let current = "", picked = false, starting = [], refreshes = 0, view = "tabs";
 const keyOf = (t) => `${t.session}`;
 // The address keeps the place: ?s=<session>&p=<page> (page: review | setup) or ?v=net. A reload or a shared link comes back to the same page.
 const qs0 = new URLSearchParams(location.search), PAGES = ["review", "setup"];
+const NAV = [["", "Tổng quan", "layoutDashboard"], ["review", "Duyệt kết quả", "circleCheck"], ["setup", "Cấu hình", "settings"]], PAGE_LABEL = { review: "Duyệt kết quả", setup: "Cấu hình" };
 if (qs0.has("s")) store.set("pr.tabs.current", qs0.get("s") === "_default" ? "" : qs0.get("s"));
 const startPage = PAGES.includes(qs0.get("p")) ? qs0.get("p") : "", startSec = /^[a-z]{1,12}$/.test(qs0.get("sec") || "") ? qs0.get("sec") : "";
 let startNet = qs0.get("v") === "net";
@@ -88,7 +94,10 @@ $("#logout").onclick = async () => { await post("/shell/api/logout"); location.h
 
 function crumbs() {
   const t = tabs.get(current);
-  const items = [{ label: "Product Review", root: true }, { label: view === "net" ? "Mạng & mật khẩu" : t ? t.row.label : "Các phiên" }];
+  const items = [{ label: "Product Review", root: true }];
+  if (view === "net") items.push({ label: "Mạng & mật khẩu" });
+  else if (t) { items.push({ label: t.row.label }); if (t.page) items.push({ label: PAGE_LABEL[t.page] }); }
+  else items.push({ label: "Các phiên" });
   $("#crumbs").innerHTML = `<ol>${items.map((c, i) => `${i ? `<li class="sep" aria-hidden="true">/</li>` : ""}<li class="${c.root ? "root" : ""}">${i === items.length - 1 ? `<span aria-current="page">${esc(c.label)}</span>` : `<span class="muted">${esc(c.label)}</span>`}</li>`).join("")}</ol>`;
 }
 
@@ -105,7 +114,8 @@ function paint() {
   netview.hidden = view !== "net";
   empty.hidden = view !== "tabs" || visible().length > 0;
   if (view === "net") $("#navnet").setAttribute("aria-current", "page"); else $("#navnet").removeAttribute("aria-current");
-  crumbs(); syncUrl();
+  crumbs(); paintNav(); syncUrl();
+  const cur = tabs.get(current); if (view === "tabs" && cur && !cur.link.hidden && !(Date.now() - (cur.checked || 0) < 6 * 3600e3)) { cur.checked = Date.now(); setTimeout(() => checkUpdate(cur), 3000); }
 }
 function select(key, byPerson = false) {
   if (!tabs.has(key)) return;
@@ -129,14 +139,14 @@ function add(t) {
   link.onclick = (e) => { e.preventDefault(); if (x.contains(e.target)) closeTab(key); else select(key, true); };
   link.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(key); });
   const frame = el("iframe", "sframe"); const page0 = (t.session || "_default") === qs0.get("s") ? startPage : "";
-  frame.dataset.src = t.path + (page0 ? page0 + "?back=" + encodeURIComponent(t.path) + (page0 === "setup" && startSec ? "&sec=" + startSec : "") : ""); // loaded when its tab is first shown (the browser allows few connections per host)
+  frame.dataset.src = t.path + (page0 ? page0 + (page0 === "setup" && startSec ? "?sec=" + startSec : "") : ""); // loaded when its tab is first shown (the browser allows few connections per host)
   const entry = { link, dot, name, frame, row: t, missing: 0, page: page0, sec: page0 === "setup" ? startSec : "" };
   // A session that is still starting or busy answers the proxy with a JSON error (502) instead of the page: that would stay a blank frame. Load again until the page's #client exists.
   let tries = 0;
   frame.addEventListener("load", () => {
     let ok = true, page = "";
     try { const d = frame.contentDocument; ok = /html/.test(d.contentType || "") ; page = PAGES.find((p) => frame.contentWindow.location.pathname.endsWith("/" + p)) || ""; } catch {}
-    if (ok && entry.page !== page) { entry.page = page; if (page !== "setup") entry.sec = ""; if (tabs.get(current) === entry) syncUrl(); }
+    if (ok && entry.page !== page) { entry.page = page; if (page !== "setup") entry.sec = ""; if (tabs.get(current) === entry) { syncUrl(); crumbs(); paintNav(); } }
     if (!ok && frame.getAttribute("src") && tries++ < 12) setTimeout(() => { if (frame.isConnected) frame.src = frame.dataset.src; }, 1500);
   });
   stage.append(frame);
@@ -175,6 +185,85 @@ async function refresh() {
   }
   paint();
 }
+
+// ----- session navigation bar (under the topbar): the pages of the active session, Tải lại, its run state -----
+const snav = $("#snav"), snavTabs = $("#snavtabs");
+NAV.forEach(([page, text, ico]) => {
+  const a = el("a", "snav-tab"); a.href = "#"; a.dataset.page = page; a.innerHTML = icon(ico) + "<span></span>"; a.lastChild.textContent = text;
+  a.onclick = (e) => { e.preventDefault(); goPage(page); };
+  snavTabs.append(a);
+});
+function goPage(page) {
+  const t = tabs.get(current); if (!t || view !== "tabs" || t.page === page) return;
+  t.page = page; t.sec = "";
+  t.frame.src = t.row.path + page; // the session keeps running; only its page changes
+  crumbs(); paintNav(); syncUrl();
+}
+const STATE_WORD = { running: "Đang chạy", done: "Xong", error: "Lỗi", stopped: "Đã dừng", idle: "Rảnh" };
+function paintNav() {
+  const t = tabs.get(current), on = view === "tabs" && !!t && !t.link.hidden;
+  snav.hidden = !on; $("#update").hidden = !on;
+  if (!on) return;
+  for (const a of snavTabs.children) { const cur = a.dataset.page === (t.page || ""); if (cur) { a.setAttribute("aria-current", "page"); a.scrollIntoView?.({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current"); }
+  const st = t.row.state || "idle", busy = st === "running";
+  $("#snavstate").innerHTML = `<span class="sdot ${st}"></span>`; $("#snavstate").append(STATE_WORD[st] || STATE_WORD.idle);
+  $("#snavstate").title = t.row.status_line || "";
+  const rel = $("#reload");
+  rel.disabled = busy || reloading; rel.title = busy ? "Đang chạy: Tải lại khởi động lại app, lượt đang chạy sẽ dừng. Chờ xong hoặc bấm Dừng." : "Khởi động lại app của phiên này";
+  const upd = $("#update");
+  upd.disabled = busy; upd.title = busy ? "Đang chạy: Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng. Chờ xong hoặc bấm Dừng." : "Cập nhật app";
+  upd.classList.toggle("t-primary", !!t.next);
+  $("#update .lbl").textContent = t.next ? `Cập nhật ${t.next}` : "Cập nhật";
+}
+
+// ----- app-wide actions (the same for every session, so they live here, once): Tải lại, Cập nhật -----
+let reloading = false;
+const rpc = (t, cmd, args = {}) => fetch(t.row.path + "api/rpc", { method: "POST", body: JSON.stringify({ cmd, args }) });
+const whenBack = (t, ok, ms = 500) => { const wait = () => rpc(t, "state").then((x) => (x.ok ? ok() : setTimeout(wait, ms))).catch(() => setTimeout(wait, ms)); setTimeout(wait, ms + 300); };
+const reloadFrame = (t) => { try { t.frame.contentWindow.location.reload(); } catch { t.frame.src = t.frame.src; } };
+$("#reload").onclick = async () => {
+  const t = tabs.get(current); if (!t || reloading) return;
+  if (t.row.state === "running") return messageBox("Đang chạy. Dừng hoặc chờ xong rồi tải lại.", "Tải lại", ["OK"]);
+  reloading = true; $("#reload .lbl").textContent = "Đang tải…"; paintNav();
+  const done = () => { reloading = false; $("#reload .lbl").textContent = "Tải lại"; reloadFrame(t); paintNav(); };
+  const r = await fetch(t.row.path + "api/reload", { method: "POST" }).catch(() => null);
+  if (!r || !r.ok) return done();
+  whenBack(t, done, 400);
+};
+async function checkUpdate(t) {
+  try { const r = await rpc(t, "updateCheck"), b = await r.json(); if (!r.ok) return; t.next = b.result || ""; } catch { return; }
+  if (tabs.get(current) === t) paintNav();
+}
+setInterval(() => { const t = tabs.get(current); if (t) checkUpdate(t); }, 6 * 3600e3);
+function showUpdateDialog() {
+  const t = tabs.get(current); if (!t || stack.length) return;
+  if (t.row.state === "running") return messageBox("Đang xử lý sản phẩm. Chờ chạy xong rồi cập nhật.", "Cập nhật", ["OK"]);
+  const v = openWindow("Cập nhật", 440), status = el("p", "prm-text"), bar = el("div", "progress marquee"); bar.append(el("span"));
+  const go = btn("Cập nhật", "default"), close = btn("Đóng", "outline"), foot = el("footer", "dlg-foot"); go.hidden = true; foot.append(go, close);
+  v.body.append(status, bar); v.setFoot(foot);
+  close.onclick = () => { if (!close.disabled) v.close(); };
+  let next = "", ver = "bản hiện tại";
+  const check = async () => {
+    status.textContent = "Đang kiểm tra bản mới…"; bar.hidden = false; go.hidden = true;
+    try {
+      ver = (await (await fetch(t.row.path + "api/root")).json()).version || ver;
+      const r = await rpc(t, "updateCheck"), b = await r.json(); if (!r.ok) throw new Error(b.error); next = b.result || "";
+    } catch { bar.hidden = true; status.textContent = "Không kiểm tra được bản mới. Kiểm tra mạng rồi thử lại."; return; }
+    bar.hidden = true; t.next = next; paintNav();
+    if (!next) { status.textContent = `Đang dùng bản mới nhất (${ver}).`; return; }
+    status.textContent = `Có phiên bản mới ${next} (đang dùng ${ver}).`; go.hidden = false; go.focus();
+  };
+  // The server replaces the files, restarts on them, and the session page reloads once it answers again.
+  go.onclick = async () => {
+    status.textContent = `Đang tải và cài phiên bản ${next}…`; bar.hidden = false; go.hidden = true; close.disabled = true;
+    const r = await fetch(t.row.path + "api/update", { method: "POST" }).catch(() => null);
+    if (!r || !r.ok) { bar.hidden = true; close.disabled = false; go.firstChild.textContent = "Thử lại"; go.hidden = false; status.textContent = "Chưa cập nhật được. Kiểm tra mạng rồi thử lại."; return; }
+    status.textContent = "Đã cập nhật. Đang mở lại app…";
+    whenBack(t, () => { v.close(); t.next = ""; reloadFrame(t); paintNav(); }, 500);
+  };
+  check();
+}
+$("#update").onclick = showUpdateDialog;
 
 // ----- dialogs (the kit's .dialog-overlay > .dialog-box, as in the app) -----
 const stack = [];

@@ -373,10 +373,10 @@ table.usage .warn { color: var(--amber-700); }
 .rv-actionbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; width: 100%; }
 .rv-actionbar > .btn { white-space: nowrap; }
 
-/* Sticky bars: the page header (title, window buttons, run buttons) and the review bar (title, filters, back) stay in reach while the page scrolls. */
+/* Sticky bars: the page header (title, run buttons) and the review bar (title, filters, back) stay in reach while the page scrolls. */
 .pr-app > .page-header, .rv-page > .page-header { position: sticky; top: 0; z-index: 30; margin: 0; padding: 0.625rem 0; background: var(--background); border-bottom: 1px solid var(--border); }
 .pr-app > .page-header .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
-.runkeys { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding-right: 0.75rem; margin-right: 0.25rem; border-right: 1px solid var(--border); }
+.runkeys { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 .rv-bar > .segmented { flex: 1 1 auto; flex-wrap: wrap; }
 .rv-bar > .actions { margin-left: auto; }
@@ -411,3 +411,18 @@ input:focus, input:focus-visible, select:focus, select:focus-visible, textarea:f
 input:focus:not(.numbox input):not([type=checkbox]):not([type=radio]), select:focus, textarea:focus { border-color: var(--ring); }
 .numbox:focus-within { border-color: var(--ring); box-shadow: none; }
 .numbox input:focus, .numbox input:focus-visible { border: 0; outline: 0; box-shadow: none; }
+
+/* ---------- Session navigation (under the topbar): pages of the active session + its state and Tải lại; app-wide Cập nhật sits in the topbar ---------- */
+.topbar .hc, .snav .hc { height: var(--ctl-h); min-width: var(--ctl-h); }
+.topbar .controls { gap: 0.5rem; }
+.snav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding: 0 1rem; border-bottom: 1px solid var(--border); background: var(--background); }
+.snav-tabs { display: flex; gap: 1.25rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.snav-tabs::-webkit-scrollbar { display: none; }
+.snav-tab { display: inline-flex; align-items: center; gap: 0.5rem; height: 2.75rem; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted-foreground); font-size: var(--fs-surface); font-weight: 400; white-space: nowrap; text-decoration: none; }
+.snav-tab svg { width: 1rem; height: 1rem; }
+.snav-tab:hover { color: var(--foreground); }
+.snav-tab[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
+.snav-tab:focus-visible { outline: 0; border-bottom-color: var(--ring); color: var(--foreground); }
+.snav-end { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; padding: 0.375rem 0; }
+.snav-state .sdot { flex: none; margin-right: 0.25rem; }
+@media (width < 64rem) { .snav { padding: 0 0.75rem; } .snav-tabs { flex: 1 0 100%; } .snav-end { flex: 1 0 100%; justify-content: space-between; border-top: 1px solid var(--border); } }
