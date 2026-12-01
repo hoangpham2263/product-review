@@ -902,8 +902,6 @@ function buildProjectCard() {
   sceneCount.title = "Different context images per product when adding to the queue, 1-4. Taken first from the prepared store (rows with at least this many images), the AI picks the rest.";
   const queueBtn = button("Add to queue");
   queueBtn.title = "Products with the fewest reviews first (review count not checked = 0).";
-  const randomOnly = checkbox("Pick at random, no AI");
-  randomOnly.title = "No AI: each product gets random images from the image-library groups that fit it, without repeating used images. Done in a few seconds, uses no quota. Applies to Add to queue and Prepare ahead. Untick to let the AI look and pick the best images.";
   // retry the products skipped earlier because no scene fitted (their skipped row is replaced); off by default, remembered per session
   const prepCount = numeric(0, 500, 50);
   prepCount.title = "Products the AI prepares this time, 0 = all remaining products (by collection, fewest reviews first)";
@@ -924,7 +922,7 @@ function buildProjectCard() {
   // two equal cards: fields in ONE row, the option switch, the action at the card footer
   // Compact action card: title and its button on one line, the fields and the option below; no footer band.
   const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(...[fr, option].filter(Boolean)); c.append(h, b); return c; };
-  const queueCard = subCard("Add to queue", [field("Products", queueCount), field("Context images / product", sceneCount)], randomOnly, queueBtn);
+  const queueCard = subCard("Add to queue", [field("Products", queueCount), field("Context images / product", sceneCount)], null, queueBtn);
   const prepCard = subCard("Prepare ahead", [field("Products (0 = all)", prepCount), field("Context images / product", prepScenes)], prepLine, prepBtn);
   const toolbar2 = rowOf(label("Threads"), runThreads); // same shape as the Danh mục row on the left: label and control on one line
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
@@ -1133,7 +1131,7 @@ function buildProjectCard() {
   const begin = async (url, body, kind, failText) => {
     const isLight = kind === "queue" || kind === "prep" || kind === "index";
     if (!isLight && run.active) return say("A run is in progress in the main window. Wait for it to finish, then run.", "var(--amber-700)");
-    const r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, random: randomOnly.input.checked, threads: thr() }) });
+    const r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, threads: thr() }) });
     const answer = await r.json().catch(() => ({}));
     if (!r.ok) return say(answer.error || failText, "var(--destructive)");
     if (answer.finished) { await reloadQueueRows().catch(() => {}); refreshPrepared(); refreshButtons(); return say(answer.message || "Done.", "var(--emerald-700)"); }
@@ -1160,7 +1158,7 @@ function buildProjectCard() {
       return say(`Added ${answer.added} products (no context images). See the list in the main window.`, "var(--emerald-700)");
     }
     queueBtn.disabled = prepBtn.disabled = true; say("Taking from the prepared store…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, random: randomOnly.input.checked, threads: thr() }) });
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, threads: thr() }) });
     const a = await r.json().catch(() => ({}));
     if (!r.ok) { refreshButtons(); say(a.error || "Could not add to the queue.", "var(--destructive)"); return; }
     await reloadQueueRows().catch(() => {});
