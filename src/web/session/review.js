@@ -56,7 +56,7 @@
     for (const c of cards) c.card.hidden = !test(c.item);
     const empty = $("#empty");
     empty.hidden = !items.length || visible().length > 0;
-    empty.textContent = "No reviews match this filter.";
+    empty.querySelector(".chip").innerHTML = ico("layers"); empty.querySelector("p").textContent = "No reviews match this filter.";
   };
 
   // ----- decisions (one place for the cards, the keys and the preview) -----

@@ -484,7 +484,7 @@ async function refreshRunLinks() {
 setInterval(() => { if (run.active && !document.hidden) refreshRunLinks(); }, 3000);
 function renderRows() {
   statusOf = new WeakMap();
-  if (!state.rows.length) { ui.flow.replaceChildren(el("div", "qempty", { text: "No products yet. Click + Add products or Bulk import." })); return; }
+  if (!state.rows.length) { const em = el("div", "hp-empty"); em.innerHTML = `<span class="chip tint-slate">${ico("layers")}</span><p></p>`; em.querySelector("p").textContent = "No products yet. Click + Add products or Bulk import."; ui.flow.replaceChildren(em); return; }
   ui.flow.replaceChildren(...state.rows.map((row, i) => {
     const card = el("div", "qrow");
     const st = row.stage ? { text: row.stage.text, color: row.stage.color } : rowStatus(row);

@@ -40,7 +40,7 @@ $("#root").innerHTML = `
           <button class="hc t-primary round" type="button" id="usermenu-trigger" aria-haspopup="menu" aria-controls="usermenu-menu" aria-expanded="false" aria-label="Account">${icon("user")}</button>
           <div id="usermenu-popover" data-popover aria-hidden="true"><div role="menu" id="usermenu-menu" aria-labelledby="usermenu-trigger">
             <div role="heading" class="menu-head"><b>admin</b><span>Product Review</span></div><hr role="separator">
-            <button type="button" role="menuitem" id="logout">${icon("logOut")}Log out</button>
+            <button type="button" role="menuitem" id="logout">${icon("logOut")}Sign out</button>
           </div></div>
         </div>
       </div>
@@ -166,7 +166,7 @@ async function probe(e) {
     const r = a && a.active ? a : l && l.active ? l : null;
     e.job = r ? { kind: IND_KIND[r.mode] || "Running", prog: r.progress && r.progress.total > 0 ? `${r.progress.done}/${r.progress.total}` : "", t0: Date.now() - (r.elapsed_s || 0) * 1000 } : null;
   } finally { e.probing = false; }
-  paintInd();
+  paintInd(); if (tabs.get(current) === e) paintNav();
 }
 const mmss = (ms) => { const n = Math.max(0, Math.round(ms / 1000)); return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0"); };
 function paintInd() {
@@ -236,7 +236,7 @@ function paintNav() {
   snav.hidden = !on; $("#update").hidden = !on;
   if (!on) return;
   for (const a of snavTabs.children) { const cur = a.dataset.page === (t.page || ""); if (cur) { a.setAttribute("aria-current", "page"); a.scrollIntoView?.({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current"); }
-  const st = t.row.state || "idle", busy = st === "running";
+  const st = t.row.state || "idle", busy = st === "running" || !!t.job;
   const rel = $("#reload");
   rel.disabled = busy || reloading; rel.title = busy ? "Running: Reload restarts the app and stops the current run. Wait for it to finish or click Stop." : "Restart this session's app";
   const upd = $("#update");
@@ -252,7 +252,7 @@ const whenBack = (t, ok, ms = 500) => { const wait = () => rpc(t, "state").then(
 const reloadFrame = (t) => { try { t.frame.contentWindow.location.reload(); } catch { t.frame.src = t.frame.src; } };
 $("#reload").onclick = async () => {
   const t = tabs.get(current); if (!t || reloading) return;
-  if (t.row.state === "running") return messageBox("A run is in progress. Stop it or wait for it to finish, then reload.", "Reload", ["OK"]);
+  if (t.row.state === "running" || t.job) return messageBox("A run is in progress. Stop it or wait for it to finish, then reload.", "Reload", ["OK"]);
   reloading = true; $("#reload .lbl").textContent = "Reloading…"; paintNav();
   const done = () => { reloading = false; $("#reload .lbl").textContent = "Reload"; reloadFrame(t); paintNav(); };
   const r = await fetch(t.row.path + "api/reload", { method: "POST" }).catch(() => null);
@@ -266,7 +266,7 @@ async function checkUpdate(t) {
 setInterval(() => { const t = tabs.get(current); if (t) checkUpdate(t); }, 6 * 3600e3);
 function showUpdateDialog() {
   const t = tabs.get(current); if (!t || stack.length) return;
-  if (t.row.state === "running") return messageBox("Products are being processed. Wait for the run to finish, then update.", "Update", ["OK"]);
+  if (t.row.state === "running" || t.job) return messageBox("Products are being processed. Wait for the run to finish, then update.", "Update", ["OK"]);
   const v = openWindow("Update", 440), status = el("p", "prm-text"), bar = el("div", "progress marquee"); bar.append(el("span"));
   const go = btn("Update", "default"), close = btn("Close", "outline"), foot = el("footer", "dlg-foot"); go.hidden = true; foot.append(go, close);
   v.body.append(status, bar); v.setFoot(foot);
