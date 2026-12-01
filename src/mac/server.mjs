@@ -1,4 +1,4 @@
-// The app's window (src/mac/ui) served on localhost, on macOS and Windows alike, running the tool's PowerShell code.
+// A session server of Product Review: the API (and the tool's PowerShell code behind it) one session uses, on macOS and Windows alike. The pages come from the entry (core/tabs/shell-web.mjs, src/web).
 // Application calls go to one long-lived PowerShell (rpc.ps1); a run is run-images.ps1.
 import "../../core/setup/session-env.mjs"; // FIRST: fixes PR_SESSION / PR_WORKSPACE before core/platform.mjs copies the environment
 import { createServer } from "node:http";
@@ -16,8 +16,8 @@ import { readBrowserEngine, BROWSER_ENGINES, isDevtoolsConnect, effectiveFlowBro
 import { readFlowBrowser, saveFlowBrowser, localChromeProfiles, tokenProfiles, saveExtensionToken, followFlowAccount } from "../../core/setup/flow-browser.mjs";
 import { currentSession, sessionLabel, sessionWorkspace, sharedWorkspace, registerSession, updateSession, unregisterSession, listSessions, lockHolder, releaseLocks, peekGroup, sessionTitle, profileLabelOf, projectBusyBy, claimProjectFocus, readSeededJson, updateJsonLocked, SESSION_RE } from "../../core/setup/session.mjs";
 import { createFlowLogin, profileDirOf, profileGoogleAccounts, findChrome, flowOpenUrl, WINDOW_ARGS } from "../../core/setup/flow-login.mjs";
-import { PWSH, toolEnv, psFile, psCommand, killTree, appWindow, chooseFiles } from "../../core/platform.mjs";
-import { shellOrigin, shellBase, readTabsSettings, shellRunning, startHeadlessSession, openShellWithSession, focusInShell } from "../../core/tabs/shell-port.mjs";
+import { PWSH, toolEnv, psFile, psCommand, killTree, chooseFiles } from "../../core/platform.mjs";
+import { shellOrigin, shellBase, shellRunning, startHeadlessSession, openShellWithSession, focusInShell } from "../../core/tabs/shell-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
@@ -883,7 +883,6 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   // Menu bar star: Mở cửa sổ / Thoát.
-  if (path === "/api/open" && req.method === "POST") { openWindow(); return send(res, 200, { ok: true }); }
   if (path === "/api/quit" && req.method === "POST") {
     send(res, 200, { ok: true });
     stopRun();
@@ -1290,7 +1289,7 @@ async function handle(req, res) {
     setTimeout(() => {
       const out = openSync(logFile("mac-server.log"), "a");
       server.close();
-      spawn(process.execPath, [join(here, "server.mjs"), "--no-open"], { cwd: root, detached: true, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, PR_WAIT_PORT: "1" } }).unref();
+      spawn(process.execPath, [join(here, "server.mjs")], { cwd: root, detached: true, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, PR_WAIT_PORT: "1" } }).unref();
       rpcProc?.kill();
       setTimeout(() => process.exit(0), 300);
     }, 300);
@@ -1305,7 +1304,7 @@ async function handle(req, res) {
       send(res, 200, { ok: true });
       setTimeout(() => {
         const out = openSync(logFile("mac-server.log"), "a");
-        spawn(process.execPath, [join(here, "server.mjs"), "--no-open"], { cwd: root, detached: true, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, PR_WAIT_PORT: "1" } }).unref();
+        spawn(process.execPath, [join(here, "server.mjs")], { cwd: root, detached: true, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, PR_WAIT_PORT: "1" } }).unref();
         rpcProc?.kill();
         setTimeout(() => process.exit(0), 300);
       }, 300);
@@ -1318,21 +1317,11 @@ async function handle(req, res) {
     res.writeHead(200, { "content-type": TYPES[extname(file).toLowerCase()], "cache-control": "no-store" });
     return createReadStream(file).pipe(res);
   }
-  const rel = path === "/" ? "index.html" : path.slice(1);
-  const file = resolve(here, "ui", rel);
-  if (!file.startsWith(resolve(here, "ui") + sep) || !existsSync(file)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { "content-type": TYPES[extname(file).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" });
-  createReadStream(file).pipe(res);
+  // The pages are served by the entry (core/tabs/shell-web.mjs, src/web); this server only answers the API.
+  res.writeHead(404); res.end();
 }
 
-// A star in the macOS menu bar while the app runs (src/mac/menubar.js); it goes away with the server.
-let menuBar = null;
-function startMenuBar() {
-  if (process.platform !== "darwin" || process.env.PR_NO_MENUBAR) return;
-  menuBar = spawn("osascript", ["-l", "JavaScript", join(here, "menubar.js")], { env: { ...process.env, PR_PORT: String(PORT) }, stdio: "ignore" });
-  menuBar.on("error", () => { menuBar = null; });
-}
-process.on("exit", () => { try { menuBar?.kill(); } catch {} try { agent.shutdown(); } catch {} try { light.shutdown(); } catch {} try { for (const f of shardFiles.splice(0)) rmSync(f, { force: true }); } catch {} try { releaseLocks(root, session); unregisterSession(root, session); } catch {} });
+process.on("exit", () => { try { agent.shutdown(); } catch {} try { light.shutdown(); } catch {} try { for (const f of shardFiles.splice(0)) rmSync(f, { force: true }); } catch {} try { releaseLocks(root, session); unregisterSession(root, session); } catch {} });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 
 // The Google accounts the Flow account combo may list: those signed in in the chosen Chrome profile (extension mode), or in the tool's own Chrome.
@@ -1466,36 +1455,15 @@ function projectChoices(live) {
   }).sort((a, b) => String(b.recent).localeCompare(String(a.recent)) || a.id.localeCompare(b.id));
 }
 function syncRegistry() { try { if (self) updateSession(root, session, process.pid, { profile_label: profileLabel(), running: agent.isActive() || light.isActive() }); } catch {} }
-// Opens (or refocuses, when it already runs) the window of a session: the launcher does it, so macOS and Windows behave alike.
-// The tabs shell's option "Mở phiên mới trong tab, không mở cửa sổ riêng" (core/tabs, ON by default): on Windows the session starts without
-// a window (core/launch.ps1 -Headless) and the shell selects its tab; a closed shell is opened first (as start-app.cmd does). Turned off (or
-// macOS): its own window opens, exactly as before.
+// Opens a session the same way on macOS and Windows: it starts without a window (core/launch-session.mjs) and the entry (core/tabs/shell-web.mjs) selects
+// its tab. When the entry is not running (stopped while this session stayed up) it is started first, as start-app does, and the browser opens on it.
 async function openSession(name, project = "") {
-  if (process.platform === "win32" && readTabsSettings(root).openInTabs) {
-    try {
-      if (await shellRunning(root)) { startHeadlessSession(root, name, project); focusInShell(root, name); }
-      else openShellWithSession(root, name, project);
-    } catch (e) { return { ok: false, error: e.message }; }
-    return { ok: true, session: name, label: sessionLabel(name), tab: true };
-  }
-  return openSessionWindow(name, project);
-}
-function openSessionWindow(name, project = "") {
   try {
-    const windows = process.platform === "win32";
-    // Windows: the launcher must be started through `cmd /c start`. Started straight from Node, powershell.exe either exits at once (detached) or runs with its window hidden (windowsHide), so the session server ran but no window ever showed (verified); `start` gives it a normal start and -WindowStyle Hidden hides only the console.
-    const cmd = windows ? "cmd.exe" : "bash";
-    const args = windows ? ["/c", "start", "", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", join(root, "core", "launch.ps1"), "-Session", name, "-Project", project] : [join(root, "start-app.command"), name, project];
-    // Windows: detached:true makes powershell.exe exit at once without running launch.ps1 (verified), so the launcher is a normal hidden child; unref() lets this server exit independently.
-    const child = spawn(cmd, args, { cwd: root, detached: !windows, stdio: "ignore", windowsHide: windows });
-    child.on("error", () => {});
-    child.unref();
-    return { ok: true, session: name, label: sessionLabel(name) };
+    if (await shellRunning(root)) { startHeadlessSession(root, name, project); focusInShell(root, name); }
+    else openShellWithSession(root, name, project);
   } catch (e) { return { ok: false, error: e.message }; }
+  return { ok: true, session: name, label: sessionLabel(name), tab: true };
 }
-
-// Its own window on macOS (core/platform.mjs); on Windows the launcher's app window shows it.
-const openWindow = () => appWindow(`http://127.0.0.1:${PORT}/`);
 
 // Framing: only this page itself and the tabs shell of this install (core/tabs, one fixed loopback origin) may show these pages in a frame;
 // every other origin is refused. Set on every response (the app, /setup, /file, the API) before the route writes its own headers.
@@ -1529,7 +1497,6 @@ function listen(attempt = 0) {
       // hashes to the same number (two session names can collide), on the port: try the next one.
       return fetch(`http://127.0.0.1:${PORT}/api/root`).then((r) => r.json()).then((body) => {
         if (body.root !== root || String(body.session || "") !== session) throw new Error("other");
-        if (!process.argv.includes("--no-open")) openWindow();
         process.exit(0);
       }).catch(() => {
         if (PORT - BASE_PORT >= 20) throw e;
@@ -1539,7 +1506,7 @@ function listen(attempt = 0) {
     }
     throw e;
   });
-  server.listen(PORT, "127.0.0.1", () => { try { self = registerSession(root, { session, port: PORT, extra: { profile_label: profileLabel(), running: false, project: /^[a-z0-9][a-z0-9-]{1,60}$/.test(process.env.PR_PROJECT || "") ? process.env.PR_PROJECT : "" } }); setInterval(syncRegistry, 5000).unref(); initFocus(); } catch (e) { logError("Sessions", e.message); } startMenuBar(); if (!process.argv.includes("--no-open")) openWindow(); });
+  server.listen(PORT, "127.0.0.1", () => { try { self = registerSession(root, { session, port: PORT, extra: { profile_label: profileLabel(), running: false, project: /^[a-z0-9][a-z0-9-]{1,60}$/.test(process.env.PR_PROJECT || "") ? process.env.PR_PROJECT : "" } }); setInterval(syncRegistry, 5000).unref(); initFocus(); } catch (e) { logError("Sessions", e.message); } });
 }
 // Run end: the queue map (references.json) keeps only the links still in urls.txt. ONE place for every run type (Codex, Claude / Antigravity agent runs, light runs,
 // stopped or failed ones): the moment nothing runs any more, and once at start-up (a previous server may have ended mid-run). Under the queue mutex (rpc pruneMap).

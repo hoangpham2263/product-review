@@ -1,10 +1,8 @@
-// What the Node server (src/mac/server.mjs) does differently on macOS and Windows: the
-// same pages and servers run on both; on Windows the window is core/launch.ps1's WebView2 app window.
+// What the Node server (src/mac/server.mjs) does differently on macOS and Windows: the same pages and servers run on both.
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { appProfile, executable as toolsChrome } from "./browser.mjs";
 
 export const onWindows = process.platform === "win32";
 
@@ -55,18 +53,6 @@ export function openChrome(url = "", { background = false } = {}) {
     if (onWindows) return execFile("cmd", ["/c", "start", "", "chrome", ...(url ? [url] : [])], { windowsHide: true }, done);
     execFile("open", [...(background ? ["-g"] : []), "-a", "Google Chrome", ...(url ? [url] : [])], done);
   });
-}
-
-// A window of its own on macOS: Chrome for Testing (core/browser.mjs) in app mode (no tabs or address bar); before
-// it is downloaded, the user's Chrome, else the default browser. On Windows the app window (core/launch.ps1) shows the
-// pages, so nothing opens here.
-export function appWindow(url, size = "1120,840") {
-  if (onWindows) return;
-  const args = [`--app=${url}`, `--window-size=${size}`];
-  if (existsSync(toolsChrome)) {
-    return spawn(toolsChrome, [`--user-data-dir=${appProfile}`, "--no-first-run", "--no-default-browser-check", "--disable-infobars", ...args], { detached: true, stdio: "ignore" }).unref();
-  }
-  execFile("open", ["-na", "Google Chrome", "--args", ...args], (err) => { if (err) execFile("open", [url]); });
 }
 
 // A terminal window running a program the user works in themselves (Antigravity's /login): Terminal on macOS, a

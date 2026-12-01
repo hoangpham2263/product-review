@@ -1,13 +1,12 @@
 // Product Review as a web app: ONE fixed port (core/tabs/shell-port.mjs, 46119 for this install; PR_SHELL_PORT only for a test shell) is the
 // single entry. It holds the login (core/tabs/kit/auth.mjs, always required), serves the UI (src/web), lists the live sessions as tabs, and
 // reverse-proxies each session's API under /s/<session>/ (default session = /s/_default/). Session servers (src/mac/server.mjs) are not touched:
-// they stay on their own loopback ports (47000-48019) and keep answering the agents, flow-pace.mjs, agent.ps1, launch.ps1 ... directly, no login.
+// they stay on their own loopback ports (47000-48019) and keep answering the agents, flow-pace.mjs, agent.ps1 ... directly, no login.
 // Default (2026-11-30): LAN mode ON, the server listens on 0.0.0.0 and the Host/Origin checks accept this machine's own IPv4 addresses plus
 // 127.0.0.1 / localhost; the login always applies. `--local` (or PR_LOCAL=1) restricts it to loopback; `--lan` is accepted (the default).
 // See RUNBOOK.md "Web app".
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
-import { execFile } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, mkdirSync, createReadStream } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -151,14 +150,6 @@ function projectChoices(tabs) {
     return { id, name: info.name || id, holder };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
-function hasOwnWindow(t) {
-  return new Promise((ok) => execFile("tasklist", ["/v", "/fo", "csv", "/nh", "/fi", "imagename eq powershell.exe"], { windowsHide: true, timeout: 8000 }, (err, out) => {
-    if (err) return ok(true);
-    const titles = String(out).split(/\r?\n/).map((l) => (l.match(/"([^"]*)"\s*$/) || [])[1] || "");
-    const re = new RegExp(`^Product Review\\W+(#${Number(t.stt)}\\W|${t.session.replace(/[^a-z0-9-]/g, "")}$)`);
-    ok(titles.some((x) => re.test(x)));
-  }));
-}
 const quitSession = (port) => new Promise((ok) => {
   const r = httpRequest({ host: "127.0.0.1", port, path: "/api/quit", method: "POST", timeout: 3000 }, (res) => { res.resume(); ok(res.statusCode === 200); });
   r.on("error", () => ok(false)); r.on("timeout", () => { r.destroy(); ok(false); }); r.end();
@@ -222,7 +213,7 @@ const server = createServer(async (req, res) => {
   const authed = auth.validCookie(parseCookies(req.headers.cookie)[COOKIE]);
   try {
     // ----- local plumbing (no login, loopback and no Origin only; the launchers and the sessions use these) -----
-    if (path === "/api/shell" && req.method === "GET" && loopback && !viaProxy(req)) return send(res, 200, { service: SERVICE, root, pid: process.pid, port: PORT, ui: "web", lan: auth.lan });
+    if (path === "/api/shell" && req.method === "GET" && loopback && !viaProxy(req)) return send(res, 200, { service: SERVICE, root, pid: process.pid, port: PORT, ui: "web", lan: auth.lan, primary: (await addressSet()).primary });
     if (path === "/api/focus" && req.method === "POST" && localTool) { const s = String((await readBody(req)).session ?? "").toLowerCase(); if (s && !SESSION_RE.test(s)) return send(res, 400, { error: "Tên phiên không hợp lệ." }); focusNext = s; return send(res, 200, { ok: true }); }
     if ((path === "/api/quit" || path === "/shell/api/quit") && req.method === "POST" && localTool) { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); return; }
     if (path === "/shell/api/quit-all" && req.method === "POST" && localTool) return quitAll(res);
@@ -270,7 +261,6 @@ const server = createServer(async (req, res) => {
     if (path === "/shell/api/open" && req.method === "POST") {
       const id = String((await readBody(req)).project || "").toLowerCase();
       if (!projectExists(id)) return send(res, 400, { error: "Chọn một dự án có sẵn." });
-      if (process.platform !== "win32") return send(res, 400, { error: "Mở phiên trong tab chỉ có trên Windows." });
       const p = projectChoices(await liveTabs()).find((x) => x.id === id);
       if (p && p.holder !== null) { focusNext = p.holder; return send(res, 200, { ok: true, focus: p.holder }); }
       if (Date.now() - (starting.get(id) || 0) < 30000) return send(res, 200, { ok: true, starting: id });
@@ -286,7 +276,6 @@ const server = createServer(async (req, res) => {
       if (!t.session) return send(res, 409, { error: "Phiên mặc định không dừng từ cửa sổ tab." });
       const st = await readStatus(t);
       if (!st || st.active) return send(res, 409, { error: st ? "Phiên đang chạy: bấm Dừng trong tab trước." : "Không đọc được trạng thái phiên, nên chưa dừng." });
-      if (await hasOwnWindow(t)) return send(res, 409, { error: "Phiên này có cửa sổ riêng: đóng cửa sổ đó để dừng phiên." });
       if (!(await quitSession(t.port))) return send(res, 500, { error: "Phiên không nhận lệnh dừng." });
       stopped.add(`${t.session}|${t.pid}|${t.port}`); confirmed.delete(`${t.session}|${t.pid}|${t.port}`);
       return send(res, 200, { ok: true });
@@ -320,7 +309,7 @@ function sendFile(res, file) {
   createReadStream(file).pipe(res);
 }
 
-// stop-app.cmd: stop the sessions that run without a window of their own, then this server. Refused while any session runs.
+// stop-app.cmd / stop-app.command: stop the idle sessions, then this server. Refused (nothing stopped) while any session runs.
 async function quitAll(res) {
   const tabs = await liveTabs();
   const states = await Promise.all(tabs.map(async (t) => ({ t, st: await readStatus(t) })));
@@ -328,7 +317,6 @@ async function quitAll(res) {
   if (busy.length) return send(res, 409, { error: "Chưa dừng: " + busy.join(", ") + ". Dừng lượt chạy trước, hoặc dừng phiên trong tab." });
   const stoppedList = [], kept = [];
   for (const { t } of states) {
-    if (await hasOwnWindow(t)) { kept.push(t.label); continue; }
     if (await quitSession(t.port)) stoppedList.push(t.label); else kept.push(t.label);
   }
   send(res, 200, { ok: true, stopped: stoppedList, kept });
@@ -339,7 +327,7 @@ server.once("error", async (e) => {
   // Fixed port, no fallback. This install's own shell already there = nothing to do; anything else on the port = say so and exit 2.
   if (e.code === "EADDRINUSE") {
     try { const j = await (await fetch(`${shellBase(root)}/api/shell`, { signal: AbortSignal.timeout(1500) })).json(); if (j.service === SERVICE && j.root === root) { console.log(`Product Review đã chạy trên cổng ${PORT}.`); process.exit(0); } } catch {}
-    console.error(`Cổng ${PORT} (cổng cố định của Product Review) đang bị chương trình khác dùng. Đóng chương trình đó rồi mở lại start-app.cmd.`);
+    console.error(`Cổng ${PORT} (cổng cố định của Product Review) đang bị chương trình khác dùng. Đóng chương trình đó rồi mở lại start-app.`);
     process.exit(2);
   }
   throw e;

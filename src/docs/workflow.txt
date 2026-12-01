@@ -1,7 +1,7 @@
 ﻿WORKFLOW AND PROJECT STRUCTURE
 
 Entry points
-  start-app.cmd / start-app.command -> core/launch.ps1 -> src/mac/server.mjs (the app's page, src/mac/ui)
+  start-app.cmd / start-app.command -> core/tabs/launch-web.mjs -> core/launch-session.mjs -> src/mac/server.mjs (a session's API) behind core/tabs/shell-web.mjs (the app's pages, src/web)
   src/mac/server.mjs -> src/run-images.ps1 -> bootstrap.ps1 -> Invoke-BatchWorkflow
   Existing command-line parameters and shortcuts remain compatible.
 

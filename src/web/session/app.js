@@ -1,5 +1,5 @@
 // Product Review's page (served and proxied by core/tabs/shell-web.mjs under /s/<session>/): flex / grid layout in the regen-image look.
-// The logic is the classic window's (src/mac/ui/app.js); the work itself runs in PowerShell through src/mac/server.mjs.
+// The page logic of the web app (the old classic window and its src/mac/ui are gone); the work itself runs in PowerShell through src/mac/server.mjs.
 "use strict";
 
 // ---------- helpers ----------
