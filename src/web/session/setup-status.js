@@ -143,7 +143,7 @@
   const when = (t) => { const d = new Date(t); return `${d.toLocaleDateString("sv-SE").slice(5)} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`; };
   const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
   group(more, "AI usage");
-  more.insertAdjacentHTML("beforeend", `<div class="usage-wrap"><table class="usage"><thead><tr><th>AI · account</th><th>Today</th><th>7 days</th><th>30 days</th><th>Last error</th></tr></thead><tbody id="usage"><tr><td colspan="5" class="sub">Reading…</td></tr></tbody></table></div>`);
+  more.insertAdjacentHTML("beforeend", `<div class="tablewrap box"><table class="table"><thead><tr><th>AI · account</th><th>Today</th><th>7 days</th><th>30 days</th><th>Last error</th></tr></thead><tbody id="usage"><tr><td colspan="5" class="sub">Reading…</td></tr></tbody></table></div>`);
   const usage = async () => {
     const r = await fetch("/api/usage", { cache: "no-store" }).then((x) => x.json()).catch(() => ({ error: "Could not read usage." }));
     const body = $("#usage"), rows = [].concat(r.rows || []);

@@ -48,7 +48,7 @@ function markify(node, color) {
 // Category / collection names come from the stores (data, some in Vietnamese): shown in English, values untouched.
 const CAT_EN = { "Áo": "Shirts", "Nội thất": "Furniture", "Cốc và bình": "Mugs & bottles", "Trang trí nhà cửa": "Home decor", "Phụ kiện": "Accessories", "Mũ": "Hats", "Đồ bếp": "Kitchenware", "Thể thao ngoài trời": "Outdoor sports", "Đồ thú cưng": "Pet supplies", "Quần đùi": "Shorts", "Đồ lót": "Underwear", "Đồng phục": "Uniforms", "Khác": "Other" };
 const catName = (n) => CAT_EN[n] || n;
-const mmss = (sec) => String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+const mmss = (sec) => window.PRKit.mmss(sec); // kit ui.js mm:ss (PRKit is set by icons-bridge.js, loaded before this deferred script)
 const since = (t0) => mmss(Math.max(0, Math.floor((Date.now() - t0) / 1000)));
 // Status colour through the kit's .status-text[data-state]: the colour token picks the state; no colour = plain text (kit has no neutral state).
 const TONES = [["--primary", "running"], ["--emerald", "ok"], ["--destructive", "error"], ["--amber", "waiting"], ["--muted", "idle"]];
@@ -82,21 +82,18 @@ function picture(cls = "") {
   p.onRemove = (fn) => { const x = el("button", "x", { type: "button", title: "Remove image" }); x.setAttribute("aria-label", "Remove image"); x.innerHTML = ico("x"); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); p.append(x); };
   return p;
 }
+// Number field = the kit's numbox (ui.js numbox(): span.numbox > input.input[type=number] + span.nbspin > button.up / .down). The kit's ONE delegated click handler steps
+// the input (min / max / step) and fires input + change; here a change clamps + rounds the value and calls box.onchange (the same contract as before).
 function numeric(min, max, value) {
-  const box = el("div", "numbox");
-  const input = el("input", "", { value: String(value) });
-  const spin = el("div", "nbspin"); // not "spin": the kit uses that class for its spinner
-  const up = el("button", "up", { type: "button" }), down = el("button", "down", { type: "button" });
-  up.setAttribute("aria-label", "+"); down.setAttribute("aria-label", "-"); up.innerHTML = ico("chevronUp"); down.innerHTML = ico("chevronDown");
-  spin.append(up, down);
-  box.append(input, spin);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = window.PRKit.numbox({ value, min, max, step: 1 });
+  const box = tpl.content.firstElementChild, input = box.querySelector("input"), btns = box.querySelectorAll(".nbspin button");
   const clamp = (v) => Math.max(box.min, Math.min(box.max, Number.isFinite(v) ? Math.round(v) : box.min));
   Object.assign(box, { min, max });
   Object.defineProperty(box, "value", { get: () => clamp(Number(input.value)), set: (v) => { input.value = String(clamp(v)); } });
-  Object.defineProperty(box, "enabled", { set: (on) => { input.disabled = !on; up.disabled = !on; down.disabled = !on; box.classList.toggle("disabled", !on); } });
-  up.onclick = () => { box.value = box.value + 1; box.onchange?.(); };
-  down.onclick = () => { box.value = box.value - 1; box.onchange?.(); };
-  input.onchange = () => { box.value = box.value; box.onchange?.(); };
+  Object.defineProperty(box, "enabled", { set: (on) => { input.disabled = !on; btns.forEach((x) => { x.disabled = !on; }); box.classList.toggle("disabled", !on); } });
+  box.value = value;
+  input.onchange = () => { box.value = box.value; }; // clamp first; box.onchange then fires once through the bubbling change event (kit click handler and typing alike)
   input.onblur = () => { box.value = Number(input.value); };
   return box;
 }
@@ -484,7 +481,7 @@ async function refreshRunLinks() {
 setInterval(() => { if (run.active && !document.hidden) refreshRunLinks(); }, 3000);
 function renderRows() {
   statusOf = new WeakMap();
-  if (!state.rows.length) { const em = el("div", "hp-empty"); em.innerHTML = `<span class="chip tint-slate">${ico("layers")}</span><p></p>`; em.querySelector("p").textContent = "No products yet. Click + Add products or Bulk import."; ui.flow.replaceChildren(em); return; }
+  if (!state.rows.length) { ui.flow.innerHTML = window.PRKit.empty("layers", "No products yet. Click + Add products or Bulk import."); return; }
   ui.flow.replaceChildren(...state.rows.map((row, i) => {
     const card = el("div", "qrow");
     const st = row.stage ? { text: row.stage.text, color: row.stage.color } : rowStatus(row);
@@ -875,7 +872,7 @@ function buildProjectCard() {
   const catLabel = label("Collection");
   const catBox = combo();
   const countLabel = label("", "muted push");
-  const tbody = el("tbody"), tableBox = el("div", "tablewrap ptable");
+  const tbody = el("tbody"), tableBox = el("div", "tablewrap box");
   { const table = el("table", "table"), thead = el("thead"), tr = el("tr");
     tr.append(...["Product", "Collection", "Review", "Checked"].map((t, i) => el("th", i === 2 ? "r" : "", { text: t })));
     thead.append(tr); table.append(thead, tbody); tableBox.append(table); }

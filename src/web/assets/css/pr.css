@@ -1,6 +1,10 @@
 /* Product Review additions on top of hp.css (the regen-image look: Basecoat 1.3.0, weight 400, border-only states, no shadows).
    Real flex / grid layout everywhere; nothing is positioned by pixel. Loaded after hp.css. */
 
+/* --ph-h = the kit page header's height while it is sticky (one 36px row + 10px padding + the border; static under 40rem): a sticky block under it (the Settings section nav) starts below it. Only for pages whose header does not wrap (Settings). */
+:root { --ph-h: 0px; }
+@media (min-width: 40rem) { :root { --ph-h: calc(var(--ctl-h) + 1.25rem + 1px); } }
+
 /* ---------- the shell (frame with the session sidebar) ---------- */
 .shellbody .main-col { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .shellbody .stage { position: relative; flex: 1; min-height: 0; overflow: auto; }
@@ -55,13 +59,12 @@ div.status-text { display: block; white-space: normal; }
 .row.fields { align-items: flex-start; gap: var(--gap-md); }
 .row.fields > .field { width: auto; }
 .grow-10 { flex: 1 1 10rem; } .grow-12 { flex: 1 1 12rem; } .grow-14 { flex: 1 1 14rem; }
-/* the project card's product table: kit .tablewrap > table.table, compact, sticky header, scrolls inside */
-.ptable { max-height: min(38vh, 18rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
-.ptable table.table { table-layout: fixed; min-width: 30rem; font-size: var(--fs-s); }
-.ptable th, .ptable td { height: auto; padding: 0.375rem 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptable th { position: sticky; top: 0; z-index: 1; height: 1.75rem; background: color-mix(in srgb, var(--primary) 6%, var(--card)); } /* kit thead tint, opaque so rows do not show through the sticky head */
-.ptable th:nth-child(2) { width: 9rem; } .ptable th:nth-child(3) { width: 4.5rem; } .ptable th:nth-child(4) { width: 6.5rem; }
-.ptable .dim { color: var(--muted-foreground); } .ptable .r { text-align: right; }
+/* the project card's product table = the kit's .tablewrap.box (tint head, border, radius, sticky head, scroll). Only its column layout is Product Review's: fixed columns, one-line cells with ellipsis. */
+.projsplit .tablewrap.box { max-height: min(38vh, 18rem); }
+.projsplit .tablewrap.box table.table { table-layout: fixed; min-width: 30rem; }
+.projsplit .tablewrap.box th, .projsplit .tablewrap.box td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.projsplit .tablewrap.box th:nth-child(2) { width: 9rem; } .projsplit .tablewrap.box th:nth-child(3) { width: 4.5rem; } .projsplit .tablewrap.box th:nth-child(4) { width: 6.5rem; }
+.projsplit .tablewrap.box .dim { color: var(--muted-foreground); } .projsplit .tablewrap.box .r { text-align: right; }
 .pre { white-space: pre-line; }
 
 /* buttons made by the app's helper */
@@ -77,14 +80,6 @@ div.status-text { display: block; white-space: normal; }
 .field { display: grid; gap: 0.5rem; min-width: 0; align-content: start; }
 .field > .label { color: var(--foreground); font-size: var(--fs-s); font-weight: 400; }
 select.select.combo { width: auto; min-width: 8rem; max-width: 100%; }
-.numbox { display: inline-flex; align-items: stretch; height: 2.25rem; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: var(--card); overflow: hidden; width: 6rem; max-width: 100%; }
-.numbox:focus-within { border-color: var(--ring); }
-.numbox input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: var(--fs); text-align: center; padding: 0; }
-.numbox .nbspin { display: grid; grid-template-rows: 1fr 1fr; width: 1.25rem; border-left: 1px solid var(--border); }
-.numbox .nbspin button { display: grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--muted-foreground); }
-.numbox .nbspin button svg { width: 0.75rem; height: 0.75rem; }
-.numbox .nbspin button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
-.numbox.disabled { opacity: 0.5; }
 .check { display: inline-flex; align-items: center; gap: 0.5rem; font-size: var(--fs); line-height: 1.4; }
 .check input { margin: 0; flex: none; }
 input.text, textarea.text { width: 100%; min-width: 0; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: var(--card); color: var(--foreground); font: inherit; font-size: var(--fs); padding: 0 0.625rem; height: 2.25rem; user-select: text; }
@@ -93,14 +88,6 @@ textarea.text.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font
 input.text:read-only, textarea.text:read-only { background: var(--muted); }
 input.text.plain { border: 0; background: transparent; height: auto; padding: 0; }
 
-/* progress bar */
-.progress { height: 0.5rem; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); overflow: hidden; }
-.progress > span { display: block; height: 100%; width: 0; background: var(--primary); transition: width 200ms; }
-.progress.done > span { background: var(--emerald-600); }
-.progress.warn > span { background: var(--amber-600); }
-.progress.fail > span { background: var(--destructive); }
-.progress.marquee > span { width: 22%; animation: prmarquee 2.2s linear infinite; transition: none; }
-@keyframes prmarquee { from { transform: translateX(-100%); } to { transform: translateX(460%); } }
 
 /* result line (one per finished run) */
 .result { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; font-size: var(--fs); line-height: 1.5; overflow-wrap: anywhere; user-select: text; }
@@ -256,17 +243,17 @@ textarea.lograw { width: 100%; resize: vertical; font-family: ui-monospace, Menl
 .sub-title + .srow, .card > section > .sub-title:first-child { border-top: 0; }
 .note-line { color: var(--muted-foreground); font-size: var(--fs-s); padding: 0.5rem 1.25rem 0.75rem; display: grid; gap: 0.375rem; }
 .note-line[hidden] { display: none; }
-td.sub, .usage .sub { color: var(--muted-foreground); font-size: var(--fs-s); }
+td.sub, table.table .sub { color: var(--muted-foreground); font-size: var(--fs-s); }
 /* section nav: chips in a sticky row on narrow screens, a sticky left column from 64rem */
 .set-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
-.set-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 0.375rem; padding: 0.5rem 0; background: var(--background); }
+.set-nav { position: sticky; top: var(--ph-h); z-index: 5; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 0.375rem; padding: 0.5rem 0; background: var(--background); }
 .set-nav a { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; padding: 0 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); color: var(--foreground); font-size: var(--fs-s); text-decoration: none; }
 .set-nav a svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
 .set-nav a:hover { background: var(--muted); }
 .set-nav a[aria-current="true"] { border-color: var(--primary); color: var(--primary); }
 .set-nav a[aria-current="true"] svg { color: var(--primary); }
 .set-body { min-width: 0; }
-.set-sec { scroll-margin-top: 4.5rem; }
+.set-sec { scroll-margin-top: calc(var(--ph-h) + 4.5rem); }
 .set-sec > header > div > p, .set-sum p { margin: 0.125rem 0 0; font-size: var(--fs-s); }
 .set-sum { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; cursor: pointer; list-style: none; }
 .set-sum::-webkit-details-marker { display: none; }
@@ -278,9 +265,9 @@ details[open] > .set-sum .set-chev { transform: rotate(180deg); }
 @media (min-width: 40rem) { .set-sum { padding: 0.875rem 1.25rem; } }
 @media (min-width: 64rem) {
   .set-layout { grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; }
-  .set-nav { top: 0.5rem; flex-direction: column; overflow: visible; padding: 0; background: transparent; }
+  .set-nav { top: calc(var(--ph-h) + 0.5rem); flex-direction: column; overflow: visible; padding: 0; background: transparent; }
   .set-nav a { border-color: transparent; }
-  .set-sec { scroll-margin-top: 1rem; }
+  .set-sec { scroll-margin-top: calc(var(--ph-h) + 1rem); }
 }
 /* a setting row: label + one help line left, control + its state right (stacked on narrow); .mean = what the choice means, .why = why it is locked */
 .srow .lab .mean { color: var(--foreground); margin-top: 0.25rem; }
@@ -297,17 +284,10 @@ html.dark .srow .lab .mean[data-tone="warn"] { color: var(--amber-600); }
 .srow .ctl .status-text { white-space: normal; }
 @media (min-width: 40rem) { .set-sec .srow .ctl { flex-basis: 52%; } }
 .ccustom.bad { border-color: var(--amber-700); }
-.usage-wrap { overflow-x: auto; }
-table.usage { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
-table.usage th, table.usage td { text-align: left; font-weight: 400; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
-table.usage th { color: var(--muted-foreground); }
-table.usage .sub { padding: 0; }
-table.usage .warn { color: var(--amber-700); }
+table.table .warn { color: var(--amber-700); }
+.set-sec .tablewrap.box { width: auto; margin: 0.5rem 1.25rem 0.75rem; } /* the AI usage table sits inside the card body with the rows' side gutter */
 
 /* ---------- buttons: keep the tooltip reason on a disabled button; plain .btn = outline; .accent toggled by the app ---------- */
-.btn:disabled { pointer-events: auto; cursor: not-allowed; }
-.btn:not([data-variant]) { border-color: var(--border); background: var(--background); background-image: none; color: var(--foreground); }
-.btn:not([data-variant]):hover:not(:disabled) { background: var(--muted); filter: none; }
 /* secondary emphasis = the kit's soft variant, for an action that matters but is not THE primary of the view */
 .btn.accent[data-variant] { border-color: color-mix(in srgb, var(--primary) 25%, transparent); background-color: color-mix(in srgb, var(--primary) 10%, transparent); background-image: var(--primary-gradient-soft); color: var(--primary); }
 .btn.accent[data-variant]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--primary) 20%, transparent); filter: none; }
@@ -338,7 +318,7 @@ table.usage .warn { color: var(--amber-700); }
 .subcard > .subhead h2 { margin: 0; font-size: var(--fs); }
 .subcard > .pad { padding: 0.625rem 0.875rem 0.875rem; display: grid; gap: 0.5rem; }
 /* wide screen: 7 : 5, and the list is as tall as the right column (it adds no height of its own, the right column sets the row) */
-@media (min-width: 64rem) { .projsplit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .projsplit > .projcol:first-child { grid-template-rows: auto minmax(0, 1fr); } .projsplit .ptable { max-height: none; contain: size; min-height: 14rem; } }
+@media (min-width: 64rem) { .projsplit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .projsplit > .projcol:first-child { grid-template-rows: auto minmax(0, 1fr); } .projsplit .tablewrap.box { max-height: none; contain: size; min-height: 14rem; } }
 
 .projcol > .row:first-child { min-height: 2.5rem; align-items: center; flex-wrap: nowrap; }
 
@@ -370,7 +350,6 @@ table.usage .warn { color: var(--amber-700); }
 .rv-actionbar > .btn { white-space: nowrap; }
 
 /* Sticky bars: the page header (title, run buttons) and the review bar (title, filters, back) stay in reach while the page scrolls. */
-.pr-app > .page-header, .rv-page > .page-header { position: sticky; top: 0; z-index: 30; margin: 0; padding: 0.625rem 0; background: var(--background); border-bottom: 1px solid var(--border); }
 .pr-app > .page-header .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
 .runkeys { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
@@ -387,17 +366,10 @@ table.usage .warn { color: var(--amber-700); }
 
 
 
-/* The number stepper is one 36px box: its inner input and arrows fill it (they must not take the full control height on top of the box border). */
-.numbox input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { height: 100%; min-height: 0; border-radius: 0; background-clip: border-box; }
-.numbox .nbspin button { height: auto; min-height: 0; }
-.numbox:focus-within { border-color: var(--ring); box-shadow: none; }
-.numbox input:focus, .numbox input:focus-visible { border: 0; outline: 0; box-shadow: none; }
 
 /* ---------- Session navigation (under the topbar): pages of the active session + its state and Tải lại; app-wide Cập nhật sits in the topbar ---------- */
-.topbar .hc, .snav .hc { height: var(--ctl-h); min-width: var(--ctl-h); }
 .topbar .controls { gap: 0.5rem; }
-/* Topbar = 48px (same as Regen and Social Autopilot): 36px controls with 6px above and below. The sidebar brand block is the same 48px band with the same bottom line. At 320px the run chip stays on the one row (ellipsis) instead of wrapping under the bar. */
-.topbar { min-height: 48px; height: 48px; box-sizing: border-box; padding-block: 0; }
+/* Topbar = 48px (kit: <html data-bar="compact"> sets --bar-h 48px): 36px controls with 6px above and below. The sidebar brand block is the same 48px band with the same bottom line. At 320px the run chip stays on the one row (ellipsis) instead of wrapping under the bar. */
 .topbar .controls { align-items: center; }
 .topbar .crumbs { display: flex; align-items: center; }
 .topbar .hc.run-chip { height: var(--ctl-h); min-height: var(--ctl-h); padding-block: 0; }
@@ -408,7 +380,6 @@ table.usage .warn { color: var(--amber-700); }
   .topbar .run-chip-t { display: none; } /* 320px: the chip is the dot only (full text stays in its tooltip and on the session page) */
   .topbar .crumbs { flex: 1 1 0; overflow: hidden; }
 }
-.shellbody .page { min-height: calc(100dvh - 48px); }
 @media (min-width: 64rem) {
   .hp-sidebar { padding-top: 0; }
   .hp-sidebar .brandwrap { display: flex; align-items: center; box-sizing: border-box; height: 48px; margin: 0 -1rem; padding: 0 1.5rem; border-bottom: 1px solid var(--border); }

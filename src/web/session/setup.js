@@ -226,7 +226,7 @@
     fill(rvImage, ["codex", "agent", "agent-agy", "agent-agy-flow"], ["Codex", "Claude (Flow)", "Antigravity", "Antigravity (Flow)"], imageValue(r));
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
-    projThreads.value = r.projectThreads || r.threads || 1; qCount.value = r.queueCount || 10; qScenes.value = r.queueScenes || 2; pCount.value = r.prepCount ?? 50; pScenes.value = r.prepScenes || 4; sMax.value = r.scanMax || 20;
+    projThreads.value = r.projectThreads || r.threads || 1; qCount.value = r.queueCount || 10; qScenes.value = r.queueScenes || 2; pCount.value = r.prepCount ?? 50; pScenes.value = r.prepScenes || 4;
     cgroups = r.claudeModelGroups || []; fillClaude(r.claudeModel || DEFAULT_CM);
     fill(ceffort, CE, CE.map(effLabel), r.claudeEffort || "");
     fillAgy(r.agyModelGroups || [], r.agyModel || "");

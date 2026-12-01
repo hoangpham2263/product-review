@@ -2,7 +2,7 @@
 // (/s/<session>/, served and proxied by core/tabs/shell-web.mjs). An iframe is created once and kept: switching only shows / hides it, so a run
 // panel keeps its state. Same behaviour as the old tab window: hide a tab (the session keeps running), "Dừng phiên" for an idle windowless session,
 // "Mở dự án" opens a project as a session, the choice of tab is remembered.
-import { $, esc, icon, post, toast } from "/app/ui.js";
+import { $, esc, icon, post, toast, empty as emptyState, mmss } from "/app/ui.js";
 import { renderNetworkCards } from "/app/net-settings.js";
 
 const THEMES = ["light", "dark", "system"], THEME_VI = { light: "Light", dark: "Dark", system: "System" };
@@ -50,7 +50,7 @@ $("#root").innerHTML = `
       <div class="snav-end"><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Reload</span></button></div>
     </div>
     <main class="stage" id="stage">
-      <div class="stage-empty" id="empty" hidden><div class="hp-empty"><span class="chip tint-slate">${icon("layers")}</span><p>No session is open. Click Open project to start.</p></div></div>
+      <div class="stage-empty" id="empty" hidden>${emptyState("layers", "No session is open. Click Open project to start.")}</div>
       <div class="page stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
     </main>
   </div>
@@ -168,12 +168,11 @@ async function probe(e) {
   } finally { e.probing = false; }
   paintInd(); if (tabs.get(current) === e) paintNav();
 }
-const mmss = (ms) => { const n = Math.max(0, Math.round(ms / 1000)); return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0"); };
 function paintInd() {
   const running = [...tabs].filter(([, e]) => e.job);
   const b = $("#runind"); b.hidden = !running.length;
   if (!running.length) return;
-  const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "default", e.job.prog, mmss(Date.now() - e.job.t0)].filter(Boolean).join(" · ");
+  const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "default", e.job.prog, mmss((Date.now() - e.job.t0) / 1000)].filter(Boolean).join(" · ");
   const text = running.length === 1 ? line(running[0][1]) : `${running.length} sessions running · ` + running.map(([, e]) => e.row.label.replace(/\.[a-z]{2,}$/i, "")).join(", ");
   const t = b.querySelector(".run-chip-t"); if (t.textContent !== text) { t.textContent = text;b.setAttribute("aria-label", text); }
   b.title = running.map(([, e]) => `${e.row.label}: ${line(e)}`).join("\n") + "\n(Click to open the running session)";
