@@ -700,7 +700,7 @@ function progressOf(st) {
 // ----- a human label for every run, from facts on disk: 'forteraapparel.com · 25/11 15:17 · 20 link / 40 mục' (+ the window when it is not the default) -----
 const hostOf = (u) => { try { return new URL(String(u).trim()).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const pad2 = (n) => String(n).padStart(2, "0");
-const dmHm = (d) => pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+const dmHm = (d) => pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
 function startOfRun(name, dir) {
   const a = name.match(/^agent-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/), b = name.match(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})h(\d{2})m(\d{2})s/);
   const m = a || b;

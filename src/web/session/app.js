@@ -868,7 +868,7 @@ function buildProjectCard() {
   const card = el("div", "card"), cardHead = el("header"), body = el("section", "pad"), foot = el("footer", "stack");
   const content = el("div", "stack"); // everything below the title: shown only when the session has a project
   const title = el("h2", "", { text: "Project" }), tools = el("div", "card-actions");
-  const fmtStamp = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}` : "never");
+  const fmtStamp = (s) => (s ? `${s.slice(5, 7)}-${s.slice(8, 10)} ${s.slice(11, 16)}` : "never");
   const projectLine = label("", "muted"); // only the hint "no project in this session"; the project itself is the card title
   // "Thêm web mới" (showScanDialog) is opened from the sidebar menu "Mở dự án" only
   const catLabel = label("Collection");
