@@ -589,7 +589,7 @@ function finishOrder(state, message = "") {
 }
 async function startOrderClaude(need) {
   const o2 = queueOrder;
-  const options = `category: ${o2.category ? `"${o2.category}"` : "(all categories)"}; only unused (used = F): ${o2.unused_only ? "T" : "F"}; products to queue: ${need}; scenes per product: ${o2.scenes}`;
+  const options = `category: ${o2.category ? `"${o2.category}"` : "(all categories)"}; products to queue: ${need}; scenes per product: ${o2.scenes}`;
   // Luồng N: the first `need` products to handle (top-ups of ready rows first, then new products, table order) are split between the shards.
   let urls = null;
   if (o2.threads > 1) {
@@ -784,7 +784,7 @@ function runScan(args, timeout = 180000) {
     resolveScan(r || { ok: false, error: cliFailure(err, stderr, timeout, "Lệnh quét / hàng chờ (scan.ps1 " + String(args[0] || "") + ")") });
   }));
 }
-const projectArgs = (given) => [...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : []), ...(given.unused_only ? ["-UnusedOnly"] : [])];
+const projectArgs = (given) => [...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : [])];
 
 // "Cập nhật số review": the numbers are read by code first (scripts/reviews-fast.mjs: Loox API, seconds, no agent, no tokens); only the links
 // the code could not read go to the agent run (docs/reviews-count-prompt.md, restricted to them through reviews-remaining.json).
@@ -999,8 +999,7 @@ async function handle(req, res) {
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
         for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["projectThreads", 1, 4], ["scanThreads", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
         if (typeof given.prepRetrySkipped === "boolean") cur.prepRetrySkipped = given.prepRetrySkipped;
-        // what the person picked in the Dự án / Quét web popups, per window: the project, its category, "Chỉ chưa dùng", the scan link / max / project
-        if (typeof given.unusedOnly === "boolean") cur.unusedOnly = given.unusedOnly;
+        // what the person picked in the Dự án / Quét web popups, per window: the project, its category, the scan link / max / project
         if (typeof given.lastProject === "string" && (given.lastProject === "" || /^[a-z0-9][a-z0-9-]{1,60}$/.test(given.lastProject))) cur.lastProject = given.lastProject;
         if (typeof given.lastCategory === "string" && given.lastCategory.length <= 120) cur.lastCategory = given.lastCategory.replace(/[\r\n]+/g, " ");
         if (typeof given.scanSite === "string" && given.scanSite.length <= 300) cur.scanSite = given.scanSite.replace(/[\r\n]+/g, "").trim();
@@ -1137,7 +1136,7 @@ async function handle(req, res) {
     // 2. nothing left that Claude could queue: say so instead of starting it
     if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: got ? "Chỉ còn " + got + " sản phẩm để thêm: đã thêm hết (các sản phẩm khác đã dùng hoặc đã ở hàng chờ)." : "Không còn sản phẩm nào để thêm vào hàng chờ (đã dùng hoặc đã ở hàng chờ)." });
     // 3. the shortfall is NEVER dropped: an order of this session fills it (from the stock while a prep run adds rows, then Claude for the rest)
-    queueOrder = { active: true, project: id, threads: clampThreads(given.threads, savedThreads()), total: count, scenes, category, unused_only: !!given.unused_only, filters, base, fromPrepared: got, state: "", message: "", lastMtime: 0, lastPull: 0, claudeNeed: 0, dropped };
+    queueOrder = { active: true, project: id, threads: clampThreads(given.threads, savedThreads()), total: count, scenes, category, filters, base, fromPrepared: got, state: "", message: "", lastMtime: 0, lastPull: 0, claudeNeed: 0, dropped };
     if (light.isActive()) queueOrder.state = "waiting";
     else { const r = await startOrderClaude(need); if (!r.ok) { queueOrder.active = false; return send(res, r.status || 500, { error: r.error, from_prepared: got, needs_claude: need }); } }
     queueOrderTimer = queueOrderTimer || setInterval(() => { orderTick().catch(() => {}); }, 3000);
@@ -1161,7 +1160,7 @@ async function handle(req, res) {
       return send(res, 200, { ok: true, finished: true, message: "Đã chuẩn bị " + n + " sản phẩm bốc ngẫu nhiên" + (left ? ", " + left + " chưa có ảnh phù hợp" : "") + "." });
     }
     if (light.isActive()) return send(res, 409, { error: lightBusyText("Đã có một lượt chuẩn bị / thêm hàng chờ đang chạy. Chờ xong hoặc bấm Dừng.") });
-    const options = `category: ${category ? `"${category}"` : "(all categories)"}; only unused (used = F): ${given.unused_only ? "T" : "F"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}; retry skipped (no-fit) products: ${given.retry_skipped ? "T" : "F"}`;
+    const options = `category: ${category ? `"${category}"` : "(all categories)"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}; retry skipped (no-fit) products: ${given.retry_skipped ? "T" : "F"}`;
     let urls = null;
     const threads = clampThreads(given.threads, savedThreads());
     {
@@ -1192,13 +1191,13 @@ async function handle(req, res) {
     if (!light.isActive() || light.status().mode !== "index") return send(res, 409, { error: "Không có lượt gắn nhãn kho ảnh nào đang chạy." });
     const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
-  // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for a project (and the category / only-unused filter of the popup).
+  // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for a project (and the category filter of the popup).
   if (path === "/api/project/prepared" && req.method === "GET") {
     const id = String(url.searchParams.get("project") || "").trim();
     if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     const sc = Math.min(4, Math.max(0, Number(url.searchParams.get("scenes")) || 0));
-    const r = await runScan(["prep-status", "-Project", id, ...(sc ? ["-SceneCount", String(sc)] : []), ...projectArgs({ category: url.searchParams.get("category"), unused_only: url.searchParams.get("unused_only") === "1" })], 60000);
+    const r = await runScan(["prep-status", "-Project", id, ...(sc ? ["-SceneCount", String(sc)] : []), ...projectArgs({ category: url.searchParams.get("category") })], 60000);
     return send(res, r.ok ? 200 : 500, r.ok ? r : { error: r.error });
   }
   // Status of the light runner (queue and prep runs): its own file runs/prep-run.json.
@@ -1230,7 +1229,7 @@ async function handle(req, res) {
     if (!light.isActive()) return send(res, hadOrder ? 200 : 409, hadOrder ? { ok: true } : { error: "Không có lượt chuẩn bị / thêm vào hàng chờ nào đang chạy." });
     const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
-  // Scenes box = 0: no Claude run. The first N products in table order (category / only-unused filter) go into the queue with only their link and
+  // Scenes box = 0: no Claude run. The N products with the fewest reviews (category filter) go into the queue with only their link and
   // project photo (src/scan.ps1 queue-direct, the same writer as queue-add).
   if (path === "/api/project/queue/direct" && req.method === "POST") {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
@@ -1238,7 +1237,7 @@ async function handle(req, res) {
     if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Chọn một dự án có sẵn." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     const count = Math.min(200, Math.max(1, Math.round(Number(given.count)) || 10));
-    const args = ["queue-direct", "-Project", id, "-Limit", String(count), ...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : []), ...(given.unused_only ? ["-UnusedOnly"] : [])];
+    const args = ["queue-direct", "-Project", id, "-Limit", String(count), ...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : [])];
     return execFile(PWSH, psFile(join(root, "src", "scan.ps1"), args), { cwd: root, env: toolEnv, timeout: 120000, windowsHide: true, encoding: "utf8" }, (err, out) => {
       let r = null; try { r = JSON.parse(String(out || "").trim().split(String.fromCharCode(10)).pop()); } catch { /* below */ }
       if (r?.ok) return send(res, 200, { ok: true, added: r.added });
@@ -1406,7 +1405,7 @@ function sessionRows(live) {
   return live.map((e) => ({ project_name: e.project ? projectNameOf(e.project) : "", stt: e.stt, session: e.session, label: sessionLabel(e.session), port: e.port, pid: e.pid, profile_label: e.profile_label || "", running: !!e.running, project: e.project || "", current: e.pid === process.pid }));
 }
 // The projects a new window can be opened for: every folder of workspace/projects with a project.json, and who uses it right now.
-// products.csv: how many rows and how many are still unused (column "used" is not T / true / 1 / x / y / yes). Quoted cells may hold commas.
+// products.csv: quoted cells may hold commas.
 function csvCells(line) {
   const out = []; let cur = "", q = false;
   for (let i = 0; i < line.length; i++) {
@@ -1416,18 +1415,14 @@ function csvCells(line) {
   }
   out.push(cur); return out;
 }
-// The counts of a project, the ONLY place they are computed for the UI: { products, used, unused, scanned }.
+// The counts of a project, the ONLY place they are computed for the UI: { products, scanned }.
 function projectCounts(id) {
-  try { const t = csvCounts(readFileSync(join(sharedWs, "projects", id, "products.csv"), "utf8")); return { products: t.products, used: t.products - t.unused, unused: t.unused, scanned: true }; }
-  catch { return { products: 0, used: 0, unused: 0, scanned: false }; }
+  try { const t = csvCounts(readFileSync(join(sharedWs, "projects", id, "products.csv"), "utf8")); return { products: t.products, scanned: true }; }
+  catch { return { products: 0, scanned: false }; }
 }
 function csvCounts(text) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return { products: 0, unused: 0 };
-  const used = csvCells(lines[0]).map((c) => c.trim().toLowerCase()).indexOf("used");
-  let unused = 0;
-  for (const l of lines.slice(1)) { const v = used >= 0 ? (csvCells(l)[used] || "").trim().toLowerCase() : ""; if (!/^(t|true|1|x|y|yes)$/.test(v)) unused++; }
-  return { products: lines.length - 1, unused };
+  return { products: Math.max(0, lines.length - 1) };
 }
 // Which project was used last (a window opened for it or selected it): config/recent-projects.json, for the "recently used first" order.
 const recentFile = join(sharedWs, "config", "recent-projects.json");
@@ -1447,9 +1442,9 @@ function projectChoices(live) {
   return names.filter((n) => /^[a-z0-9][a-z0-9-]{1,60}$/.test(n) && existsSync(join(base, n, "project.json"))).map((n) => {
     let info = {}; try { info = JSON.parse(readFileSync(join(base, n, "project.json"), "utf8").replace(/^\uFEFF/, "")); } catch {}
     const h = projectHolder(live, n);
-    const { products, unused, scanned } = projectCounts(n);
+    const { products, scanned } = projectCounts(n);
     const recent = readRecent()[n] || info.updated || info.last_scan || "";
-    return { id: n, name: info.name || n, site: info.site || "", products, unused, used: products - unused, scanned, recent,
+    return { id: n, name: info.name || n, site: info.site || "", products, scanned, recent,
       window_open: !!h && h.via === "window", window_stt: h ? h.stt : 0, current: !!h && h.current, mine: !!h && h.current,
       busy: h && !h.current ? h.label : "", busy_via: h && !h.current ? h.via : "" };
   }).sort((a, b) => String(b.recent).localeCompare(String(a.recent)) || a.id.localeCompare(b.id));

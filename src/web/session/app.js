@@ -883,18 +883,15 @@ function buildProjectCard() {
   // "Thêm web mới" (showScanDialog) is opened from the sidebar menu "Mở dự án" only
   const catLabel = label("Danh mục");
   const catBox = combo();
-  const unusedOnly = checkbox("Chỉ chưa dùng");
-  // Default ON (user 2026-11-21): the table, Thêm vào hàng chờ and Chuẩn bị trước start with only the unused products; untick to see all.
-  unusedOnly.input.checked = true;
   const countLabel = label("", "muted push");
   const tbody = el("tbody"), tableBox = el("div", "tablewrap ptable");
   { const table = el("table", "table"), thead = el("thead"), tr = el("tr");
-    tr.append(...["Sản phẩm", "Danh mục", "Dùng", "Review", "Kiểm tra"].map((t, i) => el("th", i === 3 ? "r" : "", { text: t })));
+    tr.append(...["Sản phẩm", "Danh mục", "Review", "Kiểm tra"].map((t, i) => el("th", i === 2 ? "r" : "", { text: t })));
     thead.append(tr); table.append(thead, tbody); tableBox.append(table); }
   const status = label("", "pre"); status.hidden = true; // the card footer line (.status-text[data-state] through tone()); shown while it has a message
   const stats = {};
-  const tiles = el("div", "cardgrid c4");
-  for (const [key, text, icon] of [["products", "Sản phẩm", "package"], ["used", "Đã dùng", "circleCheck"], ["reviewed", "Đã kiểm tra review", "star"], ["queued", "Trong hàng chờ", "link"]]) { const t = statTile(text, icon); stats[key] = t.num; tiles.append(t.el); }
+  const tiles = el("div", "cardgrid c3");
+  for (const [key, text, icon] of [["products", "Sản phẩm", "package"], ["reviewed", "Đã kiểm tra review", "star"], ["queued", "Trong hàng chờ", "link"]]) { const t = statTile(text, icon); stats[key] = t.num; tiles.append(t.el); }
   const prepLine = label("", "muted small"); // "Chuẩn bị trước: X sẵn sàng · Y chưa chuẩn bị · Z đã ở hàng chờ"
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
   // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
@@ -903,7 +900,7 @@ function buildProjectCard() {
   const thr = () => Math.min(4, Math.max(1, Math.round(Number(runThreads.value)) || 1));
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
   const queueCount = numeric(1, 200, 10);
-  queueCount.title = "Số sản phẩm đưa vào hàng chờ (theo danh mục và ô Chỉ chưa dùng đang chọn), 1-200";
+  queueCount.title = "Số sản phẩm đưa vào hàng chờ (theo danh mục đang chọn, ít review trước), 1-200";
   const sceneCount = numeric(1, 4, 2);
   sceneCount.title = "Số ảnh ngữ cảnh khác nhau cho mỗi sản phẩm khi thêm vào hàng chờ, 1-4. Lấy trước từ kho đã chuẩn bị (dòng có ít nhất số ảnh này), phần thiếu AI chọn.";
   const queueBtn = button("Thêm vào hàng chờ");
@@ -914,11 +911,11 @@ function buildProjectCard() {
   const retrySkipped = checkbox("Thử lại sản phẩm đã bỏ qua");
   retrySkipped.title = "Chuẩn bị lại cả các sản phẩm lần trước AI bỏ qua vì không có ảnh bối cảnh hợp (dòng bỏ qua được thay bằng dòng mới).";
   const prepCount = numeric(0, 500, 50);
-  prepCount.title = "Số sản phẩm AI chuẩn bị trước lần này, 0 = tất cả sản phẩm còn lại (theo danh mục và ô Chỉ chưa dùng)";
+  prepCount.title = "Số sản phẩm AI chuẩn bị trước lần này, 0 = tất cả sản phẩm còn lại (theo danh mục, ít review trước)";
   const prepScenes = numeric(1, 4, 4);
   prepScenes.title = "Số ảnh ngữ cảnh chuẩn bị cho mỗi sản phẩm, 1-4. Nên để 4: Thêm vào hàng chờ dùng được mọi số ảnh từ 1 đến 4 từ cùng một dòng.";
   const prepBtn = button("Chuẩn bị trước");
-  prepBtn.title = "Chọn sẵn ảnh bối cảnh cho các sản phẩm chưa chuẩn bị của dự án (theo danh mục và ô Chỉ chưa dùng) và lưu vào kho đã chuẩn bị, sản phẩm ít review trước; không đụng hàng chờ. Lần sau Thêm vào hàng chờ lấy ngay từ kho này.";
+  prepBtn.title = "Chọn sẵn ảnh bối cảnh cho các sản phẩm chưa chuẩn bị của dự án (theo danh mục) và lưu vào kho đã chuẩn bị, sản phẩm ít review trước; không đụng hàng chờ. Lần sau Thêm vào hàng chờ lấy ngay từ kho này.";
   const scanBtn = button("Quét cập nhật");
   const reviewsBtn = button("Cập nhật số review");
   const openDir = button("Mở thư mục");
@@ -930,7 +927,7 @@ function buildProjectCard() {
   const indexLine = label("", "muted small nowrap"); indexLine.hidden = true;
   const indexBtn = button("Gắn nhãn kho ảnh"); indexBtn.hidden = true; // dormant: no tagging step in the flow
   indexBtn.title = "AI xem mỗi ảnh trong kho MỘT lần (trên tấm ảnh ghép) và gắn nhãn: nơi chốn, có người, ánh sáng, chỗ tường trống, hợp loại sản phẩm nào. Chuẩn bị trước và Thêm vào hàng chờ dùng nhãn này để chỉ xem ít ảnh hợp nhất. Chỉ gắn ảnh chưa có nhãn; chạy được khi Bắt đầu đang chạy.";
-  const toolbar = rowOf(catLabel, catBox, unusedOnly, countLabel);
+  const toolbar = rowOf(catLabel, catBox, countLabel);
   // two equal cards: fields in ONE row, the option switch, the action at the card footer
   const subCard = (name, fields, option, action) => { const c = el("div", "card"), h = el("header"), b = el("section", "pad"), ft = el("footer", "row"); h.append(el("h2", "", { text: name })); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(fr, option); ft.append(action); c.append(h, b, ft); return c; };
   const queueCard = subCard("Thêm vào hàng chờ", [field("Số sản phẩm", queueCount), field("Ảnh ngữ cảnh / sản phẩm", sceneCount)], randomOnly, queueBtn);
@@ -943,18 +940,17 @@ function buildProjectCard() {
   foot.append(status, runBox, rowOf(indexLine, indexBtn));
   body.append(projectLine, content); card.append(cardHead, body, foot);
   // each pair is remembered separately (this session's run-settings); the buttons read only their own boxes
-  // the window's saved picks: project, its category, "Chỉ chưa dùng" (default on) come back when the card loads; choose waits for them
+  // the window's saved picks: project, its category come back when the card loads; choose waits for them
   let savedPick = { category: "" };
   const settingsReady = fetch("/api/run-settings").then((x) => x.json()).then((s) => {
     savedPick = { category: s.lastCategory || "" };
-    unusedOnly.input.checked = s.unusedOnly !== false;
     runThreads.value = s.projectThreads || s.threads || 1;
     if (s.queueCount) queueCount.value = s.queueCount; if (s.queueScenes) sceneCount.value = s.queueScenes;
     if (s.prepCount !== undefined) prepCount.value = s.prepCount; if (s.prepScenes) prepScenes.value = s.prepScenes;
     retrySkipped.input.checked = s.prepRetrySkipped === true;
     refreshPrepared();
   }).catch(() => {});
-  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ queueCount: queueCount.value, queueScenes: sceneCount.value, prepCount: prepCount.value, prepScenes: prepScenes.value, prepRetrySkipped: retrySkipped.input.checked, projectThreads: thr(), unusedOnly: unusedOnly.input.checked, lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
+  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ queueCount: queueCount.value, queueScenes: sceneCount.value, prepCount: prepCount.value, prepScenes: prepScenes.value, prepRetrySkipped: retrySkipped.input.checked, projectThreads: thr(), lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
   runThreads.onchange = remember;
   queueCount.onchange = remember; prepCount.onchange = remember; prepScenes.onchange = remember; retrySkipped.input.onchange = remember;
   sceneCount.onchange = () => { remember(); refreshPrepared(); }; // the footer counts the prepared rows the queue can use with THIS number of scenes
@@ -990,16 +986,16 @@ function buildProjectCard() {
   const idleText = () => "";
   let inQueue = 0;
   const paintStats = () => {
-    stats.products.textContent = data ? data.project.products : 0; stats.used.textContent = data ? data.project.used : 0;
+    stats.products.textContent = data ? data.project.products : 0;
     stats.reviewed.textContent = data ? data.project.with_reviews : 0; stats.queued.textContent = inQueue;
     prepLine.textContent = prepText; prepLine.hidden = !prepText;
   };
-  // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for the selected project and the category / only-unused filter.
+  // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for the selected project and the category filter.
   const refreshPrepared = async () => {
     if (!current) { prepText = ""; return; }
-    const q = new URLSearchParams({ project: current, category: catBox.value, unused_only: unusedOnly.input.checked ? "1" : "0", scenes: String(sceneCount.value) });
+    const q = new URLSearchParams({ project: current, category: catBox.value, scenes: String(sceneCount.value) });
     const r = await fetch("/api/project/prepared?" + q).then((x) => x.json()).catch(() => null);
-    prepText = r && !r.error ? `Chuẩn bị trước: ${r.ready_usable} sẵn sàng (≥ ${sceneCount.value} ảnh)${r.ready > r.ready_usable ? ` + ${r.ready - r.ready_usable} ít ảnh hơn` : ""} · ${r.to_prepare} chưa chuẩn bị${r.skipped ? ` · ${r.skipped} đã bỏ qua` : ""} · ${r.in_queue} đã ở hàng chờ (${r.in_filter} sản phẩm${unusedOnly.input.checked ? " chưa dùng" : ""}${catBox.value ? " của danh mục" : ""})` : "";
+    prepText = r && !r.error ? `Chuẩn bị trước: ${r.ready_usable} sẵn sàng (≥ ${sceneCount.value} ảnh)${r.ready > r.ready_usable ? ` + ${r.ready - r.ready_usable} ít ảnh hơn` : ""} · ${r.to_prepare} chưa chuẩn bị${r.skipped ? ` · ${r.skipped} đã bỏ qua` : ""} · ${r.in_queue} đã ở hàng chờ (${r.in_filter} sản phẩm${catBox.value ? " của danh mục" : ""})` : "";
     inQueue = r && !r.error ? r.in_queue : 0; paintStats();
     if (!runningMain && !runningLight && !otherActive && !otherLight && data) say(idleText(), "");
   };
@@ -1015,23 +1011,18 @@ function buildProjectCard() {
 
   const renderTable = () => {
     if (!data) { tbody.replaceChildren(); countLabel.textContent = ""; return; }
-    const cat = catBox.value, only = unusedOnly.input.checked;
-    const rows = data.rows.filter((r) => (!cat || r.collection === cat) && (!only || !r.used));
+    const cat = catBox.value;
+    // fewest reviews first (a product never checked counts as 0); ties keep the table order: the same order the queue and Chuẩn bị trước take products in
+    const reviews = (r) => (r.reviews_checked_at ? parseInt(r.reviews_count, 10) || 0 : 0);
+    const rows = data.rows.map((r, i) => [r, i]).filter(([r]) => !cat || r.collection === cat).sort((a, b) => reviews(a[0]) - reviews(b[0]) || a[1] - b[1]).map(([r]) => r);
     countLabel.textContent = `${rows.length}/${data.rows.length} sản phẩm`;
     tbody.replaceChildren(...rows.map((r) => {
       const line = el("tr");
       const name = el("td", "", { text: r.title || r.url, title: r.url });
       const group = el("td", "dim", { text: r.collection, title: r.collection });
-      const used = el("button", "tf" + (r.used ? " on" : ""), { type: "button", text: r.used ? "T" : "F", title: r.used ? "Đã dùng: bấm để đổi về F" : "Chưa dùng: bấm để đổi thành T" });
-      used.onclick = async () => {
-        // T/F works during a run too: the run marks its products under the same project lock (Set-ProjectUsed), so a change here is never lost or torn.
-        try { await api("projectSetUsed", { id: current, url: r.url, used: !r.used }); r.used = !r.used; renderTable(); refreshButtons(); choose(current, true); }
-        catch (e) { say(e.message, "var(--destructive)"); }
-      };
       const count = el("td", "r", { text: r.reviews_checked_at ? r.reviews_count : "—", title: r.reviews_checked_at ? "" : "Chưa kiểm tra" });
       const when = el("td", "dim", { text: r.reviews_checked_at ? fmtStamp(r.reviews_checked_at) : "" });
-      const usedCell = el("td"); usedCell.append(used);
-      line.append(name, group, usedCell, count, when);
+      line.append(name, group, count, when);
       return line;
     }));
   };
@@ -1051,7 +1042,7 @@ function buildProjectCard() {
     current = id;
     try {
       data = id ? await api("projectRows", { id }) : null;
-      if (data) { data.rows = list(data.rows); data.menu = list(data.menu); try { const c = await fetch("/api/project/counts?project=" + encodeURIComponent(id)).then((x) => x.json()); if (!c.error) { data.project.products = c.products; data.project.used = c.used; } } catch {} }
+      if (data) { data.rows = list(data.rows); data.menu = list(data.menu); try { const c = await fetch("/api/project/counts?project=" + encodeURIComponent(id)).then((x) => x.json()); if (!c.error) { data.project.products = c.products; } } catch {} }
     } catch (e) { data = null; say(e.message, "var(--destructive)"); }
     title.textContent = data ? `${data.project.name} · ${data.project.site}` : "Dự án";
     projectLine.textContent = data ? "" : id ? "Chưa đọc được dự án." : "Phiên này chưa có dự án: mở dự án từ menu Mở dự án.";
@@ -1144,7 +1135,7 @@ function buildProjectCard() {
       // No scenes wanted: add the first N products of the table (same filters) straight into the queue, no Claude run. The queue writes are mutex-guarded,
       // so this is safe while Bắt đầu runs.
       queueBtn.disabled = true; say("Đang thêm vào hàng chờ…", "var(--primary)");
-      const r = await fetch("/api/project/queue/direct", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, unused_only: unusedOnly.input.checked, count: queueCount.value }) });
+      const r = await fetch("/api/project/queue/direct", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value }) });
       const answer = await r.json().catch(() => ({}));
       refreshButtons();
       if (!r.ok) return say(answer.error || "Chưa thêm vào hàng chờ được.", "var(--destructive)");
@@ -1152,7 +1143,7 @@ function buildProjectCard() {
       return say(`Đã thêm ${answer.added} sản phẩm (không ảnh bối cảnh). Xem danh sách ở cửa sổ chính.`, "var(--emerald-700)");
     }
     queueBtn.disabled = prepBtn.disabled = true; say("Đang lấy từ kho đã chuẩn bị…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, unused_only: unusedOnly.input.checked, count: queueCount.value, scenes: sceneCount.value, random: randomOnly.input.checked, threads: thr() }) });
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, random: randomOnly.input.checked, threads: thr() }) });
     const a = await r.json().catch(() => ({}));
     if (!r.ok) { refreshButtons(); say(a.error || "Chưa thêm vào hàng chờ được.", "var(--destructive)"); return; }
     await reloadQueueRows().catch(() => {});
@@ -1164,7 +1155,7 @@ function buildProjectCard() {
     orderActive = true; orderWasActive = true; ticks = 0; refreshButtons(); say((a.order && a.order.line) || fastNote, "var(--primary)"); watch();
   };
   // Chuẩn bị trước: Claude picks the scenes of the not-yet-prepared products and stores them (prepared.csv); the queue is not touched.
-  prepBtn.onclick = () => { if (data) begin("/api/project/prep/run", { project: current, category: catBox.value, unused_only: unusedOnly.input.checked, limit: prepCount.value, scenes: prepScenes.value, retry_skipped: retrySkipped.input.checked }, "prep", "Chưa bắt đầu chuẩn bị được."); };
+  prepBtn.onclick = () => { if (data) begin("/api/project/prep/run", { project: current, category: catBox.value, limit: prepCount.value, scenes: prepScenes.value, retry_skipped: retrySkipped.input.checked }, "prep", "Chưa bắt đầu chuẩn bị được."); };
   const stopMainRun = () => fetch(runningMain === "reviews" ? "/api/project/reviews/stop" : "/api/scan/stop", { method: "POST" }).catch(() => {});
   // Dừng stops the light run (index / prep / queue) or the queue order when there is one, else the main run; the second button stops the main run when both run
   stop.onclick = async () => {
@@ -1178,7 +1169,6 @@ function buildProjectCard() {
   indexBtn.onclick = () => begin("/api/library/index/run", {}, "index", "Chưa bắt đầu gắn nhãn kho ảnh được.");
   openDir.onclick = () => data && api("openPath", { path: data.project.dir });
   catBox.onchange = () => { savedPick.category = catBox.value; remember(); renderTable(); refreshPrepared(); };
-  unusedOnly.input.onchange = () => { remember(); renderTable(); refreshPrepared(); };
   refreshButtons();
   ui.refreshProjectButtons = refreshButtons; // a run that starts or ends elsewhere in the page changes what these buttons may do
   // read once the session is known (loadState); a scan or review update already running is picked up by watch()
@@ -1434,7 +1424,7 @@ function showBulkDialog(preset = null) {
     if (!s) return fail("Chưa nhập được. Thử lại.");
     if (s.errors?.length) return fail(s.errors.slice(0, 3).join("\n"));
     await addLinks(list(s.links));
-    const summary = `Đã nhập ${list(s.links).length} link, ${s.products} ảnh gốc, ${s.reviews} ảnh review.` + (s.skipped ? ` Bỏ qua ${s.skipped} dòng đã dùng.` : "");
+    const summary = `Đã nhập ${list(s.links).length} link, ${s.products} ảnh gốc, ${s.reviews} ảnh review.`;
     const failed = list(s.failed);
     if (!failed.length) { view.close(); return; }
     fail(`${summary} Lỗi ${failed.length} ảnh:\n` + failed.slice(0, 2).map((f) => `Dòng ${f.line}: ${f.reason}`).join("; "));
@@ -1451,8 +1441,7 @@ function showBulkDialog(preset = null) {
       if (!r.ok) throw new Error((await r.json()).error);
       busy(true);
       bar.classList.add("marquee");
-      const skipNote = parsed.skipped ? ` (bỏ qua ${parsed.skipped} dòng đã dùng)` : "";
-      status.textContent = "Đang gắn ảnh…" + skipNote;
+      status.textContent = "Đang gắn ảnh…";
       timer = setInterval(async () => {
         const { running, status: s } = await (await fetch("/api/import")).json();
         if (s?.total) { bar.classList.remove("marquee"); bar.firstChild.style.width = `${Math.round((100 * s.done) / s.total)}%`; status.textContent = `Đang gắn ảnh ${s.done}/${s.total}…` + skipNote; }
@@ -1471,7 +1460,7 @@ function showBulkDialog(preset = null) {
       try {
         text.value = await api("importFile", { path: preset.csv });
         folder = preset.csv.slice(0, preset.csv.lastIndexOf("/"));
-        tone(status, ""); status.textContent = "Đã nạp bảng quét. Dòng used = T được bỏ qua. Bấm Nhập.";
+        tone(status, ""); status.textContent = "Đã nạp bảng quét. Bấm Nhập.";
       } catch (err) { fail(err.message); }
     })();
   }

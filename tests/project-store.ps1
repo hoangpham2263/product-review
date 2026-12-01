@@ -31,15 +31,11 @@ try {
     Assert ($b.reviews_count -eq '17' -and $b.reviews_checked_at) 'reviews_count and reviews_checked_at are written to the table.'
     $todo = @(Get-ReviewsTodo $opened.Dir)
     Assert ($todo.Count -eq 2 -and $todo[0].url -like '*/a' -and $todo[1].url -like '*/b') 'reviews-todo lists never-checked links first.'
-    # used
-    Assert ((Set-ProjectUsed $opened.Dir 'https://shop.test/products/a' $true) -eq 1) 'used can be set to T.'
-    Assert ((Set-ScanUsed 'https://shop.test/products/b' $projects) -eq 1) 'A finished link is marked used in every project table.'
     $summary = Get-ProjectSummary $opened.Dir
-    Assert ($summary.products -eq 2 -and $summary.used -eq 2 -and $summary.with_reviews -eq 1) 'The summary counts products, used and checked links.'
+    Assert ($summary.products -eq 2 -and $summary.with_reviews -eq 1) 'The summary counts products and checked links.'
     Assert (@(Get-ProjectList $projects).Count -eq 1) 'The project list has the project.'
-    # Nhập hàng loạt: review columns accepted, used = T skipped
-    Set-ProjectUsed $opened.Dir 'https://shop.test/products/b' $false | Out-Null
+    # Nhập hàng loạt: review columns accepted; a `used` column of an older table is ignored (no skipping)
     $parsed = ConvertFrom-ProductBatch ([IO.File]::ReadAllText($csv)) $opened.Dir
-    Assert (-not @($parsed.Errors).Count -and @($parsed.Rows).Count -eq 1 -and $parsed.Skipped -eq 1) 'The import reads the project table: 1 row to run, 1 used row skipped, no unknown column.'
+    Assert (-not @($parsed.Errors).Count -and @($parsed.Rows).Count -eq 2) 'The import reads the project table: both rows to run, no unknown column.'
     'project-store OK'
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
