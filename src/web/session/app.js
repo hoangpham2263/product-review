@@ -425,10 +425,10 @@ function normInfo(info) {
 function rowStatus(row) {
   const products = row.info?.products || [], scenes = row.info?.scenes || [];
   const image = products.find((p) => p.ok)?.file || scenes.find((s) => s.ok)?.file || "";
-  if (scenes.some((s) => !s.ok) || products.some((p) => p.file && !p.ok)) return { text: "Could not read the images, attach them again.", color: "var(--destructive)", image };
-  if (products.some((p) => !p.scenes.length)) return { text: "◑ Queued · original image without review", color: "var(--amber-700)", image };
-  if (scenes.length) return { text: (products.length > 1 ? `◑ Queued · ${products.length} samples · ${scenes.length} images` : scenes.length > 1 ? `◑ Queued · ${scenes.length} images` : "◑ Queued · has images"), color: "var(--muted-foreground)", image };
-  return row.url.trim() ? { text: "◑ Queued · no images yet", color: "var(--amber-700)", image: "" } : { text: "No link yet", color: "var(--muted-foreground)", image: "" };
+  if (scenes.some((s) => !s.ok) || products.some((p) => p.file && !p.ok)) return { text: "◑ Needs images", hint: "Could not read the images: attach them again.", color: "var(--amber-700)", image };
+  if (products.some((p) => !p.scenes.length)) return { text: "◑ Needs images", hint: "An original image has no review image yet.", color: "var(--amber-700)", image };
+  if (scenes.length) return { text: (products.length > 1 ? `◑ Queued · ${scenes.length} images` : scenes.length > 1 ? `◑ Queued · ${scenes.length} images` : "◑ Queued · 1 image"), color: "var(--muted-foreground)", image };
+  return row.url.trim() ? { text: "◑ Needs images", hint: "No images yet: add the product images.", color: "var(--amber-700)", image: "" } : { text: "No link yet", color: "var(--muted-foreground)", image: "" };
 }
 // Each row's status label, so a run can update it without rebuilding the row (a rebuild reloads every thumbnail).
 let statusOf = new WeakMap();
@@ -437,9 +437,9 @@ const normLink = (u) => String(u || "").trim().replace(/[#?].*$/, "").replace(/\
 function linkStage(l) {
   if (!l || l.state === "todo") return null;
   if (l.state === "done") return { text: `✔ Done · ${l.img} images · ${l.rev} reviews`, color: "var(--emerald-700)", link: true };
-  if (l.state === "running") return { text: `◔ In progress · ${l.img}/${l.total} images · ${l.rev}/${l.total} reviews`, color: "var(--primary)", link: true };
-  if (l.state === "failed") return { text: `✖ Missing ${l.fail}/${l.total} images · ${l.img} images`, color: "var(--destructive)", link: true };
-  return { text: `◑ Not finished · ${l.img}/${l.total} images · ${l.rev}/${l.total} reviews`, color: "var(--amber-700)", link: true };
+  if (l.state === "running") return { text: `◔ Running · ${l.img}/${l.total} images · ${l.rev}/${l.total} reviews`, color: "var(--primary)", link: true };
+  if (l.state === "failed") return { text: `⚠ Incomplete · ${l.img}/${l.total} images`, hint: `Missing ${l.fail}/${l.total} images`, color: "var(--amber-700)", link: true };
+  return { text: `⚠ Incomplete · ${l.img}/${l.total} images · ${l.rev}/${l.total} reviews`, color: "var(--amber-700)", link: true };
 }
 async function refreshLinkStates() {
   if (document.hidden) return; // also while a run goes: after a reload the rows get their state from the server (a row with a live stage of the local runner is skipped below)
@@ -458,6 +458,7 @@ async function refreshLinkStates() {
     if (!status || !status.isConnected) return renderRows();
     const st = row.stage || rowStatus(row);
     if ((status.dataset.raw ?? status.textContent) !== st.text) status.textContent = st.text;
+    status.title = st.hint || "";
     tone(status, st.color);
   }
 }
@@ -491,6 +492,7 @@ function renderRows() {
     pic.set(rowStatus(row).image);
     // Wide enough for the longest stage ("◔ Đang tạo ảnh, lượt gửi 1/3").
     const status = label(st.text, "qstatus");
+    status.title = st.hint || "";
     tone(status, st.color);
     statusOf.set(row, status);
     const open = small(button("View / edit")); open.insertAdjacentHTML("afterbegin", ico("pencil"));
@@ -1540,6 +1542,7 @@ function updateRunDisplay() {
   for (const row of state.rows) {
     const status = statusOf.get(row), st = row.stage || rowStatus(row);
     if ((status.dataset.raw ?? status.textContent) !== st.text) status.textContent = st.text;
+    status.title = st.hint || "";
     tone(status, st.color);
   }
 }

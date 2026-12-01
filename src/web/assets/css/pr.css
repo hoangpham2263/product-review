@@ -45,7 +45,6 @@ div.status-text { display: block; white-space: normal; }
 /* ---------- the session page ---------- */
 .pr-sync { display: grid; gap: 0.5rem; min-width: 0; }
 .pr-sync .label { font-size: var(--fs-s); color: var(--muted-foreground); overflow-wrap: anywhere; }
-.card > section.pad { padding: 1.25rem; display: grid; gap: 1rem; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .label { font-size: var(--fs); font-weight: 400; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
 .label.small { font-size: var(--fs-s); }
@@ -308,7 +307,6 @@ table.usage .warn { color: var(--amber-700); }
 
 /* ---------- buttons: keep the tooltip reason on a disabled button; plain .btn = outline; .accent toggled by the app ---------- */
 .btn:disabled { pointer-events: auto; cursor: not-allowed; }
-.hc:disabled { opacity: 0.5; cursor: not-allowed; } /* header controls locked by a run / dialog (the reason stays in the tooltip) */
 .btn:not([data-variant]) { border-color: var(--border); background: var(--background); background-image: none; color: var(--foreground); }
 .btn:not([data-variant]):hover:not(:disabled) { background: var(--muted); filter: none; }
 /* secondary emphasis = the kit's soft variant, for an action that matters but is not THE primary of the view */
@@ -387,9 +385,6 @@ table.usage .warn { color: var(--amber-700); }
 @keyframes pr-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .pic:not(:has(img[complete])) { animation: none; } }
 
-.modellist { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.625rem 1rem; font-size: var(--fs); }
-.modellist .mk { color: var(--muted-foreground); }
-.modellist .mv { overflow-wrap: anywhere; }
 
 
 /* The number stepper is one 36px box: its inner input and arrows fill it (they must not take the full control height on top of the box border). */
@@ -412,56 +407,18 @@ table.usage .warn { color: var(--amber-700); }
 .snav-end { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; padding: 0.375rem 0; }
 @media (width < 64rem) { .snav { padding: 0 0.75rem; } .snav-tabs { flex: 1 0 100%; } .snav-end { flex: 1 0 100%; justify-content: flex-end; border-top: 1px solid var(--border); } }
 /* One line between two blocks, never two: a row after a header (even when a hidden input sits first in a form) and a sub-title after a table or a summary take no border of their own. */
-.srow:first-of-type { border-top: 0; margin-top: 1rem; }
-.srow:last-of-type { margin-bottom: 1rem; }
 .sub-title { border-top: 0; padding-top: 1rem; }
 .srow + .sub-title, form + .sub-title { border-top: 1px solid var(--border); }
 /* The review bar: the filter chips take their own width, they do not stretch across the page. */
 .rv-bar > .segmented { flex: 0 1 auto; }
-/* A segmented control is one outline: the active segment is a filled chip without a second border inside it. */
-.segmented > button, .segmented > .btn, .segmented > a { border-color: transparent; }
-.segmented > button[aria-pressed="true"], .segmented > button[aria-selected="true"], .segmented > button[data-state="on"], .segmented > button[aria-current] { border-color: transparent; }
 
-/* Card headers: the title sits centred in the header row (with or without buttons). */
-.card > header, .set-sec > header, .subhead { align-items: center; align-content: center; }
-/* A password field is ONE box (the wrapper draws the border): the inner input fills the padding box and paints no background, so it can never cover the wrapper's top and bottom line. */
-:where(.main-col, body) .pw-wrap > input.input, .pw-wrap > input, .pw-wrap > input.input { height: calc(var(--ctl-h) - 2px) !important; min-height: 0; background: transparent; }
+.set-sec > header, .subhead { align-items: center; align-content: center; }
 
-/* Account menu: a visible edge (border + solid background) so the popover reads as a layer on top of the page. */
-.dropdown-menu [data-popover] { background: var(--popover, var(--card, var(--background))); border: 1px solid var(--border); border-radius: var(--radius); }
 .menu-head b { font-weight: 500; }
 
 /* Review statistics: counters on one calm line; the clickable ones read as text and show their state with one continuous line under label and number. */
 .revstats { margin-top: -0.25rem; }
-.statchip { display: inline-flex; gap: 0.5rem; align-items: baseline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; border-bottom: 1px solid transparent; padding-bottom: 0.125rem; }
-.statchip:hover, .statchip[aria-pressed="true"] { border-bottom-color: var(--primary); }
-.statchip[aria-pressed="true"] strong { color: var(--primary); }
-.statchip strong { font-weight: 500; }
-
-
-/* No shadows anywhere (cards, tiles, buttons, popovers): borders only. */
-*, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
-
-/* Product title in the list opens the product page in a new tab */
-a.plink { color: inherit; text-decoration: none; } a.plink:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 0.2rem; }
-
-/* ===== Run standard (identical in Product Review, Social Autopilot and Regen) =====
-   .run-chip  top bar chip (fixed header): <button class="hc run-chip"><span class="run-dot"></span><span class="run-chip-t">What · object · progress · mm:ss</span></button>, [hidden] when idle
-   .is-running on a card = thin sliding bar under its header; on a .btn = spinner before the label (label says "Đang …" / "Running …")
-   .run-bar  the same bar as a stand-alone element (for boxes without a header)
-   All motion stops under prefers-reduced-motion (static dot, static bar). */
-.run-chip { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: clamp(8rem, 40vw, 38rem); margin-right: 0.25rem; padding: 0.25rem 0.625rem; border: 1px solid color-mix(in srgb, var(--emerald-500) 45%, transparent); border-radius: 999px; background: none; color: var(--foreground); font: inherit; font-size: var(--fs); line-height: var(--lh); cursor: pointer; }
-.run-chip[hidden], .run-bar[hidden] { display: none; }
-.run-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--emerald-500); animation: run-pulse 1.4s ease-in-out infinite; }
-@keyframes run-pulse { 50% { opacity: 0.25; } }
-@keyframes run-slide { from { background-position: -40% 0; } to { background-position: 140% 0; } }
-@keyframes run-spin { to { transform: rotate(360deg); } }
-.is-running > header::after, .run-bar { content: ""; display: block; height: 2px; background: linear-gradient(90deg, transparent, var(--emerald-500), transparent) no-repeat; background-size: 40% 100%; animation: run-slide 1.4s linear infinite; }
-.is-running > header { position: relative; }
-.is-running > header::after { position: absolute; left: 0; right: 0; bottom: -1px; }
-.run-bar { margin-top: 0.5rem; border-radius: 1px; }
-.btn.is-running::before { content: ""; flex: none; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: run-spin 0.9s linear infinite; }
-.btn.is-running:disabled, .btn.is-running.disabled { opacity: 1; cursor: progress; }
-@media (prefers-reduced-motion: reduce) { .run-dot, .btn.is-running::before { animation: none; } .is-running > header::after, .run-bar { animation: none; background-size: 100% 100%; opacity: 0.45; } }
-@media (max-width: 26rem) { .topbar:has(.run-chip:not([hidden])) { flex-wrap: wrap; row-gap: 0.25rem; padding-block: 0.25rem; } .topbar:has(.run-chip:not([hidden])) .controls { display: contents; } .topbar .controls > .run-chip { order: 9; flex: 1 0 100%; max-width: 100%; justify-content: flex-start; margin-right: 0; } }
+/* Queue rows: number, link, status, thumbnail and buttons share one centre line */
+.qrow > * { align-self: center; }
+.qrow .qn, .qrow .qurl { display: flex; align-items: center; min-height: 2.25rem; }
+.qrow .qstatus { display: flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; }
