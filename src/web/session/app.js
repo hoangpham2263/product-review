@@ -452,7 +452,7 @@ function linkStage(l) {
   return { text: `◑ Chưa xong · ${l.img}/${l.total} ảnh · ${l.rev}/${l.total} review`, color: "var(--amber-700)", link: true };
 }
 async function refreshLinkStates() {
-  if (run.active || document.hidden) return;
+  if (document.hidden) return; // also while a run goes: after a reload the rows get their state from the server (a row with a live stage of the local runner is skipped below)
   let res = null;
   try { res = await (await fetch("/api/runs/links")).json(); } catch { return; }
   if (!res || !res.links) return;
