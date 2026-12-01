@@ -984,6 +984,10 @@ function buildProjectCard() {
   };
   const idleText = () => "";
   let inQueue = 0;
+  // Products by their NUMBER of reviews (checked products only); a chip filters the list.
+  const REVIEW_RANGES = [["1-5", 1, 5], ["6-10", 6, 10], ["11-25", 11, 25], ["26-50", 26, 50], ["51-100", 51, 100], ["100+", 101, Infinity]];
+  const reviewsOf = (r) => parseInt(r.reviews_count, 10) || 0;
+  const inRange = (r, lo, hi) => !!r.reviews_checked_at && reviewsOf(r) >= lo && reviewsOf(r) <= hi;
   const paintReviewStats = () => {
     const st = data?.project?.review_stats;
     reviewLine.hidden = !st;
@@ -992,7 +996,7 @@ function buildProjectCard() {
     const plain = (text, v) => { const i = el("span", "statitem"); i.append(el("span", "muted", { text }), el("strong", "", { text: String(v) })); return i; };
     const kids = [chip("none", "No reviews", st.none)];
     if (st.unchecked) kids.push(chip("unchecked", "Not checked", st.unchecked));
-    for (const k of ["1", "2", "3", "4", "5"]) kids.push(chip(k, k + (k === "1" ? " star" : " stars"), st.stars?.[k] ?? 0));
+    for (const [key, lo, hi] of REVIEW_RANGES) { const n = list(data.rows).filter((r) => inRange(r, lo, hi)).length; if (n || reviewFilter === key) kids.push(chip(key, key + " reviews", n)); }
     kids.push(plain("Total reviews", Number(st.total_reviews).toLocaleString("en-US")), plain("Average rating", st.average == null ? "—" : String(st.average).replace(".", ",")));
     reviewLine.replaceChildren(...kids);
   };
@@ -1026,7 +1030,7 @@ function buildProjectCard() {
     const cat = catBox.value;
     // fewest reviews first (a product never checked counts as 0); ties keep the table order: the same order the queue and Chuẩn bị trước take products in
     const reviews = (r) => (r.reviews_checked_at ? parseInt(r.reviews_count, 10) || 0 : 0);
-    const rows = data.rows.map((r, i) => [r, i]).filter(([r]) => !cat || r.collection === cat).filter(([r]) => !reviewFilter || (reviewFilter === "none" ? r.reviews_checked_at && !(parseInt(r.reviews_count, 10) > 0) : reviewFilter === "unchecked" ? !r.reviews_checked_at : Number(r.star) === Number(reviewFilter))).sort((a, b) => reviews(a[0]) - reviews(b[0]) || a[1] - b[1]).map(([r]) => r);
+    const rows = data.rows.map((r, i) => [r, i]).filter(([r]) => !cat || r.collection === cat).filter(([r]) => !reviewFilter || (reviewFilter === "none" ? r.reviews_checked_at && !(parseInt(r.reviews_count, 10) > 0) : reviewFilter === "unchecked" ? !r.reviews_checked_at : (() => { const g = REVIEW_RANGES.find((x) => x[0] === reviewFilter); return !!g && inRange(r, g[1], g[2]); })())).sort((a, b) => reviews(a[0]) - reviews(b[0]) || a[1] - b[1]).map(([r]) => r);
     countLabel.textContent = `${rows.length}/${data.rows.length} products`;
     tbody.replaceChildren(...rows.map((r) => {
       const line = el("tr");
