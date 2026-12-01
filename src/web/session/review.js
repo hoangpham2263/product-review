@@ -117,7 +117,7 @@
       if (item.product) side.append(pic(item.product, "rv-thumb", ""));
       if (item.scene) side.append(pic(item.scene, "rv-thumb", ""));
       const media = el("div", "rv-media"); media.append(main); if (side.children.length) media.append(side);
-      const head = el("div", "rv-head"); head.append(el("div", "rv-title", item.handle || item.id), el("div", "rv-meta", `#${n + 1} · ${item.id} · ${item.run.slice(11) || item.run}${item.review_only ? " · review không ảnh" : ""}`));
+      const head = el("div", "rv-head"); head.append(el("div", "rv-title", item.handle || item.id), Object.assign(el("div", "rv-meta", `#${n + 1} · ${item.id} · ${item.run.slice(11) || item.run}${item.review_only ? " · review không ảnh" : ""}`), { title: item.id }));
       const text = el("p", "rv-text", item.body);
       const seg = segmented(c, "card");
       c.paint = () => { seg.paint(); card.classList.toggle("ok", KEEP.includes(item.decision)); card.classList.toggle("bad", item.decision === "bad"); };

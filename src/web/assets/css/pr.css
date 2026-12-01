@@ -320,3 +320,19 @@ table.usage .warn { color: var(--amber-700); }
 .runsplit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: stretch; }
 .runsplit > .card { margin: 0; }
 @media (min-width: 64rem) { .runsplit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* Duyệt kết quả, same calm shape as the Dự án card: equal rows, border-only states, one-line meta, decision buttons pinned to the card bottom. */
+.rv-grid { align-items: stretch; }
+.rv-card { grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--card); }
+.rv-card.ok { border-color: color-mix(in srgb, var(--emerald-500) 55%, var(--border)); background: var(--card); }
+.rv-card.bad { border-color: color-mix(in srgb, var(--destructive) 45%, var(--border)); background: var(--card); }
+.rv-media { align-items: stretch; }
+.rv-side { grid-template-rows: 1fr 1fr; align-content: stretch; }
+.rv-thumb { aspect-ratio: auto; min-height: 0; }
+.rv-pic { background: var(--muted); }
+.rv-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs); }
+.rv-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.rv-text { align-self: start; }
+.rv-filter { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 0.5rem 1rem; }
+.rv-filter .rv-hint { justify-self: end; text-align: right; }
+@media (max-width: 63.99rem) { .rv-filter { grid-template-columns: minmax(0, 1fr); } .rv-filter .rv-hint { justify-self: start; text-align: left; } }
