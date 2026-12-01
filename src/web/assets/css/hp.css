@@ -634,7 +634,7 @@ html.dark .ai-chip[data-state="ready"] { color: var(--emerald-600); }
 .rv-excmsg { display: block; white-space: normal; } .rv-excmsg[hidden] { display: none; }
 
 /* ---- Session navigation (kit): embedded in the gateway shell, the app's topbar IS the session's own navigation (ui/js/app.js sessionNav):
-   .snav-tabs = this session's pages (links, aria-current = the page shown), then .controls = .snav-state (status text) + .snav-acts (.hc
+   .snav-tabs = this session's pages (links, aria-current = the page shown), then .controls = .snav-acts (.hc
    header controls). Not drawn outside the shell. Under 64rem the bar wraps: the tabs scroll sideways on their own row, the controls below. ---- */
 .snav-tabs { display: flex; flex: 1 1 auto; align-self: stretch; min-width: 0; gap: var(--gap-xs); overflow-x: auto; scrollbar-width: none; }
 .snav-tabs::-webkit-scrollbar { display: none; }
@@ -644,12 +644,10 @@ html.dark .ai-chip[data-state="ready"] { color: var(--emerald-600); }
 .snav-tabs a[aria-current="page"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 500; }
 .snav-tabs a:focus-visible { border-bottom-color: var(--ring); color: var(--foreground); }
 .snav-acts { display: contents; }
-.snav-state { padding: 0 var(--gap-xs); }
 @media (width < 64rem) {
   html.embedded .topbar { flex-wrap: wrap; padding: 0; }
   html.embedded .snav-tabs { flex-basis: 100%; height: 2.75rem; padding: 0 1rem; border-bottom: 1px solid var(--border); }
   html.embedded .topbar .controls { width: 100%; min-height: 2.75rem; margin-left: 0; padding: 0 1rem; justify-content: flex-end; }
-  html.embedded .snav-state { margin-right: auto; padding-left: 0; }
 }
 
 /* ---- Collections list + Products (kit): a sticky bar right under the topbar (filters with counts left, view toggles / search right),

@@ -45,6 +45,9 @@ function markify(node, color) {
   node.innerHTML = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(MARK_ALL, (g) => { const name = MARK_ICON[g] || (ok ? "circleCheck" : "circleAlert"); return ico(name, "ic ic-mark" + (name === "loaderCircle" ? " ic-spin" : "")); });
 }
 // mm:ss of a number of seconds (run clocks)
+// Category / collection names come from the stores (data, some in Vietnamese): shown in English, values untouched.
+const CAT_EN = { "Áo": "Shirts", "Nội thất": "Furniture", "Cốc và bình": "Mugs & bottles", "Trang trí nhà cửa": "Home decor", "Phụ kiện": "Accessories", "Mũ": "Hats", "Đồ bếp": "Kitchenware", "Thể thao ngoài trời": "Outdoor sports", "Đồ thú cưng": "Pet supplies", "Quần đùi": "Shorts", "Đồ lót": "Underwear", "Đồng phục": "Uniforms", "Khác": "Other" };
+const catName = (n) => CAT_EN[n] || n;
 const mmss = (sec) => String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
 const since = (t0) => mmss(Math.max(0, Math.floor((Date.now() - t0) / 1000)));
 // Status colour through the kit's .status-text[data-state]: the colour token picks the state; no colour = plain text (kit has no neutral state).
@@ -766,7 +769,7 @@ function showLibraryPicker() {
     Promise.all([api("groups", { local: false }), api("sourceDefault").catch(() => "")]).then(([g, saved]) => {
       all = list(g);
       defaultGroup = saved || "";
-      groups.setItems(["", ...all], ["Choose a category…", ...all]);
+      groups.setItems(["", ...all], ["Choose a category…", ...all.map(catName)]);
       groups.value = all.includes(defaultGroup) ? defaultGroup : "";
       showDefault();
       load();
@@ -1027,7 +1030,7 @@ function buildProjectCard() {
       const line = el("tr");
       const name = el("td");
       if (/^https?:\/\//i.test(r.url || "")) { const link = el("a", "plink", { text: r.title || r.url, title: "Open product in a new tab" }); link.href = r.url; link.target = "_blank"; link.rel = "noopener noreferrer"; name.append(link); } else { name.textContent = r.title || r.url; name.title = r.url; }
-      const group = el("td", "dim", { text: r.collection, title: r.collection });
+      const group = el("td", "dim", { text: catName(r.collection), title: catName(r.collection) });
       const count = el("td", "r", { text: r.reviews_checked_at ? r.reviews_count : "—", title: r.reviews_checked_at ? "" : "Not checked" });
       const when = el("td", "dim", { text: r.reviews_checked_at ? fmtStamp(r.reviews_checked_at) : "" });
       line.append(name, group, count, when);
@@ -1042,7 +1045,7 @@ function buildProjectCard() {
     for (const m of list(data?.menu)) { if (m.name && !seen.has(m.name)) { seen.add(m.name); names.push(m.name); } }
     for (const r of data?.rows || []) { if (r.collection && !seen.has(r.collection)) { seen.add(r.collection); names.push(r.collection); } }
     const count = (n) => (data?.rows || []).filter((r) => r.collection === n).length;
-    catBox.setItems(["", ...names], ["All collections", ...names.map((n) => `${n} (${count(n)})`)]);
+    catBox.setItems(["", ...names], ["All collections", ...names.map((n) => `${catName(n)} (${count(n)})`)]);
     catBox.value = names.includes(keep) ? keep : "";
   };
 

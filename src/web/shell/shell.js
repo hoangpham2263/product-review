@@ -47,7 +47,7 @@ $("#root").innerHTML = `
     </header>
     <div class="snav" id="snav" hidden>
       <nav class="snav-tabs" id="snavtabs" aria-label="Session pages"></nav>
-      <div class="snav-end"><span class="status-text snav-state" id="snavstate" role="status"></span><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Reload</span></button></div>
+      <div class="snav-end"><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Reload</span></button></div>
     </div>
     <main class="stage" id="stage">
       <div class="stage-empty" id="empty" hidden><div class="hp-empty"><span class="chip tint-slate">${icon("layers")}</span><p>No session is open. Click Open project to start.</p></div></div>
@@ -231,15 +231,12 @@ function goPage(page) {
   t.frame.src = t.row.path + page; // the session keeps running; only its page changes
   crumbs(); paintNav(); syncUrl();
 }
-const STATE_WORD = { done: "Done", error: "Error", stopped: "Stopped", idle: "Idle" };
 function paintNav() {
   const t = tabs.get(current), on = view === "tabs" && !!t && !t.link.hidden;
   snav.hidden = !on; $("#update").hidden = !on;
   if (!on) return;
   for (const a of snavTabs.children) { const cur = a.dataset.page === (t.page || ""); if (cur) { a.setAttribute("aria-current", "page"); a.scrollIntoView?.({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current"); }
   const st = t.row.state || "idle", busy = st === "running";
-  $("#snavstate").innerHTML = busy ? "" : `<span class="sdot ${st}"></span>`; if (!busy) $("#snavstate").append(STATE_WORD[st] || STATE_WORD.idle); // while it runs the top bar chip is the one place that says so
-  $("#snavstate").title = t.row.status_line || "";
   const rel = $("#reload");
   rel.disabled = busy || reloading; rel.title = busy ? "Running: Reload restarts the app and stops the current run. Wait for it to finish or click Stop." : "Restart this session's app";
   const upd = $("#update");
