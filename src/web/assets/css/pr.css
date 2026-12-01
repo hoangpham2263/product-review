@@ -425,3 +425,9 @@ table.usage .warn { color: var(--amber-700); }
 
 /* Card headers: the title sits centred in the header row (with or without buttons). */
 .card > header, .set-sec > header, .subhead { align-items: center; align-content: center; }
+/* A password field is ONE box (the wrapper draws the border): the inner input fills the padding box and paints no background, so it can never cover the wrapper's top and bottom line. */
+:where(.main-col, body) .pw-wrap > input.input, .pw-wrap > input, .pw-wrap > input.input { height: calc(var(--ctl-h) - 2px) !important; min-height: 0; background: transparent; }
+
+/* Account menu: a visible edge (border + solid background) so the popover reads as a layer on top of the page. */
+.dropdown-menu [data-popover] { background: var(--popover, var(--card, var(--background))); border: 1px solid var(--border); border-radius: var(--radius); }
+.menu-head b { font-weight: 500; }

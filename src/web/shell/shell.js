@@ -38,7 +38,7 @@ $("#root").innerHTML = `
         <div class="dropdown-menu" id="usermenu">
           <button class="hc t-primary round" type="button" id="usermenu-trigger" aria-haspopup="menu" aria-controls="usermenu-menu" aria-expanded="false" aria-label="Tài khoản">${icon("user")}</button>
           <div id="usermenu-popover" data-popover aria-hidden="true"><div role="menu" id="usermenu-menu" aria-labelledby="usermenu-trigger">
-            <div role="heading" class="menu-head"><b>Product Review</b><span>Tài khoản</span></div><hr role="separator">
+            <div role="heading" class="menu-head"><b>admin</b><span>Product Review</span></div><hr role="separator">
             <button type="button" role="menuitem" id="logout">${icon("logOut")}Đăng xuất</button>
           </div></div>
         </div>
