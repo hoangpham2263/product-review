@@ -1,13 +1,15 @@
-/* Show / hide button inside a password field (ui/js/pw-toggle.js). Own file: hp.css is the shared kit and stays untouched. */
-.pw-wrap { position: relative; display: block; width: 100%; }
-.pw-wrap > input { width: 100%; padding-right: 2.5rem; }
-.pw-eye {
-  position: absolute; top: 50%; right: 0.25rem; transform: translateY(-50%);
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 2rem; height: 2rem; padding: 0; border: 1px solid transparent; border-radius: calc(0.625rem - 2px);
+/* Show / hide button inside a password field (ui/js/pw-toggle.js wraps the input: <span class="pw-wrap"><input class="input"><button class="pw-eye"></span>).
+   A wrapped field (hp.css "Focus = ONE line", same rules as .input-wrap): the WRAPPER is the --ctl-h box with the 1px border and turns --ring
+   on :focus-within; the inner input and the eye button have no border, outline or shadow, so focus never draws a second line. */
+.pw-wrap { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: var(--ctl-h); border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); background-clip: padding-box; color: var(--foreground); }
+.pw-wrap:focus-within { border-color: var(--ring); }
+.pw-wrap > input, .pw-wrap > input:focus, .pw-wrap > input:focus-visible { flex: 1; min-width: 0; width: auto; height: 100%; padding-right: 0.25rem; border: 0 !important; border-radius: inherit; background: transparent; }
+.pw-eye, .pw-eye:focus-visible {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: calc(var(--ctl-h) - 0.5rem); height: calc(var(--ctl-h) - 0.5rem); margin-right: 0.1875rem; padding: 0; border: 0 !important; border-radius: calc(var(--radius) - 3px);
   background: transparent; color: var(--muted-foreground); cursor: pointer;
 }
-.pw-eye:hover { color: var(--foreground); border-color: var(--border); }
-/* Focus = border colour from the global rule in hp.css (button:focus-visible); no outline. */
-.pw-eye:focus-visible { color: var(--foreground); }
+.pw-eye:hover { color: var(--foreground); background: var(--muted); }
+/* keyboard focus on the eye: a fill, not a border (the wrapper already shows the ring line) */
+.pw-eye:focus-visible { color: var(--foreground); background: var(--muted); }
 .pw-user { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; opacity: 0; }

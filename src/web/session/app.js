@@ -82,7 +82,7 @@ function picture(cls = "") {
 function numeric(min, max, value) {
   const box = el("div", "numbox");
   const input = el("input", "", { value: String(value) });
-  const spin = el("div", "spin");
+  const spin = el("div", "nbspin"); // not "spin": the kit uses that class for its spinner
   const up = el("button", "up", { type: "button" }), down = el("button", "down", { type: "button" });
   up.setAttribute("aria-label", "+"); down.setAttribute("aria-label", "-"); up.innerHTML = ico("chevronUp"); down.innerHTML = ico("chevronDown");
   spin.append(up, down);

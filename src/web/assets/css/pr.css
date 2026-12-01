@@ -81,10 +81,10 @@ select.select.combo { width: auto; min-width: 8rem; max-width: 100%; }
 .numbox { display: inline-flex; align-items: stretch; height: 2.25rem; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: var(--card); overflow: hidden; width: 6rem; max-width: 100%; }
 .numbox:focus-within { border-color: var(--ring); }
 .numbox input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: var(--fs); text-align: center; padding: 0; }
-.numbox .spin { display: grid; grid-template-rows: 1fr 1fr; width: 1.25rem; border-left: 1px solid var(--border); }
-.numbox .spin button { display: grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--muted-foreground); }
-.numbox .spin button svg { width: 0.75rem; height: 0.75rem; }
-.numbox .spin button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
+.numbox .nbspin { display: grid; grid-template-rows: 1fr 1fr; width: 1.25rem; border-left: 1px solid var(--border); }
+.numbox .nbspin button { display: grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--muted-foreground); }
+.numbox .nbspin button svg { width: 0.75rem; height: 0.75rem; }
+.numbox .nbspin button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
 .numbox.disabled { opacity: 0.5; }
 .check { display: inline-flex; align-items: center; gap: 0.5rem; font-size: var(--fs); line-height: 1.4; }
 .check input { margin: 0; flex: none; }
@@ -391,24 +391,10 @@ table.usage .warn { color: var(--amber-700); }
 .modellist .mk { color: var(--muted-foreground); }
 .modellist .mv { overflow-wrap: anywhere; }
 
-/* Borders: the kit's light-theme line (oklch 0.92) nearly vanishes on white; a little darker so cards, tables and fields keep their edge. Dark theme keeps the kit values. */
-:root { --border: oklch(0.86 0.006 286.32); --input: oklch(0.82 0.006 286.32); }
-.card, .qrow, .tablewrap, .segmented, input, select, textarea { border-width: 1px; }
 
-/* One control height: every button and field is --ctl-h tall (sm and icon buttons included); titles sit centred with their buttons. */
-:root { --ctl-h: 2.25rem; }
-.btn, .btn[data-size], select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { height: var(--ctl-h); min-height: var(--ctl-h); }
-.btn[data-size="icon"], .btn[data-size="icon-sm"], .btn[data-size="icon-lg"] { width: var(--ctl-h); min-width: var(--ctl-h); padding: 0; }
-.page-header { align-items: center; }
-.card > header, .subhead { align-items: center; }
-/* Crisp edges: the background stops at the padding box so it never bleeds under the 1px line at the rounded corners. */
-.card, .stat, .ptable, .tablewrap, .btn, select, input, textarea, .segmented, .rv-card, .qrow { background-clip: padding-box; }
 /* The number stepper is one 36px box: its inner input and arrows fill it (they must not take the full control height on top of the box border). */
 .numbox input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { height: 100%; min-height: 0; border-radius: 0; background-clip: border-box; }
-.numbox .spin button { height: auto; min-height: 0; }
-/* Active (focus) state is ONE line: the border changes colour; no ring, no outline, no inner line of a wrapped input. */
-input:focus, input:focus-visible, select:focus, select:focus-visible, textarea:focus, textarea:focus-visible { outline: 0; box-shadow: none; }
-input:focus:not(.numbox input):not([type=checkbox]):not([type=radio]), select:focus, textarea:focus { border-color: var(--ring); }
+.numbox .nbspin button { height: auto; min-height: 0; }
 .numbox:focus-within { border-color: var(--ring); box-shadow: none; }
 .numbox input:focus, .numbox input:focus-visible { border: 0; outline: 0; box-shadow: none; }
 
@@ -436,3 +422,6 @@ input:focus:not(.numbox input):not([type=checkbox]):not([type=radio]), select:fo
 /* A segmented control is one outline: the active segment is a filled chip without a second border inside it. */
 .segmented > button, .segmented > .btn, .segmented > a { border-color: transparent; }
 .segmented > button[aria-pressed="true"], .segmented > button[aria-selected="true"], .segmented > button[data-state="on"], .segmented > button[aria-current] { border-color: transparent; }
+
+/* Card headers: the title sits centred in the header row (with or without buttons). */
+.card > header, .set-sec > header, .subhead { align-items: center; align-content: center; }
