@@ -431,3 +431,5 @@ table.usage .warn { color: var(--amber-700); }
 .rv-grid:empty { display: none; }
 .runsplit { align-items: start; }
 .projcol > .cardgrid { align-items: start; grid-auto-rows: auto; }
+/* An empty status line inside a dialog body, a preview column or a card body takes no row (no 12px gap above empty space) */
+.dlg-body > :is(.label, .status-text, .prm-text, p):empty, .pp-content > :is(.label, .status-text, p):empty, .pad > :is(.label, .status-text, p):empty { display: none; }
