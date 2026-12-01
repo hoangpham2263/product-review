@@ -438,3 +438,7 @@ table.usage .warn { color: var(--amber-700); }
 .statchip:hover, .statchip[aria-pressed="true"] { border-bottom-color: var(--primary); }
 .statchip[aria-pressed="true"] strong { color: var(--primary); }
 .statchip strong { font-weight: 500; }
+
+/* Flat look, no gradients or glow on blocks and buttons (until the kit does it): the gradient variables become solid colours, stat tiles are plain cards. */
+:root, html.dark { --primary-gradient: linear-gradient(var(--primary), var(--primary)); --primary-gradient-soft: linear-gradient(color-mix(in srgb, var(--primary) 10%, var(--card)), color-mix(in srgb, var(--primary) 10%, var(--card))); }
+.stat, html.dark .stat { background-image: none !important; background-color: var(--card); }
