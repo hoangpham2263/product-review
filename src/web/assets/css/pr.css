@@ -427,3 +427,5 @@ html[data-drawer="open"] .hp-sidebar .brandwrap { display: flex; align-items: ce
 /* nav tabs keep the same line-height whether current or not */
 .snav-tab, .snav-tab[aria-current="page"] { line-height: 1.3333; }
 @media (width < 40rem) { .pr-app > .page-header .actions { justify-content: flex-start; } } /* wrapped header buttons align left like Regen/SA */
+/* The page header sits flush under the top bar at rest (no spare gap above it), so it does not "shrink" when it sticks while scrolling */
+.page:has(> .page-header:first-child) { padding-top: 0; }
