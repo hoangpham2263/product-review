@@ -18,6 +18,21 @@ export function toast(msg, isErr = false) {
   const d = document.createElement("div"); d.textContent = msg; if (isErr) d.className = "err"; box.append(d); setTimeout(() => d.remove(), 4000);
 }
 
+// ===== Kit helpers (copied from regen-image ui/js/ui.js: empty state, mm:ss, numbox + its one delegated click handler) =====
+export const empty = (iconName, text, action = "") => `<div class="hp-empty"><span class="chip tint-slate">${icon(iconName)}</span><p>${esc(text)}</p>${action}</div>`;
+export const mmss = (sec) => { const s = Math.max(0, Math.round(sec) || 0); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+
+// ---- numbox (kit, from Product Review): a number field with its own up / down buttons instead of the browser spinner. ONE pattern for every
+// number input (counts, slots, coordinates). <span class="numbox"><input class="input" type="number" …><span class="nbspin"><button class="up">
+// <button class="down"></span></span>; the buttons step the input (min / max / step respected) and fire input + change like typing does.
+export const numbox = ({ id = "", value = "", min, max, step, label = "", attrs = "", cls = "" } = {}) => `<span class="numbox${cls ? " " + cls : ""}"><input class="input" type="number" inputmode="numeric"${id ? ` id="${esc(id)}"` : ""} value="${esc(value)}"${min !== undefined ? ` min="${esc(min)}"` : ""}${max !== undefined ? ` max="${esc(max)}"` : ""}${step !== undefined ? ` step="${esc(step)}"` : ""}${label ? ` aria-label="${esc(label)}"` : ""}${attrs ? " " + attrs : ""}><span class="nbspin"><button type="button" class="up" tabindex="-1" aria-label="+1">${icon("chevronUp")}</button><button type="button" class="down" tabindex="-1" aria-label="-1">${icon("chevronDown")}</button></span></span>`;
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", (e) => {
+  const b = e.target.closest?.(".numbox .nbspin button"); if (!b || b.disabled) return;
+  const i = b.closest(".numbox").querySelector("input"); if (!i || i.disabled || i.readOnly) return;
+  if (b.classList.contains("up")) i.stepUp(); else i.stepDown();
+  i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
 // ===== Preview panel (same names as the kit's preview panel: .preview-panel .pp-head .pp-body .pp-media .pp-details .pp-dl .pp-actions; delete this block and its pr.css part when hp.css has it) =====
 // The ONE large preview of the app: an in-page panel that fills the page area it is opened in (here the session iframe under the shell's topbar, so never the menu) with a small gap.
 // Sticky header: title, Trước / n/N / Sau (when items.length > 1), Đóng. Body: the media column and the details column (each scrolls on its own from 64rem, stacked under it);

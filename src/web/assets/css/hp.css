@@ -8,6 +8,9 @@
   --gap-xs: 0.25rem; --gap-sm: 0.5rem; --gap-md: 0.75rem; --gap-lg: 1rem;
   /* ONE control height: every button (.btn of every size, .hc, the segmented control, toast and row actions) and every single-line field (input, select, one-line textarea, wrapped input) */
   --ctl-h: 2.25rem;
+  /* top bar height (68 / 60 from 64rem / 68 from 96rem, the reference shell); html[data-bar="compact"] = 48 at every width (Regen). The
+     page side padding (--page-px: 16 / 24 from 40rem / 32 from 96rem) lets a sticky page header bleed to the page edges. */
+  --bar-h: 68px; --page-px: 1rem;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
@@ -186,21 +189,20 @@ button:disabled, [role="button"][aria-disabled="true"], [role="menuitem"][data-d
 .brand-sub { display: block; margin-top: 0.125rem; font-size: 0.62rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.16em; }
 
 .main-col { min-width: 0; }
-.topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: 68px; padding: 0 1rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 90%, transparent); backdrop-filter: blur(24px); }
+.topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: var(--bar-h); padding: 0 1rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 90%, transparent); backdrop-filter: blur(24px); }
 .topbar .crumbs { flex: 1; min-width: 0; padding-right: 0.5rem; }
 .topbar .controls { margin-left: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gap-sm); flex: none; }
 .topbar .controls > * { flex: none; }
-.page { min-height: calc(100vh - 68px); min-width: 0; padding: 1rem 1rem calc(4rem + env(safe-area-inset-bottom)); }
+.page { min-height: calc(100vh - var(--bar-h)); min-width: 0; padding: 1rem 1rem calc(4rem + env(safe-area-inset-bottom)); }
 .stack { display: grid; gap: 1rem; align-content: start; }
 .stack > * { min-width: 0; }
 .desk-only { display: none; }
 /* ONE page container (hoangpham-local app-shell <main>): no max-width, 16px gutters, 24px from 640px, 32px from 1536px (2xl); blocks fill it. Defined once here; every page and the login use it. */
-@media (min-width: 40rem) { .topbar { padding: 0 1.5rem; } .page { padding: 1.5rem; } }
+@media (min-width: 40rem) { :root { --page-px: 1.5rem; } .topbar { padding: 0 1.5rem; } .page { padding: 1.5rem; } }
 @media (min-width: 64rem) {
+  :root { --bar-h: 60px; }
   .hp-sidebar { display: flex; }
   .main-col { padding-left: 16rem; transition: padding 200ms ease-out; }
-  .topbar { min-height: 60px; }
-  .page { min-height: calc(100vh - 60px); }
   .mob-only { display: none !important; }
   .desk-only { display: inline-flex; }
   html[data-nav="collapsed"] .hp-sidebar { width: 76px; padding-inline: 0.75rem; }
@@ -209,6 +211,9 @@ button:disabled, [role="button"][aria-disabled="true"], [role="menuitem"][data-d
   html[data-nav="collapsed"] .hp-sidebar .brandwrap { display: flex; justify-content: center; padding: 0; }
   html[data-nav="collapsed"] .nav-link { justify-content: center; padding: 0; }
 }
+/* KIT compact top bar: <html data-bar="compact"> = 48px at every width (border included; --ctl-h controls centred). Regen sets it (the
+   gateway shell and the app, so the bar is the same 48px through /s/<session>/ and directly). Beats the :root values above (specificity). */
+html[data-bar="compact"] { --bar-h: 48px; }
 /* mobile drawer (Sheet) */
 .scrim { position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 18%); backdrop-filter: blur(4px); }
 html.dark .scrim { background: rgb(0 0 0 / 55%); }
@@ -224,13 +229,16 @@ html[data-drawer="open"] .hp-sidebar nav { margin-top: 0; padding: 0.5rem 1.25re
 .crumbs a:hover { color: var(--foreground); }
 .crumbs .sep { color: color-mix(in srgb, var(--muted-foreground) 60%, transparent); }
 .crumbs [aria-current="page"] { font-weight: 500; }
+/* KIT: the root item (the tool name) is always muted grey, link or not, like every item before the current one */
+.crumbs li.root, .crumbs li.root > :is(a, span) { color: var(--muted-foreground); }
+.crumbs li.root > a:hover { color: var(--foreground); }
 .crumbs li:not(.sep) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* every item truncates (no overlap at 320 px); the current page shrinks last */
 .crumbs .sep { flex: none; }
 .crumbs li:last-child { flex-shrink: 0.25; }
 @media (width < 40rem) { .crumbs li.root, .crumbs li.root + .sep, .crumbs li:nth-last-child(n+4) { display: none; } } /* phones: the last two levels only */
 
 /* header controls (header-control.ts): --ctl-h (36px), rounded-md, 1px border, bg-card, soft tint, hover deepens */
-.hc { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: var(--ctl-h); min-width: var(--ctl-h); padding: 0; flex: none; border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.8); background: var(--card); color: var(--foreground); font: inherit; font-size: var(--fs-surface); font-weight: 400; transition: color, border-color, background-color var(--interaction-duration) var(--interaction-easing); }
+.hc { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: var(--ctl-h); min-width: var(--ctl-h); padding: 0; flex: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: var(--fs-surface); font-weight: 400; transition: color, border-color, background-color var(--interaction-duration) var(--interaction-easing); }
 .hc:hover { background: var(--muted); }
 .hc svg { width: 1rem; height: 1rem; }
 .hc.t-primary { border-color: color-mix(in srgb, var(--primary) 25%, transparent); background: color-mix(in srgb, var(--primary) 10%, transparent); background-image: var(--primary-gradient-soft); color: var(--primary); }
@@ -262,9 +270,17 @@ td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 .menu-head span { font-size: var(--fs-s); color: var(--muted-foreground); }
 
 /* ---- page frame (page-layout.tsx, system-ui.tsx) ---- */
-.page-header { display: flex; flex-direction: column; gap: 0.75rem; }
-.page-header h1 { font-size: var(--fs-page); line-height: 1.25; font-weight: 500; }
-@media (min-width: 40rem) { .page-header { flex-direction: row; align-items: center; justify-content: space-between; } }
+/* KIT page header (decision 2026-12-01, one style in the three tools): a solid band that sticks under the top bar (top: --topbar-h, the
+   measured bar) with ONE bottom border, bleeding to the page edges (--page-px) so content never shows beside it; title and buttons are
+   vertically centred on one control row (min-height --ctl-h, also for a title without buttons); the buttons wrap under the title on
+   narrow screens. Solid + border (Product Review), not translucent blur: borders-only states, and pictures scrolling under a blur read muddy.
+   Something sticky under it (a filter bar) uses top: calc(var(--topbar-h) + var(--ph-h)); --ph-h = the measured header (app.js; 0 when the
+   header is not sticky). Phones (< 40rem): the same band, NOT sticky (its buttons wrap to several rows and would hide the page). */
+.page-header { position: sticky; top: var(--topbar-h, 0px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-sm) var(--gap-md); min-width: 0; margin-inline: calc(-1 * var(--page-px)); padding: 0.625rem var(--page-px); border-bottom: 1px solid var(--border); background: var(--background); }
+.page-header > div:first-child { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: var(--ctl-h); }
+.page-header h1 { font-size: var(--fs-page); line-height: 1.25; font-weight: 500; overflow-wrap: anywhere; }
+.page-header .actions { margin-left: auto; }
+@media (width < 40rem) { .page-header { position: relative; top: auto; } }
 
 /* cards (card.tsx + SystemSectionCard): rounded-xl border bg-card, header row with border-b */
 .card { display: flex; min-width: 0; flex-direction: column; gap: 0; overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); background-clip: padding-box; color: var(--card-foreground); font-size: var(--fs); line-height: var(--lh); }
@@ -298,16 +314,18 @@ td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 @media (min-width: 64rem) { .cardgrid.c4 { grid-template-columns: repeat(4, 1fr); } }
 
 /* StatCards (stat-cards.tsx): gradient tile, label + icon chip, number text-lg medium */
+/* KIT tile heights (2026-12-01): 112px with a .foot row, 88px without (.no-foot) at every width. The label is at most two lines of 14px, so
+   its row is exactly the 28px icon chip whatever the label length or the frame width (no media query: in an iframe the viewport is the frame). */
 .stat { display: block; min-width: 0; min-height: 7rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background-clip: padding-box; background-image: linear-gradient(to bottom right, var(--card), var(--stat-tone)); }
 .stat .row1 { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
-.stat .lbl { min-height: 2rem; line-height: 1rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@media (min-width: 80rem) { .stat .lbl { min-height: 1rem; -webkit-line-clamp: 1; } }
+.stat .row1 { height: 1.75rem; }
+.stat .lbl { min-width: 0; line-height: 0.875rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .stat .chipi { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; flex: none; border-radius: var(--radius); background: color-mix(in srgb, var(--stat-chip) 20%, transparent); color: var(--stat-chip-ink); }
 html.dark .stat .chipi { background: color-mix(in srgb, var(--stat-chip) 30%, transparent); }
 .stat .chipi svg { width: 0.875rem; height: 0.875rem; }
 .stat .num { margin-top: 0.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.125rem; line-height: 1.75rem; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
 .stat.no-foot .foot { display: none; }
-.stat.no-foot { min-height: 0; } /* KIT (SA 27d1f4f / PR ec434c2): tiles without a footer row: no reserved empty strip under the number */
+.stat.no-foot { min-height: 5.5rem; } /* KIT: tiles without a footer row: 88px, no reserved empty strip under the number */
 /* KIT: empty parts take no flex/grid gap or margin: status lines without text, action areas whose buttons are all hidden */
 .meta:empty { display: none; }
 .card-actions:not(:has(> :not([hidden]))), .row-actions:not(:has(> :not([hidden]))), .page-header .actions:not(:has(> :not([hidden]))), .iv-acts:not(:has(> :not([hidden]))), .side:not(:has(> :not([hidden]))) { display: none; }
@@ -321,19 +339,22 @@ html.dark .stat .chipi { background: color-mix(in srgb, var(--stat-chip) 30%, tr
 html.dark .stat { background-image: linear-gradient(to bottom right, var(--card), color-mix(in srgb, var(--stat-chip) 28%, transparent)); }
 
 /* ---- buttons (button.tsx): data-variant / data-size on Basecoat's .btn ---- */
-.btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 0.5rem; height: var(--ctl-h); padding: 0 0.75rem; border: 0 solid transparent; border-radius: var(--radius-lg, 0.5rem); font: inherit; font-size: var(--fs); font-weight: 400; line-height: var(--lh); white-space: nowrap; text-decoration: none; transition: color, background-color, border-color 150ms ease-out; background: var(--primary); background-image: var(--primary-gradient); color: var(--primary-foreground); }
+/* KIT decision 2026-12-01: a bare .btn (no data-variant) is OUTLINE (1px border, background fill): the most common button in the three
+   tools, and what Product Review / Social Autopilot already overrode it to. The filled primary is always explicit: data-variant="primary"
+   ("default" = the same, kept for older markup). One radius (--radius, 10px) and one height (--ctl-h) for every size. */
+.btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 0.5rem; height: var(--ctl-h); padding: 0 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: var(--fs); font-weight: 400; line-height: var(--lh); white-space: nowrap; text-decoration: none; transition: color, background-color, border-color 150ms ease-out; background: var(--background); background-image: none; color: var(--foreground); }
 .btn svg { width: 1rem; height: 1rem; flex: none; }
-.btn:hover { filter: brightness(0.98); }
-/* sizes change padding, radius and type only: the height is --ctl-h for every size (icon sizes are --ctl-h squares) */
-.btn[data-size="sm"] { height: var(--ctl-h); padding: 0 0.75rem; border-radius: calc(var(--radius) * 0.8); font-size: var(--fs); }
-.btn[data-size="xs"] { height: var(--ctl-h); padding: 0 0.625rem; border-radius: calc(var(--radius) * 0.8); font-size: var(--fs-s); }
-.btn[data-size="icon"] { width: var(--ctl-h); padding: 0; }
-.btn[data-size="icon-sm"] { width: var(--ctl-h); padding: 0; border-radius: calc(var(--radius) * 0.8); height: var(--ctl-h); }
-.btn[data-variant="outline"], .btn[data-variant="destructive"], .btn[data-variant="soft"], .btn[data-variant="success"], .btn[aria-pressed="true"] { border-width: 1px; }
+.btn:hover { background: var(--muted); }
+.btn:is([data-variant="primary"], [data-variant="default"]) { border-width: 0; background: var(--primary); background-image: var(--primary-gradient); color: var(--primary-foreground); }
+.btn:is([data-variant="primary"], [data-variant="default"]):hover { background: var(--primary); background-image: var(--primary-gradient); filter: brightness(0.98); }
+/* sizes change padding and type only: the height is --ctl-h and the radius --radius for every size (icon sizes are --ctl-h squares) */
+.btn[data-size="sm"] { padding: 0 0.75rem; font-size: var(--fs); }
+.btn[data-size="xs"] { padding: 0 0.625rem; font-size: var(--fs-s); }
+.btn[data-size="icon"], .btn[data-size="icon-sm"] { width: var(--ctl-h); padding: 0; }
 .btn[data-variant="outline"] { border-color: var(--border); background: var(--background); background-image: none; color: var(--foreground); }
 .btn[data-variant="outline"]:hover { background: var(--muted); filter: none; }
-.btn[data-variant="secondary"] { background: var(--secondary); background-image: none; color: var(--secondary-foreground); }
-.btn[data-variant="ghost"] { background: transparent; background-image: none; color: var(--foreground); }
+.btn[data-variant="secondary"] { border-width: 0; background: var(--secondary); background-image: none; color: var(--secondary-foreground); }
+.btn[data-variant="ghost"] { border-width: 0; background: transparent; background-image: none; color: var(--foreground); }
 .btn[data-variant="ghost"]:hover { background: var(--muted); filter: none; }
 .btn[data-variant="destructive"] { border-color: color-mix(in srgb, var(--destructive) 20%, transparent); background: color-mix(in srgb, var(--destructive) 10%, transparent); background-image: none; color: var(--destructive); }
 .btn[data-variant="destructive"]:hover { background: color-mix(in srgb, var(--destructive) 20%, transparent); filter: none; }
@@ -344,6 +365,11 @@ html.dark .stat { background-image: linear-gradient(to bottom right, var(--card)
 /* selected toggle (segmented / pressed): soft primary tint, thin tinted border */
 .btn[aria-pressed="true"] { border-color: color-mix(in srgb, var(--primary) 30%, transparent); background: color-mix(in srgb, var(--primary) 10%, transparent); background-image: var(--primary-gradient-soft); color: var(--primary); }
 .btn:disabled { opacity: 0.5; pointer-events: none; filter: none; }
+/* KIT: ONE disabled look = opacity 0.5 (buttons, header controls, fields, switches, checkboxes, run-locked controls). A wrapped field fades
+   as a whole (the wrapper), never twice. */
+:is(input, select, textarea):disabled, .run-locked { opacity: 0.5; }
+:is(.input-wrap, .pw-wrap, .numbox):has(:disabled) { opacity: 0.5; }
+:is(.input-wrap, .pw-wrap, .numbox) :is(input, select, button):disabled { opacity: 1; }
 /* a disabled button that says why (title) keeps its tooltip: the pointer reaches it, nothing else changes */
 .btn:disabled[title] { pointer-events: auto; cursor: not-allowed; }
 .btn:disabled[title]:hover { filter: none; }
@@ -387,9 +413,11 @@ html.dark .status-text[data-state="ok"] { color: var(--emerald-600); } html.dark
 .dots { display: inline-flex; align-items: center; gap: 0.375rem; }
 
 /* ---- forms (input.tsx / select.tsx) ---- */
-/* Input: --ctl-h (36px), px-3, rounded-lg, bg-background, border-input. Select: --ctl-h, rounded-md, bg-card, border-input, text-xs fixed. Textarea: min-h-32, rounded-xl, px-4 py-3. */
+/* Input and select: --ctl-h (36px), px-3, radius 10, bg-background, border-input (a select is an input, 2026-12-01). Textarea: min-h-32, rounded-xl, px-4 py-3. */
 .input { height: var(--ctl-h); width: 100%; min-width: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); background-clip: padding-box; color: var(--foreground); font: inherit; font-size: var(--fs); line-height: var(--lh); }
-select.select { height: var(--ctl-h); width: 100%; min-width: 0; padding: 0 1.75rem 0 0.625rem; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background-color: var(--card); background-clip: padding-box; color: var(--foreground); font: inherit; font-size: 0.75rem; line-height: 1rem; }
+/* KIT: a select IS an input (2026-12-01): same height, radius (--radius), border, fill, type and left padding as .input; the right padding
+   leaves room for the chevron */
+select.select { height: var(--ctl-h); width: 100%; min-width: 0; padding: 0 2rem 0 0.75rem; border: 1px solid var(--input); border-radius: var(--radius); background-color: var(--background); background-clip: padding-box; color: var(--foreground); font: inherit; font-size: var(--fs); line-height: var(--lh); }
 select.select:hover { background-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 select.select:open { border-color: var(--ring); }
 textarea.textarea { display: block; min-height: 8rem; width: 100%; min-width: 0; padding: 0.75rem 1rem; border: 1px solid var(--input); border-radius: calc(var(--radius) * 1.4); background: var(--background); background-clip: padding-box; color: var(--foreground); font: inherit; font-size: var(--fs); line-height: var(--lh); resize: vertical; }
@@ -398,6 +426,20 @@ textarea.textarea[rows="1"] { height: var(--ctl-h); min-height: var(--ctl-h); pa
 .input::placeholder, textarea.textarea::placeholder { color: var(--muted-foreground); }
 .field-label { display: block; margin-bottom: 0.5rem; font-size: var(--fs-s); font-weight: 400; }
 @media (min-width: 40rem) { select.select.w-48 { width: 12rem; } select.select.w-80 { width: 20rem; } }
+/* KIT numbox (from Product Review, 2026-12-01): ONE number field = the input + its own up / down column (no browser spinner); the WRAPPER is
+   the field (border --input, radius --radius, --ctl-h, ring on focus-within), the inner input and buttons have no border. ui.js numbox() writes
+   it; Product Review's div.numbox > input + div.nbspin > button.up / .down is the same markup. Default width 6rem; .numbox.wide fills. */
+.numbox { display: inline-flex; align-items: stretch; flex: none; width: 6rem; max-width: 100%; height: var(--ctl-h); border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); background-clip: padding-box; overflow: hidden; }
+.numbox.wide { width: 100%; }
+.numbox:focus-within { border-color: var(--ring); }
+.numbox > input, .numbox > input:is(:focus, :focus-visible) { flex: 1; width: 100%; min-width: 0; height: 100% !important; min-height: 0 !important; margin: 0; padding: 0 0.25rem 0 0.75rem; border: 0 !important; border-radius: 0; background: transparent !important; color: var(--foreground); font: inherit; font-size: var(--fs); text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.numbox > input::-webkit-inner-spin-button, .numbox > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.numbox .nbspin { display: grid; grid-template-rows: 1fr 1fr; flex: none; width: 1.25rem; border-left: 1px solid var(--border); }
+.numbox .nbspin button { display: grid; place-items: center; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted-foreground); }
+.numbox .nbspin button + button { border-top: 1px solid var(--border); }
+.numbox .nbspin button svg { width: 0.75rem; height: 0.75rem; }
+.numbox .nbspin button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
+.numbox.disabled { opacity: 0.5; }
 
 /* KIT: bordered card rows that are not a table (thumbnail + text + actions): <ul class="row-list"><li class="row-card"><img class="thumb"><div class="body"><div class="title">…</div><div class="sub">…</div></div><div class="acts">buttons</div></li></ul> */
 .row-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
@@ -414,8 +456,14 @@ textarea.textarea[rows="1"] { height: var(--ctl-h); min-height: var(--ctl-h); pa
 table.table { width: 100%; border-collapse: collapse; font-size: 0.75rem; line-height: 1.3333; caption-side: bottom; }
 @media (min-width: 64rem) { table.table { font-size: 0.6875rem; } }
 @media (min-width: 96rem) { table.table { font-size: 0.75rem; } }
-table.table thead { background: color-mix(in srgb, var(--primary) 6%, transparent); }
-table.table th { height: 2.25rem; padding: 0 1rem; text-align: left; vertical-align: middle; font-size: var(--fs-s); font-weight: 500; white-space: nowrap; color: var(--foreground); }
+/* KIT tables (decision 2026-12-01, ONE style in the three tools): the reference head tint (primary 6%, painted OPAQUE on the th so a sticky
+   head never shows rows through it), 36px head, rows split by one border. Where it sits:
+   - the whole body of a card: <section class="flush"><div class="tablewrap"><table class="table">: the CARD is the border (no second box);
+   - inside a padded card body or next to other content: <div class="tablewrap box"> = its own 1px border, --radius, and a scroll box
+     (max-height) whose head sticks while the rows scroll (Product Review's project table). */
+table.table th { height: 2.25rem; padding: 0 1rem; text-align: left; vertical-align: middle; font-size: var(--fs-s); font-weight: 500; white-space: nowrap; color: var(--foreground); background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
+.tablewrap.box { max-height: min(60vh, 32rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); background-clip: padding-box; }
+.tablewrap.box table.table th { position: sticky; top: 0; z-index: 1; }
 table.table td { white-space: normal; padding: 0.75rem 1rem; font-size: inherit; text-align: left; vertical-align: middle; color: var(--foreground); overflow-wrap: break-word; } /* break-word (not anywhere): words stay whole when the table is narrow; the .tablewrap scrolls instead */
 table.table tbody tr { border-bottom: 1px solid var(--border); transition: background-color 150ms; }
 table.table tbody tr:last-child { border-bottom: 0; }
@@ -485,7 +533,7 @@ pre.code { display: block; padding: 0.75rem; border-radius: 0.5rem; overflow: au
 .opts .lbl { color: var(--muted-foreground); }
 
 .split { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 80rem) { .split { grid-template-columns: minmax(0, 1fr) 22rem; } .split > aside { position: sticky; top: 4.5rem; } }
+@media (min-width: 80rem) { .split { grid-template-columns: minmax(0, 1fr) 22rem; } .split > aside { position: sticky; top: calc(var(--topbar-h, 0px) + var(--ph-h, 0px) + 1rem); } }
 .split > * { min-width: 0; }
 .rules h4 { margin: 0.75rem 0 0.25rem; font-size: var(--fs); font-weight: 500; }
 .rules h4:first-child { margin-top: 0; }
@@ -527,7 +575,7 @@ html.dark .dialog-overlay { background: rgb(0 0 0 / 60%); }
 .err-text { color: var(--destructive); }
 
 /* native select gets the Basecoat chevron */
-select.select { appearance: none; background-image: var(--chevron-down-icon); background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 1rem; }
+select.select { appearance: none; background-image: var(--chevron-down-icon); background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1rem; }
 @media (width < 64rem) { .desk-only { display: none !important; } }
 .rules ul { list-style: disc; } .rules ol { list-style: decimal; }
 
@@ -549,7 +597,7 @@ select.select { appearance: none; background-image: var(--chevron-down-icon); ba
 .checks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.5rem 0; font-size: var(--fs-s); }
 .checks label { display: inline-flex; align-items: center; gap: 0.375rem; }
 
-@media (min-width: 96rem) { .topbar { min-height: 68px; padding: 0 2rem; } .page { min-height: calc(100vh - 68px); padding: 2rem; } .hp-sidebar { width: 18rem; padding: 1.5rem 1.25rem; } .hp-sidebar nav { margin-top: 2.25rem; } .nav-link { min-height: 2.5rem; } .nav-icon { width: 17px; height: 17px; } .nav-label { font-size: 11px; } .main-col { padding-left: 18rem; } html[data-nav="collapsed"] .hp-sidebar { width: 76px; padding: 1.5rem 0.75rem; } html[data-nav="collapsed"] .main-col { padding-left: 76px; } }
+@media (min-width: 96rem) { :root { --bar-h: 68px; --page-px: 2rem; } .topbar { padding: 0 2rem; } .page { padding: 2rem; } .hp-sidebar { width: 18rem; padding: 1.5rem 1.25rem; } .hp-sidebar nav { margin-top: 2.25rem; } .nav-link { min-height: 2.5rem; } .nav-icon { width: 17px; height: 17px; } .nav-label { font-size: 11px; } .main-col { padding-left: 18rem; } html[data-nav="collapsed"] .hp-sidebar { width: 76px; padding: 1.5rem 0.75rem; } html[data-nav="collapsed"] .main-col { padding-left: 76px; } }
 
 /* ---- login: one compact centred card (the only narrow container in the app); controls are --ctl-h like everywhere ---- */
 .login-wrap { display: grid; min-height: 100vh; place-items: center; padding: 1rem; background: var(--background); }
@@ -613,7 +661,7 @@ html.dark .ai-chip[data-state="ready"] { color: var(--emerald-600); }
 @media (prefers-reduced-motion: reduce) { .ic-spin { animation-duration: 3s; } }
 #aijobs .aj-n { font-size: var(--fs-s); }
 @media (max-width: 520px) { .hc { position: relative; } #aijobs .aj-n { display: grid; place-items: center; position: absolute; top: -6px; right: -6px; min-width: 1rem; height: 1rem; padding: 0 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--primary); font-size: 10px; line-height: 1; } }
-.aj-wrap { position: sticky; top: var(--topbar-h, 60px); height: 0; z-index: 25; }
+.aj-wrap { position: sticky; top: var(--topbar-h, var(--bar-h)); height: 0; z-index: 25; }
 .aj-panel { position: absolute; top: var(--gap-sm); right: var(--gap-lg); display: grid; gap: var(--gap-sm); width: min(30rem, calc(100% - 2 * var(--gap-lg))); max-height: calc(100dvh - var(--topbar-h, 60px) - 1.5rem); overflow: auto; padding: var(--gap-md); border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--popover-foreground); }
 .aj-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--gap-sm); font-size: var(--fs-s); }
 .aj-head b { font-size: var(--fs); font-weight: 500; }
@@ -633,8 +681,20 @@ html.dark .ai-chip[data-state="ready"] { color: var(--emerald-600); }
 @media (min-width: 40rem) { .cardgrid.c6 { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 64rem) { .cardgrid.c5 { grid-template-columns: repeat(5, 1fr); } }
 @media (min-width: 80rem) { .cardgrid.c6 { grid-template-columns: repeat(6, 1fr); } }
-.segbar { display: flex; gap: 2px; height: 0.625rem; border-radius: 999px; overflow: hidden; background: var(--muted); }
-.segbar > span { min-width: 4px; }
+/* KIT progress (2026-12-01, ONE bar in the three tools; replaces Regen .segbar, Product Review .progress and Social Autopilot .ar-track):
+   <div class="progress [done|warn|fail|marquee]" role="progressbar" aria-valuenow=".." aria-valuemax=".."><span style="width:40%"></span></div>
+   8px, 1px border, muted track, primary fill (emerald done, amber warn, red fail); .marquee = indeterminate (a sliding 22% fill).
+   .progress.seg = several parts side by side, 2px apart, each part sized by its own style (flex: n) and coloured by its class (Regen dashboard). */
+.progress { display: flex; height: 0.5rem; min-width: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); background-clip: padding-box; overflow: hidden; }
+.progress > span { display: block; flex: none; height: 100%; width: 0; background: var(--primary); transition: width 200ms; }
+.progress.done > span { background: var(--emerald-600); }
+.progress.warn > span { background: var(--amber-600); }
+.progress.fail > span { background: var(--destructive); }
+.progress.marquee > span { width: 22%; animation: hp-progress-marquee 2.2s linear infinite; transition: none; }
+@keyframes hp-progress-marquee { from { transform: translateX(-100%); } to { transform: translateX(460%); } }
+@media (prefers-reduced-motion: reduce) { .progress.marquee > span { animation: none; width: 100%; opacity: 0.45; } }
+.progress.seg { gap: 2px; }
+.progress.seg > span { flex: 0 1 auto; width: auto; min-width: 4px; transition: none; }
 .seg-approved { background: var(--emerald-500); } .seg-logo { background: var(--primary); } .seg-bg { background: var(--amber-500); } .seg-none { background: var(--border); }
 .seglegend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm) var(--gap-lg); margin-top: var(--gap-md); font-size: var(--fs-s); color: var(--muted-foreground); }
 .seglegend .dots { display: inline-flex; align-items: center; gap: var(--gap-xs); }
@@ -662,18 +722,25 @@ html.dark .ai-chip[data-state="ready"] { color: var(--emerald-600); }
 .snav-tabs a[aria-current="page"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 500; }
 .snav-tabs a:focus-visible { border-bottom-color: var(--ring); color: var(--foreground); }
 .snav-acts { display: contents; }
-/* desktop: the page tabs keep their width; the run chip (ellipsis) gives way instead */
-@media (min-width: 64rem) { html.embedded .snav-tabs { flex: 0 0 auto; } html.embedded .topbar .controls { flex: 1 1 auto; min-width: 0; justify-content: flex-end; } html.embedded .topbar .controls > .run-chip { flex: 0 1 auto; } }
+.snav-more { display: none; }
+/* desktop: tabs left, the session actions right on the same 48px row (the run chip is in the shell's top bar) */
+@media (min-width: 64rem) { html.embedded .snav-tabs { flex: 0 0 auto; } html.embedded .topbar .controls { flex: 1 1 auto; min-width: 0; justify-content: flex-end; } }
+/* under 64rem: still ONE row (no half-empty second row): the tabs scroll sideways, the actions sit behind "…" (.snav-more) as a small
+   popover list with their labels; it closes on a choice, a click outside or Esc (app.js) */
 @media (width < 64rem) {
-  html.embedded .topbar { flex-wrap: wrap; padding: 0; }
-  html.embedded .snav-tabs { flex-basis: 100%; height: 2.75rem; padding: 0 1rem; border-bottom: 1px solid var(--border); }
-  html.embedded .topbar .controls { width: 100%; min-height: 2.75rem; margin-left: 0; padding: 0 1rem; justify-content: flex-end; }
-  html.embedded .topbar .controls > .run-chip { margin-right: auto; }
+  html.embedded .topbar { flex-wrap: nowrap; }
+  html.embedded .snav-tabs { flex: 1 1 auto; min-width: 0; }
+  html.embedded .topbar .controls { position: relative; margin-left: var(--gap-sm); }
+  html.embedded .snav-more { display: inline-flex; }
+  html.embedded .snav-acts { display: none; position: absolute; top: calc(100% + 0.375rem); right: 0; z-index: 40; flex-direction: column; align-items: stretch; gap: var(--gap-xs); min-width: 12rem; padding: 0.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--popover-foreground); }
+  html.embedded .topbar[data-acts="open"] .snav-acts:not(:empty) { display: flex; }
+  html.embedded .snav-acts .hc.has-text { width: auto; padding: 0 0.75rem; justify-content: flex-start; }
+  html.embedded .snav-acts .hc.has-text .lbl { display: inline; }
 }
 
 /* ---- Collections list + Products (kit): a sticky bar right under the topbar (filters with counts left, view toggles / search right),
    approved tick on a card picture, two-line clamp in table cells, stat cards as links ---- */
-.coll-bar { position: sticky; top: var(--topbar-h, 0px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-sm); margin: calc(-1 * var(--gap-sm)) 0; padding: var(--gap-sm) 0; background: var(--background); }
+.coll-bar { position: sticky; top: calc(var(--topbar-h, 0px) + var(--ph-h, 0px)); z-index: 19; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-sm); margin: calc(-1 * var(--gap-sm)) 0; padding: var(--gap-sm) 0; background: var(--background); }
 .coll-bar .coll-views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
 .segmented .count { margin-left: 0.125rem; color: var(--muted-foreground); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .segmented button[aria-pressed="true"] .count { color: inherit; }
