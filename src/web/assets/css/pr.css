@@ -386,3 +386,11 @@ table.usage .warn { color: var(--amber-700); }
 .pic:not(:has(img[complete])) { background: linear-gradient(90deg, var(--muted) 0%, color-mix(in srgb, var(--muted) 70%, var(--background)) 50%, var(--muted) 100%); background-size: 200% 100%; animation: pr-shimmer 1.4s ease-in-out infinite; }
 @keyframes pr-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .pic:not(:has(img[complete])) { animation: none; } }
+
+.modellist { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 1rem; font-size: var(--fs); }
+.modellist .mk { color: var(--muted-foreground); }
+.modellist .mv { overflow-wrap: anywhere; }
+
+/* Borders: the kit's light-theme line (oklch 0.92) nearly vanishes on white; a little darker so cards, tables and fields keep their edge. Dark theme keeps the kit values. */
+:root { --border: oklch(0.86 0.006 286.32); --input: oklch(0.82 0.006 286.32); }
+.card, .qrow, .tablewrap, .segmented, input, select, textarea { border-width: 1px; }

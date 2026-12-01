@@ -1,6 +1,6 @@
 // Cấu hình page (setup.html). One card per section, in the order a person works through them:
 //   browser  Trình duyệt và tài khoản Flow    ai  AI và model (+ tài khoản AI, setup-status.js)    run  Chạy    more  Khác (collapsed; usage + network, setup-status.js / setup-net.js)
-// Every row = a plain label, ONE help line, the control and its state ("Đã lưu" / the result) next to it; a choice with consequences gets a sentence under the help.
+// Every row = a plain label, the control and its state ("Đã lưu" / the result) next to it. No descriptions; only the short reason a control is locked.
 // Everything saves on change through the same endpoints as before (/api/run-settings, /api/flow-browser, /api/config/ai ...). ?sec=<section> keeps the place; ?back= is the page to return to.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -20,7 +20,7 @@
     const r = el("div", "srow"), lab = el("div", "lab"), ctl = el("div", "ctl");
     const mean = el("small", "mean"), why = el("small", "mean"), cur = el("span", "status-text"), st = el("span", "status-text");
     mean.hidden = why.hidden = cur.hidden = st.hidden = true; st.setAttribute("role", "status");
-    lab.append(el("b", "", label), ...(help ? [el("small", "", help)] : []), mean, why);
+    lab.append(el("b", "", label), why); // no help line, no consequence sentence: the label and the control say it
     ctl.append(...controls, cur, st);
     r.append(lab, ctl);
     r.controls = controls;

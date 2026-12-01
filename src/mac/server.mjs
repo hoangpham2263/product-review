@@ -1000,7 +1000,6 @@ async function handle(req, res) {
         // the two separate pairs of the Dự án popup: Thêm vào hàng chờ (count 1-200, scenes 1-4) and Chuẩn bị trước (count 0-500, 0 = all; scenes 1-4)
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
         for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["projectThreads", 1, 4], ["scanThreads", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
-        if (typeof given.prepRetrySkipped === "boolean") cur.prepRetrySkipped = given.prepRetrySkipped;
         // what the person picked in the Dự án / Quét web popups, per window: the project, its category, the scan link / max / project
         if (typeof given.lastProject === "string" && (given.lastProject === "" || /^[a-z0-9][a-z0-9-]{1,60}$/.test(given.lastProject))) cur.lastProject = given.lastProject;
         if (typeof given.lastCategory === "string" && given.lastCategory.length <= 120) cur.lastCategory = given.lastCategory.replace(/[\r\n]+/g, " ");
@@ -1156,17 +1155,17 @@ async function handle(req, res) {
     const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
     const limit = Math.min(500, Math.max(0, Math.round(Number(given.limit)) || 0));
     if (given.random) {
-      const rp = await runScan(["scene-auto", "-Mode", "prep", "-Project", id, "-SceneCount", String(scenes), ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category }), ...(given.retry_skipped ? ["-RetrySkipped"] : [])], 900000);
+      const rp = await runScan(["scene-auto", "-Mode", "prep", "-Project", id, "-SceneCount", String(scenes), ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category })], 900000);
       if (!rp.ok) return send(res, 500, { error: rp.error || "Chưa bốc ngẫu nhiên được." });
       const n = Number(rp.done) || 0, left = Number(rp.left_out) || 0;
       return send(res, 200, { ok: true, finished: true, message: "Đã chuẩn bị " + n + " sản phẩm bốc ngẫu nhiên" + (left ? ", " + left + " chưa có ảnh phù hợp" : "") + "." });
     }
     if (light.isActive()) return send(res, 409, { error: lightBusyText("Đã có một lượt chuẩn bị / thêm hàng chờ đang chạy. Chờ xong hoặc bấm Dừng.") });
-    const options = `category: ${category ? `"${category}"` : "(all categories)"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}; retry skipped (no-fit) products: ${given.retry_skipped ? "T" : "F"}`;
+    const options = `category: ${category ? `"${category}"` : "(all categories)"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}`;
     let urls = null;
     const threads = clampThreads(given.threads, savedThreads());
     {
-      const todo = await runScan(["prep-todo", "-Project", id, ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category }), ...(given.retry_skipped ? ["-RetrySkipped"] : [])], 120000);
+      const todo = await runScan(["prep-todo", "-Project", id, ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category })], 120000);
       if (todo.ok) urls = (todo.products || []).map((x) => x.url);
     }
     prepMeta = { project: id, startedMs: Date.now(), total: urls ? urls.length : 0 };

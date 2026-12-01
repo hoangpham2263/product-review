@@ -22,8 +22,7 @@ param(
     [string]$Site = '', [int]$Max = 20, [string]$Run = '', [string]$Scan = '', [string]$Project = '', [string]$Id = '',
     [string]$Url = '', [string]$Title = '', [string]$Collection = '', [string]$CollectionUrl = '', [string]$ImageUrl = '', [string]$ImageFile = '', [string]$File = '',
     [int]$Count = -1, [string]$Rating = '', [string]$Source = '', [int]$Limit = 0,
-    [string]$Group = '', [string]$Category = '', [string]$SceneNames = '', [int]$SceneCount = 0, [switch]$AllowReuse, [switch]$Prefetch, [switch]$Skip, [string]$Reason = '', [switch]$TopUp, [switch]$RetrySkipped,
-    [string]$Shard = '', [string]$OnlyFile = '', [switch]$DryRun, [string]$Fits = '', [string]$Seed = '', [string]$Mode = '', [int]$Draw = 1, [string]$Setting = '', [int]$Cols = 4, [string]$Out = '', [switch]$Grouped, [switch]$Sheet, [string]$Files = '', [string]$Names = '',
+    [string]$Group = '', [string]$Category = '', [string]$SceneNames = '', [int]$SceneCount = 0, [switch]$AllowReuse, [switch]$Prefetch, [switch]$Skip, [string]$Reason = '', [switch]$TopUp, [string]$Shard = '', [string]$OnlyFile = '', [switch]$DryRun, [string]$Fits = '', [string]$Seed = '', [string]$Mode = '', [int]$Draw = 1, [string]$Setting = '', [int]$Cols = 4, [string]$Out = '', [switch]$Grouped, [switch]$Sheet, [string]$Files = '', [string]$Names = '',
     [Parameter(ValueFromRemainingArguments = $true)]$Rest
 )
 
@@ -890,11 +889,11 @@ switch ($Command) {
         }
         'prep-todo' {
             # The products still to prepare: the project's rows (same filters as queue-todo), not queued, with no row in prepared.csv yet; -Limit caps it.
-            # -RetrySkipped also lists the products whose row is skipped:no-fit (prep-add then replaces that row); ready / consumed rows are never listed.
+            # A product whose row is skipped:no-fit is listed again (prep-add then replaces that row); ready / consumed rows are never listed. Order: fewest reviews first.
             $dir = Get-ScanDir $ProjectId
             $queued = Get-QueuedKeys
             $have = New-Object System.Collections.Generic.HashSet[string]
-            foreach ($pr in @(Read-PreparedRows $dir)) { if ($RetrySkipped -and ([string]$pr.status).StartsWith('skipped')) { continue }; [void]$have.Add((Get-ScanUrlKey $pr.product_url)) }
+            foreach ($pr in @(Read-PreparedRows $dir)) { if (([string]$pr.status).StartsWith('skipped')) { continue }; [void]$have.Add((Get-ScanUrlKey $pr.product_url)) }
             $todo = @(Get-ProjectCandidates $dir | Where-Object { -not $queued.Contains((Get-ScanUrlKey $_.product_url)) -and -not $have.Contains((Get-ScanUrlKey $_.product_url)) })
             $todo = @(Select-OnlyFile $todo { param($r) $r.product_url })
             if ($Limit -gt 0) { $todo = @($todo | Select-Object -First $Limit) }
@@ -1207,7 +1206,7 @@ switch ($Command) {
             $haveRow = @{}; foreach ($pr in @(Read-PreparedRows $dir)) { $haveRow[(Get-ScanUrlKey $pr.product_url)] = $pr }
             $todo = @(Get-ProjectCandidates $dir | Where-Object {
                     $k = Get-ScanUrlKey $_.product_url
-                    -not $queued.Contains($k) -and $(if ($Mode -eq 'prep') { -not $haveRow.ContainsKey($k) -or ($RetrySkipped -and ([string]$haveRow[$k].status).StartsWith('skipped')) } else { -not $haveRow.ContainsKey($k) -or $haveRow[$k].status -ne 'ready' })
+                    -not $queued.Contains($k) -and $(if ($Mode -eq 'prep') { -not $haveRow.ContainsKey($k) -or ([string]$haveRow[$k].status).StartsWith('skipped') } else { -not $haveRow.ContainsKey($k) -or $haveRow[$k].status -ne 'ready' })
                 })
             $todo = @(Select-OnlyFile $todo { param($r) $r.product_url })
             if ($Limit -gt 0) { $todo = @($todo | Select-Object -First $Limit) }

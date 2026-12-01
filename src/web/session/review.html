@@ -21,17 +21,14 @@
 </head>
 <body>
 <main class="page stack rv-page">
-  <section class="page-header"><div><h1>Duyệt kết quả</h1></div><div class="actions"><button class="btn back" type="button" data-variant="outline" data-size="sm">Quay lại</button></div></section>
+  <section class="page-header rv-bar"><div><h1>Duyệt kết quả</h1></div><nav class="segmented" id="filters" aria-label="Lọc đánh giá"></nav><div class="actions"><button class="btn back" type="button" data-variant="outline" data-size="sm">Quay lại</button></div></section>
   <div class="rv-layout">
     <aside class="rv-runs card" aria-label="Các lần chạy">
       <header><h2>Lần chạy</h2><div class="card-actions"><button class="btn pick-all" type="button" data-variant="outline" data-size="sm">Chọn hết</button><button class="btn pick-none" type="button" data-variant="outline" data-size="sm">Bỏ chọn</button></div></header>
       <section class="flush rv-runlist" id="runs"></section>
     </aside>
     <div class="rv-main">
-      <div class="rv-filter">
-        <nav class="segmented" id="filters" aria-label="Lọc đánh giá"></nav>
-        <p class="rv-hint" id="hint"></p>
-      </div>
+      <p class="rv-hint" id="hint"></p>
       <div class="rv-grid" id="grid"></div>
       <p class="rv-empty" id="empty" hidden></p>
     </div>
