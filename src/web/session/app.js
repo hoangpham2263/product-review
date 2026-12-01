@@ -368,7 +368,8 @@ function buildMain() {
   cardLog.append(logHead, logBody);
 
   const project = buildProjectCard(); ui.loadProject = project.load;
-  c.append(head, sync, stats, cardList, project.card, cardRun, cardLog);
+  // Chạy and Tiến trình side by side on a wide screen (two equal halves, same height), stacked on a narrow one.
+  c.append(head, sync, stats, cardList, project.card, gridOf("runsplit", cardRun, cardLog));
 }
 
 // ----- log: clean view + raw details, and the result line -----

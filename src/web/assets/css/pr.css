@@ -316,3 +316,7 @@ table.usage .warn { color: var(--amber-700); }
 @media (min-width: 64rem) { .projsplit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .projsplit > .projcol:first-child { grid-template-rows: auto minmax(0, 1fr); } .projsplit .ptable { max-height: none; contain: size; min-height: 14rem; } }
 
 .projcol > .row:first-child { min-height: 2.5rem; align-items: center; flex-wrap: nowrap; }
+
+.runsplit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: stretch; }
+.runsplit > .card { margin: 0; }
+@media (min-width: 64rem) { .runsplit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
