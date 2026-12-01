@@ -1,16 +1,12 @@
 // Cấu hình page (setup.html). One card per section, in the order a person works through them:
 //   browser  Trình duyệt và tài khoản Flow    ai  AI và model (+ tài khoản AI, setup-status.js)    run  Chạy    more  Khác (collapsed; usage + network, setup-status.js / setup-net.js)
 // Every row = a plain label, the control and its state ("Đã lưu" / the result) next to it. No descriptions; only the short reason a control is locked.
-// Everything saves on change through the same endpoints as before (/api/run-settings, /api/flow-browser, /api/config/ai ...). ?sec=<section> keeps the place; ?back= is the page to return to.
+// Everything saves on change through the same endpoints as before (/api/run-settings, /api/flow-browser, /api/config/ai ...). ?sec=<section> keeps the place;
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const post = (path, data) => fetch(path, { method: "POST", body: data ? JSON.stringify(data) : undefined }).then((r) => r.json()).catch(() => ({ error: "Không kết nối được." }));
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
   const params = new URLSearchParams(location.search);
-  const back = params.get("back");
-  const backUrl = back && back.startsWith("/") && !back.startsWith("//") ? back : ((window.PR && PR.base) || "") + "/";
-  $(".back").onclick = () => { location.href = backUrl; };
-  $(".back").insertAdjacentHTML("afterbegin", window.PRI("arrowLeft"));
   fetch("/api/root").then((r) => r.json()).then((r) => { if (r.version) document.title = `Cấu hình ${r.version}`; }).catch(() => {});
 
   // ----- one setting row -----

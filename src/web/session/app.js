@@ -61,16 +61,6 @@ const button = (text, primary = false) => {
   return b;
 };
 const small = (b) => { b.dataset.size = "sm"; return b; };
-// Header control of the kit (hp.css .hc.has-text): icon + label; the label hides at <= 520px (the button is then a 32px square), so aria-label keeps the name.
-const hcButton = (iconName, text, toneCls = "") => {
-  const b = el("button", ("hc has-text " + toneCls).trim(), { type: "button" });
-  b.setAttribute("aria-label", text);
-  b.innerHTML = ico(iconName) + '<span class="lbl"></span>';
-  b.lbl = b.querySelector(".lbl");
-  b.lbl.textContent = text;
-  return b;
-};
-const hcText = (b, text) => { b.lbl.textContent = text; b.setAttribute("aria-label", text); };
 // Secondary emphasis (soft tint): used where an action matters but must not compete with THE primary button of the view.
 const accent = (b) => { b.classList.add("accent"); return b; };
 function picture(cls = "") {
@@ -275,22 +265,16 @@ function statTile(text, iconPath) { // iconPath = icon name
 function buildMain() {
   const c = ui.client;
   c.className = "page stack pr-app";
-  // Page header: title + the window-level buttons (Tải lại, Cấu hình, Cập nhật). Tải về máy progress shows under it.
+  // Page header: title + the run buttons of THIS session (sticky). App-wide Cập nhật / Tải lại and the pages (Cấu hình, Duyệt) live in the shell's topbar and session navigation. Tải về máy progress shows under it.
   const head = el("section", "page-header");
   const titleBox = el("div"); titleBox.append(el("h1", "", { text: "Product Review" }));
   const actions = el("div", "actions");
-  ui.btnUpdate = hcButton("download", "Cập nhật");
-  // Cấu hình (core/setup page), next to Cập nhật.
-  ui.btnSetup = hcButton("settings", "Cấu hình");
   // Tải về máy runs in the background (src/sync-source.ps1); its progress shows here, in the header, so work goes on.
   ui.syncLabel = label("", "muted");
   ui.syncBar = el("div", "progress");
   ui.syncBar.append(el("span"));
   ui.syncLabel.hidden = ui.syncBar.hidden = true;
   const sync = el("div", "pr-sync"); sync.append(ui.syncLabel, ui.syncBar);
-  // Tải lại: this tool's server starts again on the files as they are now and the page loads afresh.
-  ui.btnReload = hcButton("refresh", "Tải lại", "t-emerald");
-  actions.append(ui.btnReload, ui.btnSetup, ui.btnUpdate); // Tab follows the visual left-to-right order
   head.append(titleBox, actions);
 
   // Stat cards: queue size, progress of the run, state (read from what the page already knows; they change nothing).
@@ -1466,54 +1450,8 @@ function showBulkDialog(preset = null) {
   text.focus();
 }
 
-// ----- Duyệt kết quả: its own page (review.html + review.js), "← Quay lại" comes back here -----
-function showReviewPage() { location.href = PR.url(`/review?back=${encodeURIComponent(location.pathname + location.search)}`); }
-
-// ----- Cấu hình: session/setup.html; "← Quay lại" comes back here -----
-function showSetupDialog() { location.href = PR.url(`/setup?back=${encodeURIComponent(location.pathname + location.search)}`); }
-
-// ----- Cập nhật (Show-UpdateDialog): check, then download and install with a running bar -----
-function showUpdateDialog() {
-  const view = openWindow("Cập nhật", 440, 168);
-  const status = label("");
-  status.style.whiteSpace = "normal";
-  const bar = el("div", "progress marquee");
-  bar.append(el("span"));
-  const go = button("Cập nhật", true), close = button("Đóng");
-  go.hidden = true;
-  close.onclick = () => { if (!close.disabled) view.close(); };
-  view.cancel = close.onclick;
-  const foot = el("footer", "dlg-foot"); foot.append(go, close);
-  view.body.append(status, bar); view.setFoot(foot);
-  const current = state.version || "bản hiện tại";
-  let next = "";
-  const check = async () => {
-    status.textContent = "Đang kiểm tra bản mới…";
-    bar.hidden = false; go.hidden = true;
-    try { next = await api("updateCheck"); }
-    catch { bar.hidden = true; status.textContent = "Không kiểm tra được bản mới. Kiểm tra mạng rồi thử lại."; return; }
-    bar.hidden = true;
-    if (!next) { status.textContent = `Đang dùng bản mới nhất (${current}).`; return; }
-    status.textContent = `Có phiên bản mới ${next} (đang dùng ${current}).`;
-    go.hidden = false; go.focus();
-  };
-  // The server replaces the files, restarts on them, and the page reloads once it answers again.
-  go.onclick = async () => {
-    status.textContent = `Đang tải và cài phiên bản ${next}…`;
-    bar.hidden = false; go.hidden = true; close.disabled = true;
-    const r = await fetch("/api/update", { method: "POST" }).catch(() => null);
-    if (!r || !r.ok) {
-      bar.hidden = true; close.disabled = false; go.textContent = "Thử lại"; go.hidden = false;
-      status.textContent = "Chưa cập nhật được. Kiểm tra mạng rồi thử lại.";
-      return;
-    }
-    status.textContent = "Đã cập nhật. Đang mở lại app…";
-    const wait = () => fetch("/api/rpc", { method: "POST", body: JSON.stringify({ cmd: "state", args: {} }) })
-      .then((x) => (x.ok ? location.reload() : setTimeout(wait, 500))).catch(() => setTimeout(wait, 500));
-    setTimeout(wait, 800);
-  };
-  check();
-}
+// ----- Duyệt kết quả: its own page (review.html + review.js); the shell's session navigation switches back to Tổng quan -----
+function showReviewPage() { location.href = PR.url("/review"); }
 
 // ----- run (Start-GuiBatch, timer ticks) -----
 const actionLocks = new Set();
@@ -1526,9 +1464,7 @@ function updateActionAvailability() {
   const RUN_WHY = "Đang chạy — mỗi cửa sổ chạy một lượt: chờ xong hoặc bấm Dừng.", MODAL_WHY = "Đang mở một cửa sổ khác: đóng nó trước.";
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
   setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
-  setBtn(ui.btnUpdate, busy, runBusy ? "Đang chạy — Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng: chờ xong hoặc bấm Dừng." : MODAL_WHY);
-  if (ui.btnReload && ui.btnReload.lbl.textContent !== "Đang tải…") setBtn(ui.btnReload, runBusy, "Đang chạy — Tải lại khởi động lại app, lượt đang chạy sẽ dừng: chờ xong hoặc bấm Dừng.");
-  for (const b of [ui.btnSetup, ui.btnClearLog]) setBtn(b, modal, MODAL_WHY);
+  setBtn(ui.btnClearLog, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
   const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";
   for (const b of [ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnReview]) setBtn(b, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
@@ -1901,33 +1837,12 @@ function wire() {
   // Kết quả = the Loox files Duyệt & xuất file made, one per export, named by time (workspace/exports). Each run keeps its own images in workspace/output/<run>.
   // Duyệt & xuất file stays open during a run: only the run still going is closed in it (and on the server).
   ui.btnReview.onclick = () => showReviewPage();
-  ui.btnSetup.onclick = showSetupDialog;
-  ui.btnUpdate.onclick = () => (run.active ? messageBox("Đang xử lý sản phẩm. Chờ chạy xong rồi cập nhật.", "Cập nhật") : showUpdateDialog());
 
   ui.btnRun.onclick = () => startBatch();
   ui.btnResume.onclick = () => resumeRun();
   refreshResumable();
-  ui.btnReload.onclick = async () => {
-    if (run.active) return messageBox("Đang chạy. Dừng hoặc chờ xong rồi tải lại.");
-    ui.btnReload.disabled = true;
-    hcText(ui.btnReload, "Đang tải…");
-    const r = await fetch("/api/reload", { method: "POST" }).catch(() => null);
-    if (!r || !r.ok) return location.reload();
-    const wait = () => fetch("/api/rpc", { method: "POST", body: JSON.stringify({ cmd: "state", args: {} }) })
-      .then((x) => (x.ok ? location.reload() : setTimeout(wait, 400))).catch(() => setTimeout(wait, 400));
-    setTimeout(wait, 900);
-  };
   ui.btnStop.onclick = async () => { if (run.active && run.agent) { run.stopped = true; await fetch("/api/agent/stop", { method: "POST" }); setStatus("Đang dừng...", "var(--primary)"); } else if (run.active) { run.stopped = true; await fetch("/api/stop", { method: "POST" }); setStatus("Đang dừng...", "var(--primary)"); } };
   addEventListener("beforeunload", (e) => { if (run.active) { e.preventDefault(); e.returnValue = ""; } });
-}
-
-// A newer release shows on the button, green with its version, without updating anything: checked a few
-// seconds after the window opens and every 6 hours.
-async function checkUpdate() {
-  const next = await api("updateCheck").catch(() => null);
-  if (next === null) return;
-  hcText(ui.btnUpdate, next ? `Cập nhật ${next}` : "Cập nhật");
-  ui.btnUpdate.classList.toggle("t-primary", !!next);
 }
 
 const syncView = { timer: 0, hide: 0 };
@@ -1980,9 +1895,7 @@ async function pollSync() {
 buildMain();
 wire();
 loadState().catch((e) => appendLog(e.message)).then(() => ui.loadProject());
-setTimeout(checkUpdate, 3000);
 fetch("/api/sync").then((r) => r.json()).then((r) => { if (r.running) { ui.syncLabel.hidden = false; pollSync(); } }).catch(() => {});
 updateUsage();
 setTimeout(refreshQuota, 2000);
 setInterval(refreshQuota, 60 * 1000);
-setInterval(checkUpdate, 6 * 3600 * 1000);

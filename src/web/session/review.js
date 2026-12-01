@@ -1,7 +1,6 @@
 // Duyệt kết quả page (review.html): the full-width replacement of the old "Duyệt kết quả" dialog and its small preview window. Same API as before
 // (POST /api/rpc: reviewBatches, reviewItemsMany, reviewDecide, reviewExportAll, openPath, state; GET /api/runs/labels, /api/run/active-links, /api/agent/status), same rules.
 // Left: the runs (checkboxes). Right: one card per review (big photo, product image, full text, Giữ / Chỉ lấy nội dung / Bỏ). Click a photo = near-fullscreen preview.
-// "← Quay lại" goes to ?back= (the session page it was opened from).
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
@@ -15,10 +14,6 @@
   };
   const fileUrl = (p) => PR.url(`/file?path=${encodeURIComponent(p)}`);
 
-  const back = new URLSearchParams(location.search).get("back");
-  const backUrl = back && back.startsWith("/") && !back.startsWith("//") ? back : ((window.PR && PR.base) || "") + "/";
-  $(".back").onclick = () => { location.href = backUrl; };
-  $(".back").insertAdjacentHTML("afterbegin", ico("arrowLeft"));
 
   const KEEP = ["ok", "text"];
   const DECISIONS = [["ok", "Giữ"], ["text", "Chỉ lấy nội dung"], ["bad", "Bỏ"]];

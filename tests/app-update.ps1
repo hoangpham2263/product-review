@@ -60,10 +60,10 @@ try{
     }
     # Opening the app never updates it: only the Cập nhật dialog's button installs (it posts /api/update to the app's
     # server). Launchers and background checks only run -Check.
-    $installers=@(Get-ChildItem -LiteralPath (Join-Path $root 'src'),(Join-Path $root 'core') -Recurse -File -Include *.ps1,*.mjs,*.js,*.cmd,*.command|Where-Object{$_.Name -ne 'update.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match "Update-App|'-Apply'|/api/update"}|ForEach-Object Name|Sort-Object -Unique)
+    $installers=@(Get-ChildItem -LiteralPath (Join-Path $root 'src'),(Join-Path $root 'core') -Recurse -File -Include *.ps1,*.mjs,*.js,*.cmd,*.command|Where-Object{$_.Name -ne 'update.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match "Update-App|'-Apply'|api/update"}|ForEach-Object Name|Sort-Object -Unique)
     foreach($launcher in @('start-app.cmd','start-app.command')){Assert ((Get-Content -LiteralPath (Join-Path $root $launcher) -Raw) -notmatch 'update') "$launcher must not update the app."}
-    Assert (($installers -join ',') -eq 'app.js,server.mjs') "Only the Cập nhật dialog may install an update, found in: $($installers -join ', ')"
-    $js=Get-Content -LiteralPath (Join-Path $root 'src/web/session/app.js') -Raw;$button=$js.IndexOf('go.onclick = async');$install=$js.IndexOf('fetch("/api/update"')
-    Assert ([regex]::Matches($js,'/api/update').Count -eq 1 -and $button -ge 0 -and $install -gt $button -and $install - $button -lt 400) 'macOS installs only from the dialog button.'
+    Assert (($installers -join ',') -eq 'server.mjs,shell.js') "Only the Cập nhật dialog may install an update, found in: $($installers -join ', ')"
+    $js=Get-Content -LiteralPath (Join-Path $root 'src/web/shell/shell.js') -Raw;$button=$js.IndexOf('go.onclick = async');$install=$js.IndexOf('api/update"',$button)
+    Assert ([regex]::Matches($js,'api/update').Count -eq 1 -and $button -ge 0 -and $install -gt $button -and $install - $button -lt 400) 'The app installs only from the dialog button (shell topbar).'
 }finally{Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue}
 Write-Host 'PASS: updates come from the product-review releases, replace app files and keep workspace and local lessons while adding new shared ones; the check names the new version.'
