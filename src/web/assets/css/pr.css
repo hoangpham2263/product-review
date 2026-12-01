@@ -426,3 +426,12 @@ input:focus:not(.numbox input):not([type=checkbox]):not([type=radio]), select:fo
 .snav-end { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; padding: 0.375rem 0; }
 .snav-state .sdot { flex: none; margin-right: 0.25rem; }
 @media (width < 64rem) { .snav { padding: 0 0.75rem; } .snav-tabs { flex: 1 0 100%; } .snav-end { flex: 1 0 100%; justify-content: space-between; border-top: 1px solid var(--border); } }
+/* One line between two blocks, never two: a row after a header (even when a hidden input sits first in a form) and a sub-title after a table or a summary take no border of their own. */
+.srow:first-of-type { border-top: 0; margin-top: 1rem; }
+.srow:last-of-type { margin-bottom: 1rem; }
+.sub-title { border-top: 0; padding-top: 1rem; }
+.srow + .sub-title, form + .sub-title { border-top: 1px solid var(--border); }
+/* The review bar: the filter chips take their own width, they do not stretch across the page. */
+.rv-bar > .segmented { flex: 0 1 auto; }
+/* A segmented control is one outline: the active segment is a filled chip without a second border inside it. */
+.segmented > button, .segmented > .btn, .segmented > a { border-color: transparent; }
