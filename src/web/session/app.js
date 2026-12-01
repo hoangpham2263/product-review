@@ -426,9 +426,9 @@ function rowStatus(row) {
   const products = row.info?.products || [], scenes = row.info?.scenes || [];
   const image = products.find((p) => p.ok)?.file || scenes.find((s) => s.ok)?.file || "";
   if (scenes.some((s) => !s.ok) || products.some((p) => p.file && !p.ok)) return { text: "Could not read the images, attach them again.", color: "var(--destructive)", image };
-  if (products.some((p) => !p.scenes.length)) return { text: "● Original image without review", color: "var(--amber-700)", image };
-  if (scenes.length) return { text: (products.length > 1 ? `● ${products.length} samples · ${scenes.length} images` : scenes.length > 1 ? `● ${scenes.length} images` : "● Has images"), color: "var(--emerald-700)", image };
-  return row.url.trim() ? { text: "● No images yet", color: "var(--amber-700)", image: "" } : { text: "No link yet", color: "var(--muted-foreground)", image: "" };
+  if (products.some((p) => !p.scenes.length)) return { text: "◑ Queued · original image without review", color: "var(--amber-700)", image };
+  if (scenes.length) return { text: (products.length > 1 ? `◑ Queued · ${products.length} samples · ${scenes.length} images` : scenes.length > 1 ? `◑ Queued · ${scenes.length} images` : "◑ Queued · has images"), color: "var(--muted-foreground)", image };
+  return row.url.trim() ? { text: "◑ Queued · no images yet", color: "var(--amber-700)", image: "" } : { text: "No link yet", color: "var(--muted-foreground)", image: "" };
 }
 // Each row's status label, so a run can update it without rebuilding the row (a rebuild reloads every thumbnail).
 let statusOf = new WeakMap();
