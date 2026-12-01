@@ -431,3 +431,10 @@ table.usage .warn { color: var(--amber-700); }
 /* Account menu: a visible edge (border + solid background) so the popover reads as a layer on top of the page. */
 .dropdown-menu [data-popover] { background: var(--popover, var(--card, var(--background))); border: 1px solid var(--border); border-radius: var(--radius); }
 .menu-head b { font-weight: 500; }
+
+/* Review statistics: counters on one calm line; the clickable ones read as text and show their state with one continuous line under label and number. */
+.revstats { margin-top: -0.25rem; }
+.statchip { display: inline-flex; gap: 0.5rem; align-items: baseline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; border-bottom: 1px solid transparent; padding-bottom: 0.125rem; }
+.statchip:hover, .statchip[aria-pressed="true"] { border-bottom-color: var(--primary); }
+.statchip[aria-pressed="true"] strong { color: var(--primary); }
+.statchip strong { font-weight: 500; }

@@ -880,6 +880,10 @@ function buildProjectCard() {
   // The project numbers are one calm line (the big tiles above already show the run); same three numbers as before.
   const tiles = el("div", "statline");
   for (const [key, text] of [["products", "Sản phẩm"], ["reviewed", "Đã kiểm tra review"], ["queued", "Trong hàng chờ"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
+  // Review statistics next to the counters: products without a review, products by the star of their average rating, total reviews and the overall average.
+  // A product only has a number of reviews and ONE average (not a count per star), so a "N sao" count is products whose rounded average is N. Click = filter the list.
+  let reviewFilter = "";
+  const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
   // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
@@ -907,7 +911,6 @@ function buildProjectCard() {
   const stop = button("Dừng");
   for (const b of [scanBtn, reviewsBtn, stop]) small(b);
   const stopMain = small(button("Dừng")); stopMain.hidden = true;
-  const runBox = label("", "muted small pre");
   // the scene library tag index (shared by every project): state line + its own button on the last row
   const indexLine = label("", "muted small nowrap"); indexLine.hidden = true;
   const indexBtn = button("Gắn nhãn kho ảnh"); indexBtn.hidden = true; // dormant: no tagging step in the flow
@@ -922,8 +925,8 @@ function buildProjectCard() {
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
   // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
-  content.append(tiles, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", toolbar2, gridOf("cardgrid", queueCard, prepCard))));
-  foot.append(status, runBox, rowOf(indexLine, indexBtn));
+  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", toolbar2, gridOf("cardgrid", queueCard, prepCard))));
+  foot.append(status, rowOf(indexLine, indexBtn));
   body.append(projectLine, content); card.append(cardHead, body, foot);
   // each pair is remembered separately (this session's run-settings); the buttons read only their own boxes
   // the window's saved picks: project, its category come back when the card loads; choose waits for them
@@ -942,7 +945,8 @@ function buildProjectCard() {
 
   // Two kinds of run can go at once: the main runner (scan / review count / the Flow run of Bắt đầu) and the LIGHT runner (queue, prep: no browser).
   let current = "", data = null, timer = null, runningMain = "", runningLight = "", startedAt = 0, lightStarted = 0, ticks = 0, otherActive = false, otherLight = false, prepText = "", fastNote = "", orderActive = false, orderWasActive = false;
-  const say = (text, color = "") => { tone(status, color); status.textContent = text; status.hidden = !text; };
+  const syncFoot = () => { foot.hidden = !data || (status.hidden && !indexLine.textContent.trim()); };
+  const say = (text, color = "") => { tone(status, color); status.textContent = text; status.hidden = !text; syncFoot(); };
   const KIND = { scan: "Đang quét cập nhật", reviews: "Đang đọc số review trên các trang sản phẩm", queue: "Đang thêm sản phẩm vào hàng chờ (chọn ảnh bối cảnh cho từng sản phẩm)", prep: "Đang chuẩn bị trước ảnh bối cảnh cho các sản phẩm", index: "Đang gắn nhãn kho ảnh (AI xem ảnh ghép, mỗi ảnh một lần)" };
   const refreshButtons = () => {
     const has = !!data, mainBusy = !!runningMain, lightBusy = !!runningLight;
@@ -969,7 +973,20 @@ function buildProjectCard() {
   };
   const idleText = () => "";
   let inQueue = 0;
+  const paintReviewStats = () => {
+    const st = data?.project?.review_stats;
+    reviewLine.hidden = !st;
+    if (!st) { reviewLine.replaceChildren(); return; }
+    const chip = (key, text, n) => { const b = el("button", "statchip", { type: "button" }); b.dataset.f = key; b.setAttribute("aria-pressed", String(reviewFilter === key)); b.append(el("span", "muted", { text }), el("strong", "", { text: String(n) })); b.title = reviewFilter === key ? "Bỏ lọc" : "Chỉ hiện các sản phẩm này"; b.onclick = () => { reviewFilter = reviewFilter === key ? "" : key; paintReviewStats(); renderTable(); }; return b; };
+    const plain = (text, v) => { const i = el("span", "statitem"); i.append(el("span", "muted", { text }), el("strong", "", { text: String(v) })); return i; };
+    const kids = [chip("none", "Chưa có review", st.none)];
+    if (st.unchecked) kids.push(chip("unchecked", "Chưa kiểm tra", st.unchecked));
+    for (const k of ["1", "2", "3", "4", "5"]) kids.push(chip(k, k + " sao", st.stars?.[k] ?? 0));
+    kids.push(plain("Tổng review", Number(st.total_reviews).toLocaleString("vi-VN")), plain("Điểm trung bình", st.average == null ? "—" : String(st.average).replace(".", ",")));
+    reviewLine.replaceChildren(...kids);
+  };
   const paintStats = () => {
+    paintReviewStats();
     stats.products.textContent = data ? data.project.products : 0;
     stats.reviewed.textContent = data ? data.project.with_reviews : 0; stats.queued.textContent = inQueue;
     prepLine.textContent = prepText; prepLine.hidden = !prepText;
@@ -998,7 +1015,7 @@ function buildProjectCard() {
     const cat = catBox.value;
     // fewest reviews first (a product never checked counts as 0); ties keep the table order: the same order the queue and Chuẩn bị trước take products in
     const reviews = (r) => (r.reviews_checked_at ? parseInt(r.reviews_count, 10) || 0 : 0);
-    const rows = data.rows.map((r, i) => [r, i]).filter(([r]) => !cat || r.collection === cat).sort((a, b) => reviews(a[0]) - reviews(b[0]) || a[1] - b[1]).map(([r]) => r);
+    const rows = data.rows.map((r, i) => [r, i]).filter(([r]) => !cat || r.collection === cat).filter(([r]) => !reviewFilter || (reviewFilter === "none" ? r.reviews_checked_at && !(parseInt(r.reviews_count, 10) > 0) : reviewFilter === "unchecked" ? !r.reviews_checked_at : Number(r.star) === Number(reviewFilter))).sort((a, b) => reviews(a[0]) - reviews(b[0]) || a[1] - b[1]).map(([r]) => r);
     countLabel.textContent = `${rows.length}/${data.rows.length} sản phẩm`;
     tbody.replaceChildren(...rows.map((r) => {
       const line = el("tr");
@@ -1030,7 +1047,7 @@ function buildProjectCard() {
     } catch (e) { data = null; say(e.message, "var(--destructive)"); }
     title.textContent = data ? `${data.project.name} · ${data.project.site}` : "Dự án";
     projectLine.textContent = data ? "" : id ? "Chưa đọc được dự án." : "Phiên này chưa có dự án: mở dự án từ menu Mở dự án.";
-    projectLine.hidden = !!data; content.hidden = !data; tools.hidden = !data; foot.hidden = !data; paintStats();
+    projectLine.hidden = !!data; content.hidden = !data; tools.hidden = !data; syncFoot(); paintStats();
     fillCategories(); renderTable(); refreshButtons();
     if (data) { if (!quiet && !runningMain && !runningLight) say(idleText(), ""); refreshPrepared(); }
   };
@@ -1040,7 +1057,7 @@ function buildProjectCard() {
     const [st, lt, od] = await Promise.all([fetch("/api/agent/status").then((x) => x.json()).catch(() => null), fetch("/api/light/status").then((x) => x.json()).catch(() => null), fetch("/api/project/queue/order").then((x) => x.json()).catch(() => null)]);
     if (!st || !lt) return;
     orderActive = !!(od && od.active);
-    { const rs = await refreshRunLine(); runBox.textContent = runLines(rs).join("\n"); }
+    await refreshRunLine();
     const lightNow = lt.active && (lt.mode === "queue" || lt.mode === "prep" || lt.mode === "index");
     const mainNow = st.active && (st.mode === "scan" || st.mode === "reviews");
     const jobWorkers = !!lt.active && (lt.mode === "ctx" || lt.mode === "rev"); // the workers of the image run use the light slots too

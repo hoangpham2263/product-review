@@ -135,6 +135,33 @@ function Save-ProjectMenuCore([string]$Dir) {
 }
 
 # ---- summaries ----
+# Review statistics. Per product only the number of reviews and their AVERAGE rating are known (not how many reviews gave each star), so the star
+# counts are products bucketed by the rounded average (4.6 -> 5 stars), and the overall average is weighted by each product's review count.
+function Get-ReviewRatings([string]$Dir) {
+    $map = @{}
+    $old = Read-ProjectJson (Join-Path $Dir 'reviews.json') $null
+    if ($old) {
+        foreach ($p in $old.PSObject.Properties) {
+            $r = 0.0
+            if ([double]::TryParse(([string]$p.Value.rating).Replace(',', '.'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$r) -and $r -gt 0) { $map[[string]$p.Name] = $r }
+        }
+    }
+    return $map
+}
+function Get-ReviewStarOf([double]$Rating) { return [Math]::Min(5, [Math]::Max(1, [int][Math]::Round($Rating, [MidpointRounding]::AwayFromZero))) }
+function Get-ReviewStats($Rows, $Ratings) {
+    $stars = [ordered]@{ '1' = 0; '2' = 0; '3' = 0; '4' = 0; '5' = 0 }
+    $none = 0; $unchecked = 0; $noRating = 0; $total = 0; $sum = 0.0; $rated = 0
+    foreach ($row in @($Rows)) {
+        if (-not [string]$row.reviews_checked_at) { $unchecked++; continue }
+        $n = 0; [void][int]::TryParse(([string]$row.reviews_count).Trim(), [ref]$n)
+        if ($n -le 0) { $none++; continue }
+        $total += $n
+        $key = Get-ScanUrlKey ([string]$row.product_url)
+        if ($Ratings.ContainsKey($key)) { $r = [double]$Ratings[$key]; $stars[[string](Get-ReviewStarOf $r)]++; $sum += $r * $n; $rated += $n } else { $noRating++ }
+    }
+    [ordered]@{ none = $none; unchecked = $unchecked; stars = $stars; no_rating = $noRating; total_reviews = $total; average = $(if ($rated) { [Math]::Round($sum / $rated, 2) } else { $null }) }
+}
 function Get-ProjectSummary([string]$Dir) {
     $info = Read-ProjectJson (Join-Path $Dir 'project.json')
     $rows = @(Read-ScanRows (Join-Path $Dir 'products.csv'))
@@ -144,6 +171,7 @@ function Get-ProjectSummary([string]$Dir) {
         id = [string]$info.id; name = [string]$info.name; site = [string]$info.site; dir = $Dir; csv = (Join-Path $Dir 'products.csv')
         products = $rows.Count
         with_reviews = @($rows | Where-Object { [string]$_.reviews_checked_at }).Count
+        review_stats = (Get-ReviewStats $rows (Get-ReviewRatings $Dir))
         # Chuẩn bị trước: rows of prepared.csv still "ready" (not yet taken by the queue)
         prepared = $(try { $pf = Join-Path $Dir 'prepared.csv'; if (Test-Path -LiteralPath $pf) { @(Import-Csv -LiteralPath $pf -Encoding UTF8 | Where-Object { [string]$_.status -eq 'ready' }).Count } else { 0 } } catch { 0 })
         collections = $per; created = [string]$info.created; last_scan = [string]$info.last_scan; last_reviews_check = [string]$info.last_reviews_check

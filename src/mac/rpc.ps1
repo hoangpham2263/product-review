@@ -227,9 +227,11 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             if (-not $dir) { throw 'Không tìm thấy dự án.' }
             $summary = Get-ProjectSummary $dir
             $summary.dir = ([string]$summary.dir).Replace('\', '/'); $summary.csv = ([string]$summary.csv).Replace('\', '/')
+            $ratings = Get-ReviewRatings $dir
             $rows = @(Read-ScanRows (Join-Path $dir 'products.csv') | ForEach-Object {
+                    $rk = Get-ScanUrlKey ([string]$_.product_url); $rate = $(if ($ratings.ContainsKey($rk)) { [double]$ratings[$rk] } else { 0 })
                     $img = if ($_.product_image) { (Join-Path (Join-Path $dir 'images') $_.product_image).Replace('\', '/') } else { '' }
-                    [pscustomobject]@{ url = [string]$_.product_url; title = [string]$_.title; collection = [string]$_.collection; reviews_count = [string]$_.reviews_count; reviews_checked_at = [string]$_.reviews_checked_at; image = $img }
+                    [pscustomobject]@{ url = [string]$_.product_url; title = [string]$_.title; collection = [string]$_.collection; reviews_count = [string]$_.reviews_count; reviews_checked_at = [string]$_.reviews_checked_at; rating = $(if ($rate -gt 0) { [Math]::Round($rate, 2) } else { $null }); star = $(if ($rate -gt 0) { Get-ReviewStarOf $rate } else { 0 }); image = $img }
                 })
             $menu = @(foreach ($m in @(Read-ProjectJson (Join-Path $dir 'menu.json') @())) { $m })
             return [pscustomobject]@{ project = [pscustomobject]$summary; rows = $rows; menu = $menu }
