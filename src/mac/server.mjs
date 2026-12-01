@@ -26,18 +26,18 @@ const root = resolve(here, "..", "..");
 const session = currentSession();
 const BASE_PORT = Number(process.env.PR_PORT || 47000 + (parseInt(createHash("sha1").update(resolve(here, "..", "..") + (session ? "|" + session : "")).digest("hex").slice(0, 6), 16) % 1000));
 let PORT = BASE_PORT;
-// workspace = this session's own state (queue, runs, logs, output, tmp); sharedWs = the shared one (config, projects, source photos, Chrome profile).
+// workspace = this session's own state (queue, runs, logs, output, tmp); sharedWs = the shared one (config, projects, source photos). The tool's own Chrome profile (chrome-profile) is per session: sign in once per session.
 const sharedWs = sharedWorkspace(root);
 const workspace = sessionWorkspace(root, session);
 const logs = join(workspace, "logs");
 const uploads = join(workspace, "temp", "mac-uploads");
 const configApi = createConfigApi({ hubRoot: root, pwsh: PWSH, env: toolEnv });
 // Agent mode: Claude Code drives Google Flow and writes the reviews (core/setup/agent-run.mjs, docs/agent-prompt.md).
-const agentRunner = createAgentRunner({ toolRoot: root, workspace, profileDir: profileDirOf(sharedWs), getBrowser: () => readFlowBrowser(workspace, sharedWs), session, kind: "main" });
+const agentRunner = createAgentRunner({ toolRoot: root, workspace, profileDir: profileDirOf(workspace), getBrowser: () => readFlowBrowser(workspace, sharedWs), session, kind: "main" });
 // The light runner: queue and prep runs (no browser, no Chrome profile, own state files runs/prep-run.*): they go on while Bắt đầu runs.
 // Luồng N (Dự án popup): up to 4 light runs at once, each on its own disjoint slice of the work (own state / log files prep-run[-k].*). `light` keeps the
 // one-runner API (start / stop / status / isActive / shutdown) over the pool, so every route and the queue order treat the shards as one run.
-const lightPool = [0, 1, 2, 3].map((slot) => createAgentRunner({ toolRoot: root, workspace, profileDir: profileDirOf(sharedWs), session, kind: "light", slot }));
+const lightPool = [0, 1, 2, 3].map((slot) => createAgentRunner({ toolRoot: root, workspace, profileDir: profileDirOf(workspace), session, kind: "light", slot }));
 const light = {
   isActive: () => lightPool.some((r) => r.isActive()),
   start: (opts) => lightPool[0].start(opts),
@@ -416,7 +416,7 @@ function scanOfRun(runId) {
   return null;
 }
 // The agent's own Chrome profile (workspace/chrome-profile): the person signs in to Google Flow there by hand, never in their real Chrome.
-const flowLogin = createFlowLogin({ workspace: sharedWs, runActive: () => agent.isActive() });
+const flowLogin = createFlowLogin({ workspace, runActive: () => agent.isActive() });
 // Errors from the window, this server and PowerShell go to workspace/logs (app-errors.log as Write-AppError
 // writes it, mac-rpc.err.log), past 1 MB rolled over to *.old.log.
 mkdirSync(logs, { recursive: true });
@@ -1329,7 +1329,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 // Browser engine DevTools on its own profile: the tool's own Chrome (effectiveFlowBrowser), whatever the profile picker says; DevTools attached = the picker's profile.
 function flowAccountsFor(browser) {
   browser = effectiveFlowBrowser(browser, readBrowserEngine(workspace, sharedWs));
-  if (!browser || browser.mode === "own") return profileGoogleAccounts(profileDirOf(sharedWs));
+  if (!browser || browser.mode === "own") return profileGoogleAccounts(profileDirOf(workspace));
   const p = localChromeProfiles().profiles.find((x) => x.folder === browser.profile);
   return p ? p.accounts : [];
 }
