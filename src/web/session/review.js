@@ -25,7 +25,7 @@
   const DEC_KEYS = { g: "ok", k: "ok", c: "text", b: "bad" };
   const STATE_TEXT = { ok: "Đang giữ đánh giá và ảnh", text: "Chỉ giữ nội dung, CSV không có ảnh", bad: "Đang bỏ đánh giá này khỏi CSV" };
   const HINT = "Bấm ảnh để xem lớn. Phím: ← → chuyển đánh giá, G hoặc K = Giữ, C = Chỉ lấy nội dung, B = Bỏ.";
-  const exportBtn = $(".export"), openBtn = $(".open-out"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
+  const exportBtn = $(".export"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
 
   // The place is kept per session in this browser (runs ticked, filter, the review you were on), so a reload comes back to it. Decisions themselves are saved on the server at once.
   const KEY = "pr.review:" + location.pathname;
@@ -177,7 +177,6 @@
   $(".pick-none").onclick = () => { runs.forEach((r) => { r.input.checked = false; }); load(); };
 
   // ----- export (progress on the button itself; one file for every chosen run) -----
-  openBtn.onclick = async () => { try { const s = await api("state"); await api("openPath", { path: s.exports }); } catch (e) { setStatus(e.message, true); } };
   exportBtn.onclick = async () => {
     exportBtn.disabled = true; exportBtn.textContent = "Đang xuất…";
     try {

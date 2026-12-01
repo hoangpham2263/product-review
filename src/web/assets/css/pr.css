@@ -394,3 +394,12 @@ table.usage .warn { color: var(--amber-700); }
 /* Borders: the kit's light-theme line (oklch 0.92) nearly vanishes on white; a little darker so cards, tables and fields keep their edge. Dark theme keeps the kit values. */
 :root { --border: oklch(0.86 0.006 286.32); --input: oklch(0.82 0.006 286.32); }
 .card, .qrow, .tablewrap, .segmented, input, select, textarea { border-width: 1px; }
+
+/* One control height: every button and field is --ctl-h tall (sm and icon buttons included); titles sit centred with their buttons. */
+:root { --ctl-h: 2.25rem; }
+.btn, .btn[data-size], select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { height: var(--ctl-h); min-height: var(--ctl-h); }
+.btn[data-size="icon"], .btn[data-size="icon-sm"], .btn[data-size="icon-lg"] { width: var(--ctl-h); min-width: var(--ctl-h); padding: 0; }
+.page-header { align-items: center; }
+.card > header, .subhead { align-items: center; }
+/* Crisp edges: the background stops at the padding box so it never bleeds under the 1px line at the rounded corners. */
+.card, .stat, .ptable, .tablewrap, .btn, select, input, textarea, .segmented, .rv-card, .qrow { background-clip: padding-box; }

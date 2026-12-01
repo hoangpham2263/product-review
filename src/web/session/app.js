@@ -331,8 +331,8 @@ function buildMain() {
   const runKeys = el("div", "runkeys"); runKeys.append(ui.btnRun, ui.btnResume, ui.btnStop); actions.prepend(runKeys);
   const row1 = rowOf(ui.lblStatus);
   // In the order they are used: review the results, open them, then support. Cấu hình is in the header.
-  ui.btnReview = button("Duyệt & xuất file"); ui.btnOut = button("Mở kết quả"); ui.btnClearLog = button("Xóa thông báo");
-  const row2 = rowOf(ui.btnReview, ui.btnOut, ui.btnClearLog);
+  ui.btnReview = button("Duyệt & xuất file"); ui.btnClearLog = button("Xóa thông báo");
+  const row2 = rowOf(ui.btnReview, ui.btnClearLog);
   // What the next run uses (read-only; everything is chosen in Cấu hình): one compact line.
   ui.lblModel = label("");
   // Luồng, Viết review, Tạo ảnh, Chrome profile, Tài khoản Flow, token: workspace/config/run-settings.json + flow-browser (the server), edited in Cấu hình.
@@ -976,7 +976,7 @@ function buildProjectCard() {
     tip(queueBtn, "Đang có lệnh thêm vào hàng chờ khác.");
     tip(prepBtn, WHY_LIGHT, run.active || otherActive ? sharing : ""); tip(indexBtn, WHY_LIGHT, run.active || otherActive ? sharing : "");
     runThreads.enabled = !lightBusy; queueCount.enabled = !lightBusy; sceneCount.enabled = !lightBusy; prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
-    stop.disabled = !(mainBusy || lightBusy || orderActive);
+    stop.disabled = !(mainBusy || lightBusy || orderActive); stop.hidden = stop.disabled;
     // each Dừng says what it stops; with two runs at once (main + light) there are two buttons
     const FEAT = { scan: "Quét web", reviews: "Cập nhật số review", queue: "Thêm vào hàng chờ", prep: "Chuẩn bị trước", index: "Gắn nhãn kho ảnh" };
     stop.textContent = "Dừng" + (runningLight ? " " + FEAT[runningLight] : orderActive ? " Thêm vào hàng chờ" : mainBusy ? " " + FEAT[runningMain] : "");
@@ -1528,7 +1528,7 @@ function updateActionAvailability() {
   setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
   setBtn(ui.btnUpdate, busy, runBusy ? "Đang chạy — Cập nhật thay mã và mở lại app, lượt đang chạy sẽ hỏng: chờ xong hoặc bấm Dừng." : MODAL_WHY);
   if (ui.btnReload && ui.btnReload.lbl.textContent !== "Đang tải…") setBtn(ui.btnReload, runBusy, "Đang chạy — Tải lại khởi động lại app, lượt đang chạy sẽ dừng: chờ xong hoặc bấm Dừng.");
-  for (const b of [ui.btnSetup, ui.btnOut, ui.btnClearLog]) setBtn(b, modal, MODAL_WHY);
+  for (const b of [ui.btnSetup, ui.btnClearLog]) setBtn(b, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
   const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";
   for (const b of [ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnReview]) setBtn(b, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
@@ -1899,7 +1899,6 @@ function wire() {
     if (!ui.resultBox.hidden) { ui.resultDismissed = ui.resultKey; hideResult(); }
   };
   // Kết quả = the Loox files Duyệt & xuất file made, one per export, named by time (workspace/exports). Each run keeps its own images in workspace/output/<run>.
-  ui.btnOut.onclick = () => api("openPath", { path: state.exports });
   // Duyệt & xuất file stays open during a run: only the run still going is closed in it (and on the server).
   ui.btnReview.onclick = () => showReviewPage();
   ui.btnSetup.onclick = showSetupDialog;
