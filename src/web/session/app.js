@@ -1481,7 +1481,7 @@ function showBulkDialog(preset = null) {
 // ----- Duyệt kết quả: its own page (review.html + review.js), "← Quay lại" comes back here -----
 function showReviewPage() { location.href = PR.url(`/review?back=${encodeURIComponent(location.pathname + location.search)}`); }
 
-// ----- Cấu hình: core/setup/page.html; "← Quay lại" comes back here -----
+// ----- Cấu hình: session/setup.html; "← Quay lại" comes back here -----
 function showSetupDialog() { location.href = PR.url(`/setup?back=${encodeURIComponent(location.pathname + location.search)}`); }
 
 // ----- Cập nhật (Show-UpdateDialog): check, then download and install with a running bar -----

@@ -15,7 +15,6 @@ function Get-ProjectsRoot([string]$ProjectRoot = '') {
     return (Join-Path $ProjectRoot 'workspace/projects')
 }
 # Kept for older callers: the root where the scan tables live now.
-function Get-ScanRoot([string]$ProjectRoot = '') { return (Get-ProjectsRoot $ProjectRoot) }
 function Get-LegacyScanRoot([string]$ProjectRoot = '') {
     if (-not $ProjectRoot) { $ProjectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
     return (Join-Path $ProjectRoot 'workspace/scans')

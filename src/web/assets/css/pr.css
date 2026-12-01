@@ -55,7 +55,7 @@ div.status-text { display: block; white-space: normal; }
 .gap-wide { gap: 0.25rem 1.5rem; }
 .row.fields { align-items: flex-start; gap: var(--gap-md); }
 .row.fields > .field { width: auto; }
-.grow-10 { flex: 1 1 10rem; } .grow-12 { flex: 1 1 12rem; } .grow-14 { flex: 1 1 14rem; } .grow-16 { flex: 1 1 16rem; }
+.grow-10 { flex: 1 1 10rem; } .grow-12 { flex: 1 1 12rem; } .grow-14 { flex: 1 1 14rem; }
 /* the project card's product table: kit .tablewrap > table.table, compact, sticky header, scrolls inside */
 .ptable { max-height: min(38vh, 18rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .ptable table.table { table-layout: fixed; min-width: 30rem; font-size: var(--fs-s); }

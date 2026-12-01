@@ -184,7 +184,6 @@ export const CLAUDE_MODEL_GROUPS = [
   fam("Sonnet", "Nhẹ, cho việc thường ngày", [["sonnet", "Sonnet mới nhất · sonnet"], ["claude-sonnet-5-5", "Sonnet 5.5 · claude-sonnet-5-5"], ["claude-sonnet-5", "Sonnet 5 · claude-sonnet-5"], ["claude-sonnet-4-6", "Sonnet 4.6 · claude-sonnet-4-6"], ["claude-sonnet-4-5", "Sonnet 4.5 · claude-sonnet-4-5"]]),
   fam("Haiku", "Nhẹ, cho việc thường ngày", [["haiku", "Haiku mới nhất · haiku"], ["claude-haiku-5-5", "Haiku 5.5 · claude-haiku-5-5"], ["claude-haiku-4-5", "Haiku 4.5 · claude-haiku-4-5"]]),
 ];
-export const CLAUDE_MODELS = CLAUDE_MODEL_GROUPS.flatMap((g) => g.models.map((m) => m.id));
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 export const isClaudeModel = (v) => typeof v === "string" && CLAUDE_MODEL_RE.test(v);
 export function readClaudeSettings(workspaceDir, seedDir = "") {
@@ -330,7 +329,6 @@ export const agyNote = (light, image = false, engine = "playwright") => image ? 
 - NEVER use your own built-in browser tools (open_browser_url, browser_click_element, browser_input, browser_get_dom, browser_subagent, capture_browser_screenshot, execute_browser_javascript, ...), generate_image, search_web or read_url_content, and never another MCP server than "${AGY_MCP_SERVER}": the run is stopped at once if you do.\n` : `- Every Playwright browser tool of the task (browser_tabs, browser_navigate, browser_snapshot, browser_click, browser_type, browser_press_key, browser_wait_for, browser_run_code_unsafe, browser_take_screenshot, browser_evaluate, browser_file_upload) is called through call_mcp_tool with ServerName "${AGY_MCP_SERVER}", ToolName = that tool's name and Arguments = its arguments (browser_run_code_unsafe takes {"code": "async (page) => {...}"}).
 - NEVER use your own built-in browser tools (open_browser_url, browser_click_element, browser_input, browser_get_dom, browser_subagent, capture_browser_screenshot, execute_browser_javascript, ...), generate_image, search_web or read_url_content, and never another MCP server than "${AGY_MCP_SERVER}": the run is stopped at once if you do.\n`) + AGY_FILES_RULE + `\n`;
 
-export function readClaudeModel(workspaceDir, seedDir = "") { return readClaudeSettings(workspaceDir, seedDir).model; }
 export function readFlowAccount(workspaceDir, seedDir = "") {
   try {
     const f = (d) => join(d, "config", "run-settings.json");

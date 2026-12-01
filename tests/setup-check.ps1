@@ -25,7 +25,7 @@ foreach ($scenario in @('chatgpt', 'api', 'missing')) {
 }
 # Cài / cập nhật tất cả AI: the button, the server step and every place that looks for agy (Google's Windows installer puts it in %LOCALAPPDATA%\agy\bin).
 $core = Join-Path (Split-Path $PSScriptRoot -Parent) 'core'
-$page = Get-Content -LiteralPath (Join-Path $core 'setup/page.html') -Raw -Encoding UTF8
+$page = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'src/web/session/setup.html') -Raw -Encoding UTF8
 $api = Get-Content -LiteralPath (Join-Path $core 'setup/config-api.mjs') -Raw -Encoding UTF8
 if ($page -notmatch 'class="btn primary all"' -or $page -notmatch 'id="all-result"') { throw 'Cấu hình needs the Cài / cập nhật tất cả AI button and its result line.' }
 if ($api -notmatch 'step === "update-all"' -or $api -notmatch '@openai/codex@latest' -or $api -notmatch 'antigravity\.google/cli/install\.ps1') { throw 'The update-all step must update Codex and install Antigravity CLI from its official installer.' }

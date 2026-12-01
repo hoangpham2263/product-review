@@ -1,4 +1,4 @@
-// Cấu hình page (setup.html, same steps and controls as the classic core/setup/page.html): the steps from setup-check.ps1 (POST /api/setup), each AI with the account it is
+// Cấu hình page (setup.html): the steps from setup-check.ps1 (POST /api/setup), each AI with the account it is
 // signed in to, a button on each that can be fixed or changed, then Model AI. "← Quay lại" goes to ?back= (the page it
 // was opened from), so the menu and every tool share this one page.
 (() => {

@@ -466,11 +466,6 @@ function Get-LibraryPhotoByName([string]$LibraryGroup, [string]$Name) {
     $hit = $script:LibraryNameIndex[$k][$Name]
     if ($hit) { return $hit }
 }
-# Lower-case words of 3+ letters, without filler words and a plural s (for the tag ranking of scene-candidates).
-function Get-TagWords([string]$Text) {
-    $stop = @('the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'onto', 'any', 'all')
-    return @(([string]$Text).ToLowerInvariant() -split '[^a-z0-9]+' | Where-Object { $_.Length -ge 3 -and $stop -notcontains $_ } | ForEach-Object { if ($_.EndsWith('s') -and $_.Length -gt 3) { $_.Substring(0, $_.Length - 1) } else { $_ } } | Sort-Object -Unique)
-}
 
 # ---- Several light runs at once (Luồng in the Dự án popup): each run gets a DISJOINT slice of the work ----
 # -OnlyFile <json array of product links>: keep only those products (queue-todo / prep-todo; the app makes the exact split, so no two runs share a product).

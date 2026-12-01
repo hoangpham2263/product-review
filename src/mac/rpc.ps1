@@ -87,7 +87,7 @@ function Invoke-Rpc([string]$Cmd, $A) {
             Write-FeedbackJson $draftMap (Read-ManualReferenceMap $mapPath)
             return $temp
         }
-        # Nút Dán fallback: Windows reads the clipboard itself (WebView2's navigator.clipboard.read often sees no image).
+        # Nút Dán fallback: Windows reads the clipboard itself (the browser's navigator.clipboard.read often sees no image).
         # A copied picture (screenshot, "Copy image") is saved as PNG; copied image FILES (Explorer) are returned as they are.
         'clipboardImages' {
             $dir = Join-Path $workspace.Root 'temp/mac-uploads'

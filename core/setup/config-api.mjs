@@ -1,6 +1,6 @@
 // Cấu hình, served by Product Review's server: the same steps and settings as core/setup/*.ps1, kept in
 // workspace/config.
-//   GET /setup[?back=<path>]        the Cấu hình page (page.html, page.js; tool.css from core/assets)
+//   GET /setup/flow-check.js        the Flow profile / account rule shared by the app and the Cấu hình page (the page itself: src/web/session/setup.html)
 //   POST /api/setup                 the steps (setup-check.ps1 -AsJson)
 //   POST /api/setup-step {step}     update-all: Cài / cập nhật tất cả AI (Codex, Antigravity CLI), one result each;
 //                                   install: Codex; login: codex login with a one-time code, typed on the sign-in page
@@ -94,8 +94,8 @@ export function createConfigApi({ hubRoot, pwsh, env = process.env }) {
     });
   };
 
-  // The page and its two files, the same from the menu and from every tool's server.
-  const PAGE = { "/setup": [join(here, "page.html"), "text/html"], "/setup/page.js": [join(here, "page.js"), "text/javascript"], "/setup/flow-check.js": [join(here, "flow-check.js"), "text/javascript"], "/setup/tool.css": [join(here, "..", "assets", "tool.css"), "text/css"] };
+  // The one file the session pages load from here (the Cấu hình page itself is src/web/session/setup.html, served by the shell).
+  const PAGE = { "/setup/flow-check.js": [join(here, "flow-check.js"), "text/javascript"] };
   return async function handle(req, res, path) {
     if (PAGE[path] && req.method === "GET") {
       res.writeHead(200, { "content-type": `${PAGE[path][1]}; charset=utf-8`, "cache-control": "no-store" });

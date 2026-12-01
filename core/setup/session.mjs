@@ -51,7 +51,6 @@ export function withLock(file, fn) {
 
 // ----- shared JSON files: lock + read-modify-write + atomic write (temp file + rename) -----
 export const readJsonFile = readJson;
-export const writeJsonAtomic = writeJson;
 // fn(current) returns the new value (undefined = leave the file as it is); the read, the change and the write happen under ONE lock.
 export function updateJsonLocked(file, fn, fallback = {}) {
   return withLock(file, () => {
@@ -154,7 +153,6 @@ export function claimProjectFocus(root, session, pid, project) {
     return { ok: true };
   });
 }
-export function setSessionProject(root, session, pid, project) { return updateSession(root, session, pid, { project: project || "" }); }
 
 // ----- Chrome tab group of a run: "Product Review · <session> · #<n> · HH:mm" -----
 const counterFile = (workspace) => join(workspace, "runs", "group-counter.json");

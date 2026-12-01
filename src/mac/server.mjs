@@ -1485,7 +1485,7 @@ const server = createServer((req, res) => {
   const why = refused(req);
   if (why) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }); return res.end("Forbidden (" + why + ")"); }
   res.setHeader("content-security-policy", FRAME_ANCESTORS);
-  res.setHeader("x-frame-options", "SAMEORIGIN"); // older engines without frame-ancestors; Chromium/WebView2 uses the CSP above and ignores this
+  res.setHeader("x-frame-options", "SAMEORIGIN"); // older engines without frame-ancestors; Chromium uses the CSP above and ignores this
   return handle(req, res).catch((e) => send(res, 500, { error: e.message }));
 });
 function listen(attempt = 0) {

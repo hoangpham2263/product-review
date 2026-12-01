@@ -33,11 +33,6 @@ export const psFile = (file, args = []) => (onWindows
   ? psCommand(`& ${quote(file)} ${args.map((a) => (/^-[A-Za-z]+$/.test(a) ? a : quote(a))).join(" ")}; exit $LASTEXITCODE`)
   : ["-NoProfile", "-File", file, ...args]);
 
-// Stop every process whose command line has this text (a tool's server, the menu), as pkill -f does.
-export function killMatching(text, done = () => {}) {
-  if (!onWindows) return execFile("pkill", ["-f", text], () => done());
-  execFile(PWSH, psCommand(`Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains(${quote(text)}) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`), { windowsHide: true }, () => done());
-}
 // Stop a process and everything it started (Dừng: run-images.ps1, codex and their children). On macOS the process
 // was started detached, so it leads its own group.
 export function killTree(proc) {
