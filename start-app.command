@@ -1,26 +1,13 @@
 #!/bin/bash
-# Opens Product Review on macOS: core/launch.ps1 names the server to start (src/mac/server.mjs).
+# Opens Product Review on macOS as a web app, the same way as start-app.cmd on Windows (core/tabs/launch-web.mjs):
+#   start-app.command [session] [project]            web app on the fixed port, opened by this machine's IP (login required)
+#   start-app.command --local [session] [project]    loopback only
+#   start-app.command --lan [session] [project]      same as the default
 cd "$(dirname "$0")" || exit 1
-# Optional first argument = session name (another window with its own workspace, see AGENTS.md "Phiên").
-session=$(printf "%s" "$1" | tr "[:upper:]" "[:lower:]")
-printf "%s" "$session" | grep -Eq "^[a-z0-9][a-z0-9-]{0,59}$" || session=""
-project=$(printf "%s" "$2" | tr "[:upper:]" "[:lower:]")
-printf "%s" "$project" | grep -Eq "^[a-z0-9][a-z0-9-]{1,60}$" || project=""
-export PR_PROJECT="$project"
-export PR_SESSION="$session"
-if [ -n "$session" ]; then export PR_WORKSPACE="$PWD/workspace-sessions/$session"; else export PR_WORKSPACE="$PWD/workspace"; fi
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.dotnet/tools:$PATH"
 if ! command -v node >/dev/null || ! command -v pwsh >/dev/null; then bash src/mac/setup.sh || { read -r -p "Chưa cài xong. Nhấn Enter để đóng."; exit 1; }; fi
-entry=$(pwsh -NoProfile -File core/launch.ps1 -Mac) || { read -r -p "Không mở được Product Review. Nhấn Enter để đóng."; exit 1; }
-[ -n "$entry" ] || exit 0
-# The server's own output (a crash, say) is kept in workspace/logs/mac-server.log.
-logs="$PR_WORKSPACE/logs"
-mkdir -p "$logs"
-log="$logs/mac-server.log"
-[ -f "$log" ] && [ "$(wc -c < "$log")" -gt 1048576 ] && mv "$log" "$logs/mac-server.old.log"
-nohup node "$entry" >>"$log" 2>&1 &
-disown
-# The app keeps running on its own; close this Terminal window once the script has ended.
+node core/tabs/launch-web.mjs "$@" || { read -r -p "Không mở được Product Review. Nhấn Enter để đóng."; exit 1; }
+# The servers keep running on their own (started detached); close this Terminal window once the script has ended.
 # nohup: Terminal hangs up this session's processes when the script exits, before the close would run.
 nohup /bin/bash -c 'sleep 1; osascript -e "tell application \"Terminal\" to close (every window whose name contains \"start-app.command\")"' >/dev/null 2>&1 &
 exit 0

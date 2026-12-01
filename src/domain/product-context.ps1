@@ -32,10 +32,11 @@ For apparel, use worn even when the product photo is laid flat, folded, on a han
 
 STEP 3 - DETAILS
 details: what is clearly visible and must be preserved, in this order, and nothing guessed:
-1. Geometry: shape, proportions, thickness, count of parts.
-2. Supports: for legs, bases and other supports, describe each one separately (left/right or front/back), top to bottom: how it meets the top (single column, or forks into N arms and where), the middle shape, and how the foot meets the floor (flat, flared, or N roots and the direction each spreads). Say whether supports are identical or different.
-3. Color: each visible part separately (e.g. tabletop, legs, seat tops, metal parts) as depth plus hue plus saturation, for example medium, orange-leaning, moderately saturated. Describe it on evenly lit areas, not on glare or deep shadow, and do not correct it. If the photo has a strong warm or cool cast, add a separate note such as 'photo has a warm cast'. Parts of the same material with no visible contrast share one color; do not invent a different rim or tone. Never write only 'warm brown' or 'light brown'. Keep saturation moderate unless the photo is clearly vivid.
-4. Material and markings: material, finish, pattern. Photo watermarks, corner logos, seller stamps and website overlays are not product markings: leave them out.
+1. Signature: the 1 to 3 visible features that make THIS product different from the plain version of its category, each with its contrast, counted and placed, e.g. "irregular web-like cutouts of different sizes around the base, NOT evenly spaced round holes". Name the real form in your own words; do not call it by a generic archetype (drum, bowl, box, pedestal) unless it truly is that.
+2. Geometry: shape, proportions, thickness, count of parts.
+3. Supports: for legs, bases and other supports, describe each one separately (left/right or front/back), top to bottom: how it meets the top (single column, or forks into N arms and where), the middle shape, and how the foot meets the floor (flat, flared, or N roots and the direction each spreads). Say whether supports are identical or different.
+4. Color: each visible part separately (e.g. tabletop, legs, seat tops, metal parts) as depth plus hue plus saturation, for example medium, orange-leaning, moderately saturated. Describe it on evenly lit areas, not on glare or deep shadow, and do not correct it. If the photo has a strong warm or cool cast, add a separate note such as 'photo has a warm cast'. Parts of the same material with no visible contrast share one color; do not invent a different rim or tone. Never write only 'warm brown' or 'light brown'. Keep saturation moderate unless the photo is clearly vivid.
+5. Material and markings: material, finish, pattern. Photo watermarks, corner logos, seller stamps and website overlays are not product markings: leave them out.
 Leave out what is unclear or hidden and say which parts are unclear.
 
 STEP 3B - LETTERING
