@@ -27,7 +27,7 @@ foreach ($scenario in @('chatgpt', 'api', 'missing')) {
 $core = Join-Path (Split-Path $PSScriptRoot -Parent) 'core'
 $page = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'src/web/session/setup-status.js') -Raw -Encoding UTF8
 $api = Get-Content -LiteralPath (Join-Path $core 'setup/config-api.mjs') -Raw -Encoding UTF8
-if ($page -notmatch 'Cài / cập nhật tất cả AI' -or $page -notmatch 'result.id = "all-result"' -or $page -notmatch 'classList.add("primary")') { throw 'Cấu hình needs the Cài / cập nhật tất cả AI button and its result line.' }
+if (-not $page.Contains('Cài / cập nhật tất cả AI') -or -not $page.Contains('result.id = "all-result"') -or -not $page.Contains('classList.add("primary")')) { throw 'Cấu hình needs the Cài / cập nhật tất cả AI button and its result line.' }
 if ($api -notmatch 'step === "update-all"' -or $api -notmatch '@openai/codex@latest' -or $api -notmatch 'antigravity\.google/cli/install\.ps1') { throw 'The update-all step must update Codex and install Antigravity CLI from its official installer.' }
 if ($api -match 'iex' -or $api -match '\|\s*iex') { throw 'The installer must be saved to a file and run from there, never piped into PowerShell.' }
 foreach ($file in 'setup/setup-check.ps1', 'ai/providers/antigravity.ps1') {
