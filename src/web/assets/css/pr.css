@@ -435,3 +435,4 @@ input:focus:not(.numbox input):not([type=checkbox]):not([type=radio]), select:fo
 .rv-bar > .segmented { flex: 0 1 auto; }
 /* A segmented control is one outline: the active segment is a filled chip without a second border inside it. */
 .segmented > button, .segmented > .btn, .segmented > a { border-color: transparent; }
+.segmented > button[aria-pressed="true"], .segmented > button[aria-selected="true"], .segmented > button[data-state="on"], .segmented > button[aria-current] { border-color: transparent; }
