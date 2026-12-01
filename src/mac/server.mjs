@@ -48,7 +48,9 @@ const light = {
     if (!act.length) cleanShardFiles();
     if (act.length) { const st = { ...act[0] }; if (act.length > 1) { st.shards = act.length; st.turns = act.reduce((a, x) => a + (x.turns || 0), 0); } return st; }
     const all = lightPool.map((r) => r.status()).filter((x) => x.started).sort((a, b) => String(b.updated || b.started).localeCompare(String(a.updated || a.started)));
-    return all.find((x) => x.status === "failed") || all[0] || lightPool[0].status();
+    // A failed shard shows ahead of a finished one, but only inside the NEWEST run (its shards share the run id up to "-sN"): an old failure must not stay on screen days after.
+    const group = (id) => String(id || "").replace(/-sd+$/, ""), newest = all[0], same = newest ? all.filter((x) => group(x.run_id) === group(newest.run_id)) : [];
+    return same.find((x) => x.status === "failed") || newest || lightPool[0].status();
   },
 };
 // A 409 for the light runner: when the image job's workers hold it, say so.
