@@ -25,7 +25,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const LOOX = "https://loox.io/widget";
 // Gentle on purpose: loox.io blocks (Cloudflare 429 / 1015) a client that bursts. Few requests at once, a pause between them, long back-off.
-const BATCH = 50, BATCH_PARALLEL = 2, SINGLE_PARALLEL = 2, SHOP_PARALLEL = 4, GAP_MS = { loox: 450, shop: 150 };
+const BATCH = 50, BATCH_PARALLEL = 1, SINGLE_PARALLEL = 1, SHOP_PARALLEL = 2, GAP_MS = { loox: 1800, shop: 500 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (ms) => ms * (0.6 + Math.random() * 0.8);
 
