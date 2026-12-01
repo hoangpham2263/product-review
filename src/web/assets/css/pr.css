@@ -314,3 +314,5 @@ table.usage .warn { color: var(--amber-700); }
 .subcard > .pad { padding: 0.625rem 0.875rem 0.875rem; display: grid; gap: 0.5rem; }
 /* wide screen: 7 : 5, and the list is as tall as the right column (it adds no height of its own, the right column sets the row) */
 @media (min-width: 64rem) { .projsplit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .projsplit > .projcol:first-child { grid-template-rows: auto minmax(0, 1fr); } .projsplit .ptable { max-height: none; contain: size; min-height: 14rem; } }
+
+.projcol > .row:first-child { min-height: 2.5rem; align-items: center; flex-wrap: nowrap; }
