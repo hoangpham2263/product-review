@@ -57,15 +57,21 @@ const keyOf = (t) => `${t.session}`;
 // The address keeps the place: ?s=<session>&p=<page> (page: review | setup) or ?v=net. A reload or a shared link comes back to the same page.
 const qs0 = new URLSearchParams(location.search), PAGES = ["review", "setup"];
 if (qs0.has("s")) store.set("pr.tabs.current", qs0.get("s") === "_default" ? "" : qs0.get("s"));
-const startPage = PAGES.includes(qs0.get("p")) ? qs0.get("p") : "";
+const startPage = PAGES.includes(qs0.get("p")) ? qs0.get("p") : "", startSec = /^[a-z]{1,12}$/.test(qs0.get("sec") || "") ? qs0.get("sec") : "";
 let startNet = qs0.get("v") === "net";
 const remembered = () => store.get("pr.tabs.current");
 function syncUrl() {
   const q = new URLSearchParams();
   if (view === "net") q.set("v", "net");
-  else { const t = tabs.get(current); if (t) { q.set("s", t.row.session || "_default"); if (t.page) q.set("p", t.page); } }
+  else { const t = tabs.get(current); if (t) { q.set("s", t.row.session || "_default"); if (t.page) q.set("p", t.page); if (t.page === "setup" && t.sec) q.set("sec", t.sec); } }
   const s = q.toString(); history.replaceState(null, "", location.pathname + (s ? "?" + s : ""));
 }
+// The Cấu hình page tells the shell which section it shows (?sec=), so a reload of the shell comes back to it.
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.pr !== "sec" || !/^[a-z]{1,12}$/.test(e.data.sec)) return;
+  const entry = [...tabs.values()].find((t) => t.frame.contentWindow === e.source);
+  if (entry) { entry.sec = e.data.sec; if (tabs.get(current) === entry) syncUrl(); }
+});
 const hidden = new Set((() => { try { return JSON.parse(store.get("pr.tabs.hidden") || "[]"); } catch { return []; } })());
 const saveHidden = () => store.set("pr.tabs.hidden", JSON.stringify([...hidden]));
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -123,14 +129,14 @@ function add(t) {
   link.onclick = (e) => { e.preventDefault(); if (x.contains(e.target)) closeTab(key); else select(key, true); };
   link.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(key); });
   const frame = el("iframe", "sframe"); const page0 = (t.session || "_default") === qs0.get("s") ? startPage : "";
-  frame.dataset.src = t.path + (page0 ? page0 + "?back=" + encodeURIComponent(t.path) : ""); // loaded when its tab is first shown (the browser allows few connections per host)
-  const entry = { link, dot, name, frame, row: t, missing: 0, page: page0 };
+  frame.dataset.src = t.path + (page0 ? page0 + "?back=" + encodeURIComponent(t.path) + (page0 === "setup" && startSec ? "&sec=" + startSec : "") : ""); // loaded when its tab is first shown (the browser allows few connections per host)
+  const entry = { link, dot, name, frame, row: t, missing: 0, page: page0, sec: page0 === "setup" ? startSec : "" };
   // A session that is still starting or busy answers the proxy with a JSON error (502) instead of the page: that would stay a blank frame. Load again until the page's #client exists.
   let tries = 0;
   frame.addEventListener("load", () => {
     let ok = true, page = "";
     try { const d = frame.contentDocument; ok = /html/.test(d.contentType || "") ; page = PAGES.find((p) => frame.contentWindow.location.pathname.endsWith("/" + p)) || ""; } catch {}
-    if (ok && entry.page !== page) { entry.page = page; if (tabs.get(current) === entry) syncUrl(); }
+    if (ok && entry.page !== page) { entry.page = page; if (page !== "setup") entry.sec = ""; if (tabs.get(current) === entry) syncUrl(); }
     if (!ok && frame.getAttribute("src") && tries++ < 12) setTimeout(() => { if (frame.isConnected) frame.src = frame.dataset.src; }, 1500);
   });
   stage.append(frame);
