@@ -884,7 +884,7 @@ function buildProjectCard() {
   const tiles = el("div", "statline");
   for (const [key, text] of [["products", "Product"], ["reviewed", "Reviews checked"], ["queued", "In queue"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
   // Review statistics next to the counters: products without a review, products by the star of their average rating, total reviews and the overall average.
-  // A product only has a number of reviews and ONE average (not a count per star), so a "N sao" count is products whose rounded average is N. Click = filter the list.
+  // A product only has a number of reviews and ONE average (not a count per star), so a "N stars" count is products whose rounded average is N. Click = filter the list.
   let reviewFilter = "";
   const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
@@ -990,7 +990,7 @@ function buildProjectCard() {
     const plain = (text, v) => { const i = el("span", "statitem"); i.append(el("span", "muted", { text }), el("strong", "", { text: String(v) })); return i; };
     const kids = [chip("none", "No reviews", st.none)];
     if (st.unchecked) kids.push(chip("unchecked", "Not checked", st.unchecked));
-    for (const k of ["1", "2", "3", "4", "5"]) kids.push(chip(k, k + " sao", st.stars?.[k] ?? 0));
+    for (const k of ["1", "2", "3", "4", "5"]) kids.push(chip(k, k + (k === "1" ? " star" : " stars"), st.stars?.[k] ?? 0));
     kids.push(plain("Total reviews", Number(st.total_reviews).toLocaleString("en-US")), plain("Average rating", st.average == null ? "—" : String(st.average).replace(".", ",")));
     reviewLine.replaceChildren(...kids);
   };
