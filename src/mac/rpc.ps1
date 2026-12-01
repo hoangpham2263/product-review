@@ -185,7 +185,7 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
         # Nhập hàng loạt: problems by line, the links, and whether any row brings images (then src/import-batch.ps1 runs).
         'importParse' {
             $parsed = ConvertFrom-ProductBatch ([string]$A.text) ([string]$A.folder)
-            return @{ errors = @($parsed.Errors); links = @($parsed.Rows | ForEach-Object Url | Select-Object -Unique); images = [bool]@($parsed.Rows | Where-Object { $_.Product -or @($_.Reviews).Count }).Count; skipped = [int]$parsed.Skipped }
+            return @{ errors = @($parsed.Errors); links = @($parsed.Rows | ForEach-Object Url | Select-Object -Unique); images = [bool]@($parsed.Rows | Where-Object { $_.Product -or @($_.Reviews).Count }).Count }
         }
         'importArchive' { $folder = Expand-ProductBatchArchive ([string]$A.path) (Split-Path -Parent ([string]$A.path)); $csv = Get-ChildItem -LiteralPath $folder -Filter *.csv -File | Sort-Object { $_.Name -ne 'products.csv' } | Select-Object -First 1; return @{ folder = $folder; text = [IO.File]::ReadAllText($csv.FullName) } }
         'importFile' { return [IO.File]::ReadAllText([string]$A.path) }
@@ -229,15 +229,10 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             $summary.dir = ([string]$summary.dir).Replace('\', '/'); $summary.csv = ([string]$summary.csv).Replace('\', '/')
             $rows = @(Read-ScanRows (Join-Path $dir 'products.csv') | ForEach-Object {
                     $img = if ($_.product_image) { (Join-Path (Join-Path $dir 'images') $_.product_image).Replace('\', '/') } else { '' }
-                    [pscustomobject]@{ url = [string]$_.product_url; title = [string]$_.title; collection = [string]$_.collection; used = (Test-UsedFlag $_.used); reviews_count = [string]$_.reviews_count; reviews_checked_at = [string]$_.reviews_checked_at; image = $img }
+                    [pscustomobject]@{ url = [string]$_.product_url; title = [string]$_.title; collection = [string]$_.collection; reviews_count = [string]$_.reviews_count; reviews_checked_at = [string]$_.reviews_checked_at; image = $img }
                 })
             $menu = @(foreach ($m in @(Read-ProjectJson (Join-Path $dir 'menu.json') @())) { $m })
             return [pscustomobject]@{ project = [pscustomobject]$summary; rows = $rows; menu = $menu }
-        }
-        'projectSetUsed' {
-            $dir = Get-ProjectDir $projectsRoot ([string]$A.id)
-            if (-not $dir) { throw 'Không tìm thấy dự án.' }
-            return (Set-ProjectUsed $dir ([string]$A.url) ([bool]$A.used))
         }
         'openPath' { $p = [string]$A.path; New-Item -ItemType Directory -Force $p -ErrorAction SilentlyContinue | Out-Null; Open-SystemPath $p; return $true }
         default { throw "Unknown command: $Cmd" }

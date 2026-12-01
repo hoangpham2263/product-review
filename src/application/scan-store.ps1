@@ -2,29 +2,18 @@
 # then only updated:
 #   project.json  {id, name, site, host, created, updated, last_scan, last_reviews_check, max_per_collection}
 #   menu.json     [{name, url, products}]  the categories of the site and how many products each holds here
-#   products.csv  the table Nhap hang loat reads (columns below); `used` = F until the link has been run, then T
+#   products.csv  the table Nhap hang loat reads (columns below); the queue and Chuẩn bị trước take its products by review count, fewest first
 #   images/       the main image of each product
 #   reviews.json  what was last seen per product link: {count, rating, source, checked_at} (only the numbers Claude reports)
 #   session.json  the current scan: which links were seen / added (a merge never deletes anything)
-# Older scans in workspace/scans/<id>/ (same table) still get `used` updates. Plumbing only: Claude finds the products and reads the
+# Plumbing only: Claude finds the products and reads the
 # review numbers on the pages (docs/scan-prompt.md, docs/reviews-count-prompt.md); these functions only write what it reports.
-$script:ScanColumns = @('product_url', 'product_image', 'review_images', 'sign_text', 'title', 'collection', 'used', 'reviews_count', 'reviews_checked_at')
+$script:ScanColumns = @('product_url', 'product_image', 'review_images', 'sign_text', 'title', 'collection', 'reviews_count', 'reviews_checked_at')
 
 function Get-ProjectsRoot([string]$ProjectRoot = '') {
     if (-not $ProjectRoot) { $ProjectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
     return (Join-Path $ProjectRoot 'workspace/projects')
 }
-# Kept for older callers: the root where the scan tables live now.
-function Get-LegacyScanRoot([string]$ProjectRoot = '') {
-    if (-not $ProjectRoot) { $ProjectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
-    return (Join-Path $ProjectRoot 'workspace/scans')
-}
-
-# T / TRUE / 1 / X / Y / YES (any case) = used.
-function Test-UsedFlag([string]$Value) {
-    return ([string]$Value).Trim() -match '^(t|true|1|x|y|yes)$'
-}
-
 # One cell of the table: quoted, quotes doubled, one line (the import reads the file line by line).
 function ConvertTo-ScanCell([string]$Value) {
     $one = (([string]$Value) -replace '\s+', ' ').Trim()
@@ -153,7 +142,7 @@ function Get-ProjectSummary([string]$Dir) {
     foreach ($group in @($rows | Group-Object collection)) { $per[[string]$group.Name] = $group.Count }
     [ordered]@{
         id = [string]$info.id; name = [string]$info.name; site = [string]$info.site; dir = $Dir; csv = (Join-Path $Dir 'products.csv')
-        products = $rows.Count; used = @($rows | Where-Object { Test-UsedFlag $_.used }).Count
+        products = $rows.Count
         with_reviews = @($rows | Where-Object { [string]$_.reviews_checked_at }).Count
         # Chuẩn bị trước: rows of prepared.csv still "ready" (not yet taken by the queue)
         prepared = $(try { $pf = Join-Path $Dir 'prepared.csv'; if (Test-Path -LiteralPath $pf) { @(Import-Csv -LiteralPath $pf -Encoding UTF8 | Where-Object { [string]$_.status -eq 'ready' }).Count } else { 0 } } catch { 0 })
@@ -164,39 +153,6 @@ function Get-ProjectSummary([string]$Dir) {
 function Get-ProjectList([string]$Root) {
     if (-not (Test-Path -LiteralPath $Root)) { return @() }
     return @(Get-ChildItem -LiteralPath $Root -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'project.json') } | Sort-Object Name | ForEach-Object { [pscustomobject](Get-ProjectSummary $_.FullName) })
-}
-
-# ---- used flag ----
-# Sets used for a link in one table; returns how many rows changed.
-function Set-ProjectUsed([string]$Dir, [string]$Url, [bool]$Used) { return (Use-ProjectLock $Dir { Set-ProjectUsedCore $Dir $Url $Used }) }
-function Set-ProjectUsedCore([string]$Dir, [string]$Url, [bool]$Used) {
-    $csv = Join-Path $Dir 'products.csv'
-    $rows = @(Read-ScanRows $csv)
-    if (-not $rows.Count) { return 0 }
-    $key = Get-ScanUrlKey $Url; $hit = 0
-    foreach ($row in $rows) {
-        if ((Get-ScanUrlKey $row.product_url) -ne $key) { continue }
-        if ((Test-UsedFlag $row.used) -ne $Used) { $row.used = $(if ($Used) { 'T' } else { 'F' }); $hit++ }
-    }
-    if ($hit) { Write-ScanRows $csv $rows }
-    return $hit
-}
-# Sets used=T for a product link in every project table and every older scan table (called when a link finishes: agent finish,
-# Codex checkpoint). Returns how many rows changed; never throws (a missing or broken table must not fail a finished link).
-function Set-ScanUsed([string]$Url, [string]$ScanRoot = '') {
-    $changed = 0
-    try {
-        if (-not $Url) { return 0 }
-        $roots = if ($ScanRoot) { @($ScanRoot) } else { @((Get-ProjectsRoot), (Get-LegacyScanRoot)) }
-        foreach ($root in $roots) {
-            if (-not (Test-Path -LiteralPath $root)) { continue }
-            foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory)) {
-                if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName 'products.csv'))) { continue }
-                $changed += (Set-ProjectUsed $dir.FullName $Url $true)
-            }
-        }
-    } catch { Write-Verbose $_ }
-    return $changed
 }
 
 # ---- review numbers: only what Claude reports is stored; nothing here reads or parses a page ----

@@ -95,7 +95,6 @@ export function friendlyTool(name, input = {}, mode = "flow", ai = "") {
       if (/set-menu/i.test(cmd)) return "Lưu menu của web";
       if (/add-many|\badd\b/i.test(cmd)) return "Lưu sản phẩm đã quét vào bảng";
       if (/\bfinish\b/i.test(cmd)) return "Tổng kết lượt quét";
-      if (/set-used/i.test(cmd)) return "Đánh dấu link đã dùng";
       return "Kiểm tra bảng dự án";
     }
     // Every per-item step names its item ("Mục 035 · ...") so the progress line tells at a glance what is happening to which item.

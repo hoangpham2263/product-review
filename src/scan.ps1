@@ -1,14 +1,14 @@
 ﻿# Quét web: Claude finds the menu, the products and their main image on a shop website (Playwright MCP); these commands do only
 # the mechanical parts: the scan folder, downloading and checking each image, and the products.csv that Nhập hàng loạt reads.
 # A shop is a PROJECT (workspace/projects/<id>/, id = the site host, e.g. dreamyvows-com): scanned once, later scans only MERGE new
-# products into it (nothing is deleted, `used` and the review numbers are kept).
+# products into it (nothing is deleted, the review numbers are kept).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File src/scan.ps1 <command> [-Site url] [-Max n] [-Run id] [-Project id]
 #        [-Url u] [-Title t] [-Collection c] [-CollectionUrl u] [-ImageUrl u | -ImageFile f] [-File items.json]
-#        [-Count n] [-Rating x] [-Source s] [-Used T|F] [-Limit n] [-Group g] [-Category c] [-SceneNames a.jpg,b.jpg] [-SceneCount n] [-UnusedOnly] [-AllowReuse] [-Prefetch]
+#        [-Count n] [-Rating x] [-Source s] [-Limit n] [-Group g] [-Category c] [-SceneNames a.jpg,b.jpg] [-SceneCount n] [-AllowReuse] [-Prefetch]
 # Every command prints exactly one JSON line: {"ok":true,...} or {"ok":false,"error":"...","cause":"..."} (exit 1).
 # Scan: start (finds or creates the project), known, add, add-many, set-menu, status, finish. -Scan is the old name of -Project.
-# Projects: projects, project, set-used. Review numbers: reviews-todo (links to read), set-reviews (stores the number Claude read on a
-# page; nothing here reads or parses a page). Files and the `used` flag: src/application/scan-store.ps1.
+# Projects: projects, project. Review numbers: reviews-todo (links to read), set-reviews (stores the number Claude read on a
+# page; nothing here reads or parses a page). Files: src/application/scan-store.ps1.
 # Thêm vào hàng chờ (docs/queue-prompt.md): queue-todo (products to queue), scenes (the photo library), scene-get (a library photo on disk),
 # queue-add (link into urls.txt + product photo + 2 scene photos into references.json). Chuẩn bị trước (docs/prep-prompt.md): prep-todo, prep-add, prep-status store the scene
 # picks of each product in workspace/projects/<id>/prepared.csv in advance (no queue write); queue-from-prepared takes ready rows into the queue instantly, no agent. Nothing here picks a scene: Claude does. The CLI only CHECKS and
@@ -21,8 +21,8 @@ param(
     [Parameter(Position = 0)][string]$Command = '',
     [string]$Site = '', [int]$Max = 20, [string]$Run = '', [string]$Scan = '', [string]$Project = '', [string]$Id = '',
     [string]$Url = '', [string]$Title = '', [string]$Collection = '', [string]$CollectionUrl = '', [string]$ImageUrl = '', [string]$ImageFile = '', [string]$File = '',
-    [int]$Count = -1, [string]$Rating = '', [string]$Source = '', [string]$Used = '', [int]$Limit = 0,
-    [string]$Group = '', [string]$Category = '', [string]$SceneNames = '', [int]$SceneCount = 0, [switch]$UnusedOnly, [switch]$AllowReuse, [switch]$Prefetch, [switch]$Skip, [string]$Reason = '', [switch]$TopUp, [switch]$RetrySkipped,
+    [int]$Count = -1, [string]$Rating = '', [string]$Source = '', [int]$Limit = 0,
+    [string]$Group = '', [string]$Category = '', [string]$SceneNames = '', [int]$SceneCount = 0, [switch]$AllowReuse, [switch]$Prefetch, [switch]$Skip, [string]$Reason = '', [switch]$TopUp, [switch]$RetrySkipped,
     [string]$Shard = '', [string]$OnlyFile = '', [switch]$DryRun, [string]$Fits = '', [string]$Seed = '', [string]$Mode = '', [int]$Draw = 1, [string]$Setting = '', [int]$Cols = 4, [string]$Out = '', [switch]$Grouped, [switch]$Sheet, [string]$Files = '', [string]$Names = '',
     [Parameter(ValueFromRemainingArguments = $true)]$Rest
 )
@@ -141,7 +141,7 @@ function Get-ProductImage([string]$Address, [string]$LocalFile, [string]$Referer
 }
 
 # Adds one product to the project; returns the result object (never exits, so add-many can go on after a failure).
-# Merge rules: a link already in the table is `duplicate` (kept as it is: used and review numbers stay); `collection_full` counts only the
+# Merge rules: a link already in the table is `duplicate` (kept as it is: review numbers stay); `collection_full` counts only the
 # products ADDED in this scan for that category ($Session.max), so a later scan can still reach the new ones behind the known ones.
 function Add-ScanProduct([string]$Dir, $Info, $Session, [string]$ProductUrl, [string]$ProductTitle, [string]$ProductCollection, [string]$ProductCollectionUrl, [string]$Address, [string]$LocalFile) {
     $result = [ordered]@{ url = $ProductUrl; status = ''; collection = $ProductCollection }
@@ -172,7 +172,7 @@ function Add-ScanProduct([string]$Dir, $Info, $Session, [string]$ProductUrl, [st
         $name = '{0:D3}-{1}.{2}' -f $number, (Get-Slug $slugSource), (Get-ImageKind $bytes)
         New-Item -ItemType Directory -Force -Path (Join-Path $Dir 'images') | Out-Null
         Write-BytesAtomic (Join-Path (Join-Path $Dir 'images') $name) $bytes
-        $row = [pscustomobject]@{ product_url = $ProductUrl.Trim(); product_image = $name; review_images = ''; sign_text = ''; title = $ProductTitle; collection = $ProductCollection; used = 'F'; reviews_count = ''; reviews_checked_at = '' }
+        $row = [pscustomobject]@{ product_url = $ProductUrl.Trim(); product_image = $name; review_images = ''; sign_text = ''; title = $ProductTitle; collection = $ProductCollection; reviews_count = ''; reviews_checked_at = '' }
         Write-ScanRows $csv (@($fresh) + @($row))
         return $name
     }
@@ -390,10 +390,10 @@ function Test-SceneSet([string]$Url, [string]$LibraryGroup, [string[]]$Names, [s
     }
     return [pscustomobject]@{ ok = $true; photos = $photos }
 }
-# The rows of products.csv a queue / prep command works on: -Collection, -UnusedOnly, with a project photo on disk, in table order.
+# The rows of products.csv a queue / prep command works on: -Collection, with a project photo on disk, in table order.
 function Get-ProjectCandidates([string]$Dir) {
     return @(Sort-FewestReviews @(Read-ScanRows (Join-Path $Dir 'products.csv') | Where-Object {
-                (-not $Collection -or $_.collection -eq $Collection) -and (-not $UnusedOnly -or -not (Test-UsedFlag $_.used)) -and
+                (-not $Collection -or $_.collection -eq $Collection) -and
                 $_.product_image -and (Test-Path -LiteralPath (Join-Path (Join-Path $Dir 'images') $_.product_image))
             }))
 }
@@ -632,12 +632,6 @@ function Get-ProductGroups([object[]]$Rows, [string]$Dir, [bool]$MakeSheets, [in
     return $groups
 }
 
-function Convert-ToUsedFlag([string]$Value) {
-    if ($Value -match '^(t|true|1)$') { return $true }
-    if ($Value -match '^(f|false|0)$') { return $false }
-    Fail-Scan '-Used must be T or F.' 'BAD_USED'
-}
-
 try {
     if ($Command -eq 'prep-add-many') { $Mode = 'prep'; $Command = 'scene-apply' } elseif ($Command -eq 'queue-add-many') { $Mode = 'queue'; $Command = 'scene-apply' }
 switch ($Command) {
@@ -714,15 +708,6 @@ switch ($Command) {
             $summary['menu'] = @(Read-ProjectJson (Join-Path $dir 'menu.json') @())
             Write-ScanJson $summary
         }
-        'set-used' {
-            $dir = Get-ScanDir $ProjectId
-            if (-not $Url) { Fail-Scan '-Url is required.' 'BAD_URL' }
-            $flag = Convert-ToUsedFlag $Used
-            $rows = @(Read-ScanRows (Join-Path $dir 'products.csv'))
-            $key = Get-ScanUrlKey $Url
-            if (-not @($rows | Where-Object { (Get-ScanUrlKey $_.product_url) -eq $key }).Count) { Fail-Scan "The link is not in project $ProjectId." 'UNKNOWN_URL' }
-            Write-ScanJson ([ordered]@{ project = $ProjectId; url = $Url; used = $(if ($flag) { 'T' } else { 'F' }); changed = (Set-ProjectUsed $dir $Url $flag) })
-        }
         'reviews-todo' {
             # The links to read next (never checked first). Claude opens each one and reports the number it sees with set-reviews.
             $dir = Get-ScanDir $ProjectId
@@ -753,7 +738,7 @@ switch ($Command) {
             Write-ScanJson ([ordered]@{ project = $ProjectId; saved = $r.saved; rejected = @($r.rejected); checked_at = (Get-Stamp) })
         }
         'queue-todo' {
-            # The products to queue: the project's own rows, fewest reviews first (Sort-FewestReviews), not queued yet; -Collection (a category) and -UnusedOnly narrow it, -Limit caps it.
+            # The products to queue: the project's own rows, fewest reviews first (Sort-FewestReviews), not queued yet; -Collection (a category) narrows it, -Limit caps it.
             # Products that already have a READY prepared row are left out (Thêm vào hàng chờ takes them from the stock); -TopUp -SceneCount S lists instead the
             # ready rows prepared with FEWER than S scenes, with their scenes: the queue run keeps those and picks only the missing ones (queue-add with all of them).
             $dir = Get-ScanDir $ProjectId
@@ -775,8 +760,8 @@ switch ($Command) {
             Write-ScanJson $answer
         }
         'queue-direct' {
-            # No Claude, no scenes: the first -Limit products, fewest reviews first (same filters as queue-todo: -Collection, -UnusedOnly, not queued yet) go into
-            # the queue with only the link and the project product photo. `used` is not touched.
+            # No Claude, no scenes: the first -Limit products, fewest reviews first (same filters as queue-todo: -Collection, not queued yet) go into
+            # the queue with only the link and the project product photo.
             Import-QueueLibs
             $dir = Get-ScanDir $ProjectId
             $queued = Get-QueuedKeys
@@ -833,7 +818,7 @@ switch ($Command) {
         'queue-add' {
             # One product into the run queue: its link into urls.txt, its project photo as the product image and 1-4 DIFFERENT library photos
             # (-Group, -SceneNames a.jpg,b.jpg) as its scenes in references.json, in the format of the app's own entries. An existing entry or link is
-            # never changed. Writes no review text and starts nothing; `used` is not touched (the run sets it when the link is done).
+            # never changed. Writes no review text and starts nothing.
             Import-QueueLibs
             $dir = Get-ScanDir $ProjectId
             if (-not $Url) { Fail-Scan '-Url is required.' 'BAD_URL' }
@@ -953,7 +938,7 @@ switch ($Command) {
             Write-ScanJson ([ordered]@{ project = $ProjectId; url = $record.product_url; status = $record.status; group = $record.group; scenes = $record.scenes })
         }
         'prep-status' {
-            # Counts for the project (narrowed by -Collection / -UnusedOnly): products, ready, skipped, consumed, still to prepare.
+            # Counts for the project (narrowed by -Collection): products, ready, skipped, consumed, still to prepare.
             $dir = Get-ScanDir $ProjectId
             $queued = Get-QueuedKeys
             $inFilter = @(Get-ProjectCandidates $dir)
@@ -1277,7 +1262,7 @@ switch ($Command) {
             $sheets = @(New-ContactSheets $list $(if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'sheet' }) $Cols 20)
             Write-ScanJson ([ordered]@{ count = $list.Count; sheets = $sheets; legend = @($list | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
         }
-        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | set-used | reviews-todo | set-reviews | set-reviews-many | queue-direct | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
+        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-direct | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
     }
 } catch {
     Fail-Scan $_.Exception.Message 'TOOL_ERROR'
