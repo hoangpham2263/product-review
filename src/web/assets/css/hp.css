@@ -108,7 +108,7 @@ h1, h2, h3, h4, strong, b, th { font-weight: 500; margin: 0; }
 p { margin: 0; }
 ::selection { background: var(--primary); color: var(--primary-foreground); }
 /* Global reset (system.css ~365): no shadows, no outlines, no text shadows anywhere. State is a border/background change; focus is a border colour (controls) or an underline (links), never an outline or ring. */
-:where(*, *::before, *::after) { box-shadow: none !important; outline: none !important; text-shadow: none !important; }
+:where(*, *::before, *::after) { outline: none !important; text-shadow: none !important; }
 :where([class*="drop-shadow"]) { filter: none !important; }
 /* Focus cue for controls (system.css ~568). */
 :where(input, textarea, select, button, a.btn, [role="button"], [role="tab"]):focus-visible { border-color: var(--ring) !important; border-style: solid !important; border-width: 1px !important; }
@@ -120,8 +120,10 @@ p { margin: 0; }
 :where(input, textarea, select):focus, :where(input, textarea, select):focus-visible { outline: 0; box-shadow: none; border-color: var(--ring) !important; }
 .input-wrap { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: var(--ctl-h); border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); background-clip: padding-box; color: var(--foreground); }
 .input-wrap:focus-within { border-color: var(--ring); }
-.input-wrap > :is(input, select), .input-wrap > :is(input, select):is(:focus, :focus-visible) { flex: 1; min-width: 0; width: auto; height: 100%; border: 0 !important; border-radius: inherit; background: transparent; }
-.input-wrap > button, .input-wrap > button:focus-visible { flex: none; border: 0 !important; background: transparent; }
+/* inner controls fit the wrapper's content box (--ctl-h minus the 2px border) and paint no fill, so they never cover its top/bottom border
+   (!important: .input / select.select heights and tool input rules must not win; background-color only, so a select keeps its chevron image) */
+.input-wrap > :is(input, select), .input-wrap > :is(input, select):is(:focus, :focus-visible) { flex: 1; min-width: 0; width: auto; height: calc(var(--ctl-h) - 2px) !important; min-height: 0 !important; max-height: calc(var(--ctl-h) - 2px) !important; margin: 0 !important; padding-top: 0; padding-bottom: 0; border: 0 !important; border-radius: inherit; background-color: transparent !important; }
+.input-wrap > button, .input-wrap > button:focus-visible { flex: none; min-height: 0 !important; max-height: calc(var(--ctl-h) - 2px) !important; border: 0 !important; background: transparent; }
 .input-wrap > button:focus-visible { background: var(--muted); }
 /* Text links: underline (system.css ~630). The reference keeps it in the base layer so a link styled as a row/button can replace it; here hp.css is unlayered (beats the plain `a { text-decoration: none }` above), so the rule is unlayered with the same zero-specificity :where() and skips links that are already buttons, rows or tiles (nav rows use the hover fill instead). Link buttons (a.btn) take the control border cue; the underline is !important so a class that sets text-decoration: none (crumbs, "Next up") cannot hide it. */
 :where(a[href]:not(.btn, .nav-link, .media-tile, .hc)):focus-visible { text-decoration: underline !important; text-decoration-thickness: 2px !important; text-underline-offset: 4px !important; }
@@ -246,12 +248,13 @@ td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 @media (min-width: 40rem) { td.actions .row-actions { flex-wrap: nowrap; } } /* a table row keeps its action buttons on one line (the .tablewrap scrolls), no 3-high rows */
 
 /* Basecoat dropdown menu, tuned to the hoangpham popover */
-.dropdown-menu [data-popover] { min-width: 14rem; right: 0; left: auto; }
+/* the popover is its own surface: popover fill + 1px border (same look as the shell's .sess-menu row menu), so it never melts into the page */
+.dropdown-menu [data-popover] { min-width: 14rem; right: 0; left: auto; background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); border: 1px solid var(--border); border-radius: var(--radius); }
 .dropdown-menu [role="menu"] { font-size: var(--fs-s); }
 .dropdown-menu [role="menuitem"] { font-size: var(--fs-s); gap: 0.5rem; min-height: var(--ctl-h); }
 .dropdown-menu [role="menuitem"] svg { width: 1rem; height: 1rem; }
 .menu-head { display: grid; gap: 0.125rem; padding: 0.5rem; }
-.menu-head b { font-size: var(--fs); font-weight: 500; }
+.menu-head b { font-size: var(--fs); font-weight: 600; color: var(--popover-foreground, var(--foreground)); } /* Basecoat mutes [role=heading] in a menu: the user name stays full colour */
 .menu-head span { font-size: var(--fs-s); color: var(--muted-foreground); }
 
 /* ---- page frame (page-layout.tsx, system-ui.tsx) ---- */
@@ -587,9 +590,9 @@ details.attempts > summary::-webkit-details-marker { display: none; }
 .ai-chip[data-state="ready"] { border-color: color-mix(in srgb, var(--emerald-500) 35%, transparent); color: var(--emerald-700); }
 html.dark .ai-chip[data-state="ready"] { color: var(--emerald-600); }
 .ai-chip[data-state="error"] { border-color: color-mix(in srgb, var(--destructive) 35%, transparent); color: var(--destructive); }
-.spin { animation: aispin 0.9s linear infinite; }
-@keyframes aispin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+.ic-spin { animation: ic-spin 0.9s linear infinite; }
+@keyframes ic-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ic-spin { animation-duration: 3s; } }
 #aijobs .aj-n { font-size: var(--fs-s); }
 @media (max-width: 520px) { .hc { position: relative; } #aijobs .aj-n { display: grid; place-items: center; position: absolute; top: -6px; right: -6px; min-width: 1rem; height: 1rem; padding: 0 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--primary); font-size: 10px; line-height: 1; } }
 .aj-wrap { position: sticky; top: var(--topbar-h, 60px); height: 0; z-index: 25; }

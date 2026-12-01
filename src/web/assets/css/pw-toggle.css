@@ -3,7 +3,9 @@
    on :focus-within; the inner input and the eye button have no border, outline or shadow, so focus never draws a second line. */
 .pw-wrap { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: var(--ctl-h); border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); background-clip: padding-box; color: var(--foreground); }
 .pw-wrap:focus-within { border-color: var(--ring); }
-.pw-wrap > input, .pw-wrap > input:focus, .pw-wrap > input:focus-visible { flex: 1; min-width: 0; width: auto; height: 100%; padding-right: 0.25rem; border: 0 !important; border-radius: inherit; background: transparent; }
+/* The inner input is exactly the wrapper's content box (--ctl-h minus the 2px border) and paints nothing: a taller input (kit .input height /
+   min-height, or a tool rule) or an opaque one would cover the wrapper's top/bottom border. !important so .input and tool input rules cannot win. */
+.pw-wrap > input, .pw-wrap > input:focus, .pw-wrap > input:focus-visible { flex: 1; min-width: 0; width: auto; height: calc(var(--ctl-h) - 2px) !important; min-height: 0 !important; max-height: calc(var(--ctl-h) - 2px) !important; margin: 0 !important; padding-top: 0; padding-bottom: 0; padding-right: 0.25rem; border: 0 !important; border-radius: inherit; background: transparent !important; }
 .pw-eye, .pw-eye:focus-visible {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: calc(var(--ctl-h) - 0.5rem); height: calc(var(--ctl-h) - 0.5rem); margin-right: 0.1875rem; padding: 0; border: 0 !important; border-radius: calc(var(--radius) - 3px);
