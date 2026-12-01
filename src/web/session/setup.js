@@ -210,12 +210,11 @@
   const rvThreads = number("rv-threads", 1, 4, "Luồng"), projThreads = number("proj-threads", 1, 4, "Luồng của Dự án");
   const qCount = number("q-count", 1, 200, "Số sản phẩm vào hàng chờ"), qScenes = number("q-scenes", 1, 4, "Ảnh ngữ cảnh mỗi sản phẩm (hàng chờ)");
   const pCount = number("p-count", 0, 500, "Số sản phẩm chuẩn bị trước"), pScenes = number("p-scenes", 1, 4, "Ảnh ngữ cảnh mỗi sản phẩm (chuẩn bị trước)");
-  const pRetry = el("input"); pRetry.type = "checkbox"; const pRetryLabel = el("label", "check"); pRetryLabel.append(pRetry, "Thử lại sản phẩm đã bỏ qua");
   const sMax = number("s-max", 1, 200, "Số sản phẩm tối đa mỗi danh mục");
   const rThreads = row("Luồng", "Số link chạy cùng lúc khi bấm Bắt đầu (1-4). Chưa chọn: Codex 2, agent 1.", rvThreads);
   const rProjThreads = row("Luồng của Dự án", "Số lượt chạy cùng lúc cho Thêm vào hàng chờ, Chuẩn bị trước, và số tab cho Quét cập nhật, Cập nhật số review (1-4).", projThreads);
-  const rQ = row("Thêm vào hàng chờ", "Mặc định điền sẵn trong popup Dự án: số sản phẩm (1-200) và số ảnh ngữ cảnh mỗi sản phẩm (1-4).", mini("Sản phẩm", qCount), mini("Ảnh ngữ cảnh", qScenes));
-  const rP = row("Chuẩn bị trước", "Mặc định điền sẵn trong popup Dự án: số sản phẩm (0 = tất cả còn lại) và ảnh ngữ cảnh (1-4, nên để 4).", mini("Sản phẩm", pCount), mini("Ảnh ngữ cảnh", pScenes), pRetryLabel);
+  const rQ = row("Thêm vào hàng chờ", "Mặc định điền sẵn trong popup Dự án: số sản phẩm (1-200, ít review trước) và số ảnh ngữ cảnh mỗi sản phẩm (1-4).", mini("Sản phẩm", qCount), mini("Ảnh ngữ cảnh", qScenes));
+  const rP = row("Chuẩn bị trước", "Mặc định điền sẵn trong popup Dự án: số sản phẩm (0 = tất cả còn lại, ít review trước) và ảnh ngữ cảnh (1-4, nên để 4).", mini("Sản phẩm", pCount), mini("Ảnh ngữ cảnh", pScenes));
   const rS = row("Quét web", "Số sản phẩm tối đa mỗi danh mục khi quét (1-200).", sMax);
   rowsRun.append(rThreads, rProjThreads, rQ, rP, rS);
   const saveNum = (r, input, key, lo, hi, d) => () => { const n = clamp(input.value, lo, hi, d); input.value = n; rs[key] = n; saveRs({ [key]: n }).then((x) => r.result(x)); };
@@ -223,7 +222,6 @@
   projThreads.onchange = saveNum(rProjThreads, projThreads, "projectThreads", 1, 4, 1);
   qCount.onchange = saveNum(rQ, qCount, "queueCount", 1, 200, 10); qScenes.onchange = saveNum(rQ, qScenes, "queueScenes", 1, 4, 2);
   pCount.onchange = saveNum(rP, pCount, "prepCount", 0, 500, 50); pScenes.onchange = saveNum(rP, pScenes, "prepScenes", 1, 4, 4);
-  pRetry.onchange = () => saveRs({ prepRetrySkipped: pRetry.checked }).then((x) => rP.result(x));
   sMax.onchange = saveNum(rS, sMax, "scanMax", 1, 200, 20);
 
   // ===== load =====
@@ -235,7 +233,7 @@
     fill(rvImage, ["codex", "agent", "agent-agy", "agent-agy-flow"], ["Codex", "Claude (Flow)", "Antigravity", "Antigravity (Flow)"], imageValue(r));
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
-    projThreads.value = r.projectThreads || r.threads || 1; qCount.value = r.queueCount || 10; qScenes.value = r.queueScenes || 2; pCount.value = r.prepCount ?? 50; pScenes.value = r.prepScenes || 4; pRetry.checked = r.prepRetrySkipped === true; sMax.value = r.scanMax || 20;
+    projThreads.value = r.projectThreads || r.threads || 1; qCount.value = r.queueCount || 10; qScenes.value = r.queueScenes || 2; pCount.value = r.prepCount ?? 50; pScenes.value = r.prepScenes || 4; sMax.value = r.scanMax || 20;
     cgroups = r.claudeModelGroups || []; fillClaude(r.claudeModel || DEFAULT_CM);
     fill(ceffort, CE, CE.map(effLabel), r.claudeEffort || "");
     fillAgy(r.agyModelGroups || [], r.agyModel || "");
