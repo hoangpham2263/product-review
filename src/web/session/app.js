@@ -929,7 +929,8 @@ function buildProjectCard() {
   indexBtn.title = "AI xem mỗi ảnh trong kho MỘT lần (trên tấm ảnh ghép) và gắn nhãn: nơi chốn, có người, ánh sáng, chỗ tường trống, hợp loại sản phẩm nào. Chuẩn bị trước và Thêm vào hàng chờ dùng nhãn này để chỉ xem ít ảnh hợp nhất. Chỉ gắn ảnh chưa có nhãn; chạy được khi Bắt đầu đang chạy.";
   const toolbar = rowOf(catLabel, catBox, countLabel);
   // two equal cards: fields in ONE row, the option switch, the action at the card footer
-  const subCard = (name, fields, option, action) => { const c = el("div", "card"), h = el("header"), b = el("section", "pad"), ft = el("footer", "row"); h.append(el("h2", "", { text: name })); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(fr, option); ft.append(action); c.append(h, b, ft); return c; };
+  // Compact action card: title and its button on one line, the fields and the option below; no footer band.
+  const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(fr, option); c.append(h, b); return c; };
   const queueCard = subCard("Thêm vào hàng chờ", [field("Số sản phẩm", queueCount), field("Ảnh ngữ cảnh / sản phẩm", sceneCount)], randomOnly, queueBtn);
   const prepCard = subCard("Chuẩn bị trước", [field("Số sản phẩm (0 = tất cả)", prepCount), field("Ảnh ngữ cảnh / sản phẩm", prepScenes)], retrySkipped, prepBtn);
   const toolbar2 = rowOf(field("Luồng", runThreads));
