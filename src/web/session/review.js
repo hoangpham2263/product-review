@@ -17,9 +17,9 @@
 
   const KEEP = ["ok", "text"];
   const DECISIONS = [["ok", "Giữ"], ["text", "Chỉ lấy nội dung"], ["bad", "Bỏ"]];
-  const DEC_KEYS = { g: "ok", k: "ok", c: "text", b: "bad" };
+  const DEC_KEYS = { a: "ok", s: "text", d: "bad" };
   const STATE_TEXT = { ok: "Đang giữ đánh giá và ảnh", text: "Chỉ giữ nội dung, CSV không có ảnh", bad: "Đang bỏ đánh giá này khỏi CSV" };
-  const HINT = "Bấm ảnh để xem lớn. Phím: ← → chuyển đánh giá, G hoặc K = Giữ, C = Chỉ lấy nội dung, B = Bỏ.";
+  const HINT = "Bấm ảnh để xem lớn. Phím: ← → chuyển đánh giá, A = Giữ, S = Chỉ lấy nội dung, D = Bỏ.";
   const exportBtn = $(".export"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
 
   // The place is kept per session in this browser (runs ticked, filter, the review you were on), so a reload comes back to it. Decisions themselves are saved on the server at once.
