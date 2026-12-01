@@ -33,6 +33,7 @@ Codex Windows sandbox: mỗi `-C WorkDir` có capability SID riêng (`~/.codex/c
 - Không thêm/bớt hoặc đơn giản hóa chi tiết để ảnh trông đẹp hơn. Không lấy thiết kế sản phẩm từ áo của người mẫu hay đồ trong phòng tham khảo. Góc nhìn và ánh sáng có thể đổi cách hiển thị, không đổi cấu tạo.
 - Xác định bàn riêng hay cả bộ từ nguồn; không mặc định có ghế bán kèm hoặc luôn có 12 ghế. Ghi nhận giới hạn của ảnh nguồn; không bịa chi tiết bị che khuất.
 - Không hứa giữ chính xác 100% hình dáng/vân chỉ vì prompt có yêu cầu. Khi được yêu cầu kiểm tra ảnh, đối chiếu thực tế và nêu rõ phần chưa xác minh.
+- Độ giống sản phẩm có một nguồn cho mỗi bước: dòng Signature của ghi chú sản phẩm (`src/domain/product-context.ps1`), luật 3 SHAPE (`src/image/product-rules.ps1`), bối cảnh phải cho thấy chỗ nhận dạng sản phẩm (`docs/queue-prompt.md`), và PRODUCT FIDELITY CHECK 5 điểm trước register-image (`docs/agent-prompt.md`). Sửa ở đúng chỗ đó, không thêm luật lặp ở nơi khác.
 
 ## 3. Bối cảnh tự nhiên và ghế đi kèm
 
