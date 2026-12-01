@@ -306,7 +306,11 @@ td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 html.dark .stat .chipi { background: color-mix(in srgb, var(--stat-chip) 30%, transparent); }
 .stat .chipi svg { width: 0.875rem; height: 0.875rem; }
 .stat .num { margin-top: 0.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.125rem; line-height: 1.75rem; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
-.stat.no-foot .foot { display: none; } /* KIT: a stat tile without a footer row keeps the 112px height through min-height */
+.stat.no-foot .foot { display: none; }
+.stat.no-foot { min-height: 0; } /* KIT (SA 27d1f4f / PR ec434c2): tiles without a footer row: no reserved empty strip under the number */
+/* KIT: empty parts take no flex/grid gap or margin: status lines without text, action areas whose buttons are all hidden */
+.meta:empty { display: none; }
+.card-actions:not(:has(> :not([hidden]))), .row-actions:not(:has(> :not([hidden]))), .page-header .actions:not(:has(> :not([hidden]))), .iv-acts:not(:has(> :not([hidden]))), .side:not(:has(> :not([hidden]))) { display: none; }
 .stat .foot { display: flex; align-items: center; min-width: 0; height: 1.25rem; margin-top: 0.25rem; overflow: hidden; color: var(--muted-foreground); font-size: var(--fs-s); line-height: 1.5; }
 .stat:nth-child(1) { --stat-tone: color-mix(in srgb, var(--blue-500) 14%, transparent); --stat-chip: var(--blue-500); --stat-chip-ink: var(--blue-600); }
 .stat:nth-child(2) { --stat-tone: color-mix(in srgb, var(--emerald-500) 14%, transparent); --stat-chip: var(--emerald-500); --stat-chip-ink: var(--emerald-600); }
@@ -734,6 +738,16 @@ pre.code.iv-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height:
 .iv-pl td .status-text { white-space: normal; }
 .iv-badge { flex: none; display: inline-flex; }
 .iv-switch { margin-top: var(--gap-md); }
+/* Products section of the Images panel (ui/js/images.js): one bordered block per product; the tiles reuse .iv-grid / .media-tile / .iv-pair */
+.ivp-list { display: grid; gap: var(--gap-lg); min-width: 0; }
+.ivp { display: grid; gap: var(--gap-md); min-width: 0; padding: var(--gap-md); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); }
+.ivp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm) var(--gap-md); min-width: 0; }
+.ivp-name { flex: 1 1 10rem; min-width: 0; }
+.ivp-name .title { font-weight: 500; }
+.ivp-name .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-s); }
+.ivp-state { display: inline-flex; flex: none; }
+.ivp .ivp-wait { margin: 0; }
+.ivp-dis { display: inline-flex; cursor: not-allowed; }
 .rv-std { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; } .rv-std-im { width: 2rem; height: 2rem; flex: none; border-radius: var(--radius); object-fit: cover; }
 
 /* ---- Kit sync 2026-12-01 (Product Review / Social Autopilot fixes moved into the kit; all three tools copy hp.css whole) ---- */
@@ -768,6 +782,7 @@ a.plink:hover { color: var(--primary); text-decoration: underline; text-underlin
    .run-chip  top bar chip (fixed header): <button class="hc run-chip"><span class="run-dot"></span><span class="run-chip-t">What · object · progress · mm:ss</span></button>, [hidden] when idle
    .is-running on a card = thin sliding bar under its header; on a .btn = spinner before the label (label says "Đang …" / "Running …")
    .run-bar  the same bar as a stand-alone element (for boxes without a header)
+   Only for boxes WITHOUT a real progress value: a card with a progress bar or a step list shows the chip + button spinner + its progress, never the sliding bar
    All motion stops under prefers-reduced-motion (static dot, static bar). */
 .run-chip { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: clamp(8rem, 40vw, 38rem); margin-right: 0.25rem; padding: 0.25rem 0.625rem; border: 1px solid color-mix(in srgb, var(--emerald-500) 45%, transparent); border-radius: 999px; background: none; color: var(--foreground); font: inherit; font-size: var(--fs); line-height: var(--lh); cursor: pointer; }
 .run-chip[hidden], .run-bar[hidden] { display: none; }
