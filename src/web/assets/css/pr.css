@@ -403,3 +403,6 @@ table.usage .warn { color: var(--amber-700); }
 .card > header, .subhead { align-items: center; }
 /* Crisp edges: the background stops at the padding box so it never bleeds under the 1px line at the rounded corners. */
 .card, .stat, .ptable, .tablewrap, .btn, select, input, textarea, .segmented, .rv-card, .qrow { background-clip: padding-box; }
+/* The number stepper is one 36px box: its inner input and arrows fill it (they must not take the full control height on top of the box border). */
+.numbox input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { height: 100%; min-height: 0; border-radius: 0; background-clip: border-box; }
+.numbox .spin button { height: auto; min-height: 0; }
