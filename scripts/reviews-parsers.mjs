@@ -25,11 +25,12 @@ export function parseLooxRatings(json) {
 export function parseLooxReviewsData(json) {
   if (!json || typeof json !== "object" || !json.bottomline) return null;
   const tabs = json.tabs || {};
-  // when Loox shows a sample of STORE reviews for a product without reviews, the product's own number is tabs.productTotal
-  const storeSample = json.activeTab === "store" || tabs.isStoreReviewSample === true;
-  const count = storeSample ? whole(tabs.productTotal) : whole(json.bottomline.count);
+  // A product without reviews of its own shows the STORE's reviews (activeTab "store"): the shop wants that number (bottomline.count = storeTotal), flagged as store.
+  const store = json.activeTab === "store" || tabs.isStoreReviewSample === true;
+  const count = whole(json.bottomline.count);
   if (count === null) return null;
-  return { count, rating: count ? avg(json.bottomline.average) : "" };
+  const out = { count, rating: count ? avg(json.bottomline.average) : "" };
+  return store ? { ...out, store: true } : out;
 }
 
 // ---------- JSON-LD / Judge.me badge in the product HTML (fallbacks) ----------

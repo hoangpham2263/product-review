@@ -211,10 +211,14 @@ async function readLoox(recipe, work, ids, results, onDone, opts = {}) {
     const k = Math.min(5, unlisted.length), sample = Array.from({ length: k }, (_, i) => unlisted[Math.floor((i * unlisted.length) / k)]);
     const got = await Promise.all(sample.map(askOne));
     const allZero = !opts.strictZero && got.every((g) => g && g.count === 0);
-    if (allZero) {
+    // Every sampled product shows the same STORE reviews (no reviews of its own): that store number is the count of all the unlisted ones.
+    const allStore = !opts.strictZero && got.every((g) => g && g.store && g.count > 0 && g.count === got[0].count);
+    if (allStore) {
+      for (const p of unlisted) for (const w of byPid.get(p)) { results.set(w.url, { count: got[0].count, rating: got[0].rating, source: "Loox: store reviews (" + got[0].count + ", same on " + k + " sampled)" }); onDone(); }
+    } else if (allZero) {
       for (const p of unlisted) for (const w of byPid.get(p)) { results.set(w.url, { count: 0, rating: "", source: "Loox: no reviews listed (0 confirmed by reviews-data on " + k + " sampled)" }); onDone(); }
     } else {
-      await pool(unlisted, 4, async (p) => { const one = await askOne(p); if (one) for (const w of byPid.get(p)) { results.set(w.url, { ...one, source: "Loox reviews-data API" }); onDone(); } });
+      await pool(unlisted, 4, async (p) => { const one = await askOne(p); if (one) for (const w of byPid.get(p)) { results.set(w.url, { count: one.count, rating: one.rating, source: one.store ? "Loox: store reviews" : "Loox reviews-data API" }); onDone(); } });
     }
   }
   return { unresolved, answered, listedAny, chunks: chunks.length };

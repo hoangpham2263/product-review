@@ -25,7 +25,7 @@ test("Loox batch ratings: count = raters, average to one decimal, zero raters ke
 test("Loox reviews-data: bottomline count; a store sample never counts as the product's reviews", () => {
   assert.deepEqual(parseLooxReviewsData(json("loox-reviews-data.json")), { count: 1, rating: "4" });
   assert.deepEqual(parseLooxReviewsData(json("loox-reviews-data-zero.json")), { count: 0, rating: "" });
-  assert.deepEqual(parseLooxReviewsData(json("loox-reviews-data-store-sample.json")), { count: 0, rating: "" });
+  assert.deepEqual(parseLooxReviewsData(json("loox-reviews-data-store-sample.json")), { count: 212, rating: "4.9", store: true });
   assert.equal(parseLooxReviewsData({}), null);
   assert.equal(parseLooxReviewsData({ bottomline: { count: "many" } }), null);
 });
