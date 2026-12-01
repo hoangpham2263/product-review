@@ -406,3 +406,8 @@ table.usage .warn { color: var(--amber-700); }
 /* The number stepper is one 36px box: its inner input and arrows fill it (they must not take the full control height on top of the box border). */
 .numbox input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { height: 100%; min-height: 0; border-radius: 0; background-clip: border-box; }
 .numbox .spin button { height: auto; min-height: 0; }
+/* Active (focus) state is ONE line: the border changes colour; no ring, no outline, no inner line of a wrapped input. */
+input:focus, input:focus-visible, select:focus, select:focus-visible, textarea:focus, textarea:focus-visible { outline: 0; box-shadow: none; }
+input:focus:not(.numbox input):not([type=checkbox]):not([type=radio]), select:focus, textarea:focus { border-color: var(--ring); }
+.numbox:focus-within { border-color: var(--ring); box-shadow: none; }
+.numbox input:focus, .numbox input:focus-visible { border: 0; outline: 0; box-shadow: none; }
