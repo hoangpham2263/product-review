@@ -18,8 +18,8 @@
   const KEEP = ["ok", "text"];
   const DECISIONS = [["ok", "Keep"], ["text", "Text only"], ["bad", "Remove"]];
   const DEC_KEYS = { a: "ok", s: "text", d: "bad" };
-  const STATE_TEXT = { ok: "Keeping the review and photo", text: "Keeping the text only, no photo in the CSV", bad: "Removing this review from the CSV" };
-  const HINT = "Click a photo to enlarge. Keys: ← → switch review, A = Keep, S = Text only, D = Remove.";
+  const STATE_TEXT = { ok: "Keeping the review and image", text: "Keeping the text only, no image in the CSV", bad: "Removing this review from the CSV" };
+  const HINT = "Click an image to enlarge. Keys: ← → switch review, A = Keep, S = Text only, D = Remove.";
   const exportBtn = $(".export"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
 
   // The place is kept per session in this browser (runs ticked, filter, the review you were on), so a reload comes back to it. Decisions themselves are saved on the server at once.
@@ -95,7 +95,7 @@
   // The preview panel (pp-pic) shows few photos and must not wait for the lazy loader; the card grid stays lazy.
   const pic = (path, cls, emptyText) => {
     const p = el("div", "pic rv-pic " + cls);
-    if (path) { const img = el("img"); img.loading = /pp-pic/.test(cls) ? "eager" : "lazy"; img.decoding = "async"; img.alt = ""; img.src = fileUrl(path); img.onerror = () => { img.remove(); p.append(el("div", "empty", "Could not load the photo")); }; p.append(img); }
+    if (path) { const img = el("img"); img.loading = /pp-pic/.test(cls) ? "eager" : "lazy"; img.decoding = "async"; img.alt = ""; img.src = fileUrl(path); img.onerror = () => { img.remove(); p.append(el("div", "empty", "Could not load the image")); }; p.append(img); }
     else if (emptyText) p.append(el("div", "empty", emptyText));
     return p;
   };
@@ -106,14 +106,14 @@
     grid.replaceChildren(...items.map((item, n) => {
       const card = el("article", "rv-card"); card.tabIndex = 0;
       const c = { item, card, n, paint: null };
-      const main = pic(item.review_only ? "" : item.image, "rv-main-pic", "Review only, no photo");
+      const main = pic(item.review_only ? "" : item.image, "rv-main-pic", "Review only, no image");
       if (!item.review_only && item.image) { main.classList.add("has"); main.tabIndex = 0; main.setAttribute("role", "button"); main.setAttribute("aria-label", "Enlarge"); main.onclick = () => pv.open(c); main.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pv.open(c); } }; }
       else { main.classList.add("noimg"); main.onclick = () => pv.open(c); }
       const side = el("div", "rv-side");
       if (item.product) side.append(pic(item.product, "rv-thumb", ""));
       if (item.scene) side.append(pic(item.scene, "rv-thumb", ""));
       const media = el("div", "rv-media"); media.append(main); if (side.children.length) media.append(side);
-      const head = el("div", "rv-head"); head.append(el("div", "rv-title", item.handle || item.id), Object.assign(el("div", "rv-meta", `#${n + 1} · ${item.id} · ${item.run.slice(11) || item.run}${item.review_only ? " · review without photo" : ""}`), { title: item.id }));
+      const head = el("div", "rv-head"); head.append(el("div", "rv-title", item.handle || item.id), Object.assign(el("div", "rv-meta", `#${n + 1} · ${item.id} · ${item.run.slice(11) || item.run}${item.review_only ? " · review without image" : ""}`), { title: item.id }));
       const text = el("p", "rv-text", item.body);
       const seg = segmented(c, "card");
       c.paint = () => { seg.paint(); card.classList.toggle("ok", KEEP.includes(item.decision)); card.classList.toggle("bad", item.decision === "bad"); };
@@ -154,7 +154,7 @@
       const main = info.site || info.short || x.name;
       const nameCell = el("span", "runtext rc-name"); nameCell.append(document.createTextNode(main), el("span", "runid", (info.site || main === x.name ? "" : "  " + x.name) + (x.name === activeRun ? "  running, review when done" : "")));
       const status = x.exported ? ["exported", "ok"] : x.pending ? ["not reviewed " + x.pending, "warn"] : ["all reviewed", "info"];
-      const size = `${info.items || x.images} items · ${x.images} photos`;
+      const size = `${info.items || x.images} items · ${x.images} images`;
       row.append(input, nameCell, el("span", "rc-when", info.when || ""), el("span", "rc-size", size), el("span", "rc-state " + status[1], status[0]));
       row.title = [main, info.when, size, status[0]].filter(Boolean).join(" · ") + "\n" + x.name + (info.handles && info.handles.length ? "\nFirst products: " + info.handles.join(", ") : "");
       nameCell.style.cursor = "pointer";
@@ -197,9 +197,9 @@
         title: (c2) => c2.item.handle || c2.item.id,
         renderMedia: (c2) => {
           const item = c2.item, big = el("div", "pp-photo"), photos = [big];
-          big.append(pic(item.review_only ? "" : item.image, "pp-pic", "Review only, no photo"));
+          big.append(pic(item.review_only ? "" : item.image, "pp-pic", "Review only, no image"));
           const pair = el("div", "pp-pair"); // the two originals side by side, 50 / 50
-          for (const [path, text] of [[item.product, "Original product photo"], [item.scene, "Original review photo"]]) {
+          for (const [path, text] of [[item.product, "Original product image"], [item.scene, "Original review image"]]) {
             if (!path) continue;
             const f = el("div", "pp-photo"); f.append(el("div", "pp-cap", text), pic(path, "pp-pic small", "")); pair.append(f);
           }
@@ -210,7 +210,7 @@
         renderDetails: (c2) => {
           const item = c2.item, info = labels[item.run] || {}, site = info.site || info.short || item.run;
           at = c2; current = c2.n; c2.card.scrollIntoView({ block: "nearest" }); // the page behind follows
-          return [dl([["Product", item.handle], ["ID", item.id], ["Run", [site, info.when].filter(Boolean).join(" · ")], ["Folder", item.run], ["Type", item.review_only ? "Review without photo" : "Photo + review"], ["Decision", STATE_TEXT[item.decision] || "Not decided yet"]]),
+          return [dl([["Product", item.handle], ["ID", item.id], ["Run", [site, info.when].filter(Boolean).join(" · ")], ["Folder", item.run], ["Type", item.review_only ? "Review without image" : "Image + review"], ["Decision", STATE_TEXT[item.decision] || "Not decided yet"]]),
             el("div", "pp-cap", "Review text"), el("p", "prm-text", item.body)];
         },
         // Trước / Sau sit with the decision, in one bar at the bottom: one place to click (the header keeps only the counter).
