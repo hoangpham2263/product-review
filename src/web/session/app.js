@@ -938,7 +938,8 @@ function buildProjectCard() {
   const toolbar2 = rowOf(field("Luồng", runThreads));
   tools.append(openDir, scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
-  content.append(tiles, prepLine, toolbar, tableBox, toolbar2, gridOf("cardgrid c2", queueCard, prepCard));
+  // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
+  content.append(tiles, prepLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", toolbar2, gridOf("cardgrid", queueCard, prepCard))));
   foot.append(status, runBox, rowOf(indexLine, indexBtn));
   body.append(projectLine, content); card.append(cardHead, body, foot);
   // each pair is remembered separately (this session's run-settings); the buttons read only their own boxes
