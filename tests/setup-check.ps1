@@ -15,8 +15,8 @@ foreach ($scenario in @('chatgpt', 'api', 'missing')) {
     $expected = $scenario -ne 'missing'
     if ($report.Ready -ne $expected -or $report.Checks.Count -ne $(if ($expected) { 4 } else { 3 })) { throw 'Incorrect sign-in readiness.' }
     if ($json -match 'Write-Error|CategoryInfo|Logged in using|auth\.json|\.codex|credit|token') { throw 'Technical sign-in details leaked into the user report.' }
-    if ($scenario -eq 'chatgpt' -and $report.Checks[2].Message -notmatch 'đã đăng nhập') { throw 'Successful stderr status was rejected.' }
-    if ($scenario -eq 'api' -and $report.Checks[2].Message -notmatch 'tính phí riêng') { throw 'API sign-in must not be reported as ChatGPT.' }
+    if ($scenario -eq 'chatgpt' -and $report.Checks[2].Message -notmatch 'logged in') { throw 'Successful stderr status was rejected.' }
+    if ($scenario -eq 'api' -and $report.Checks[2].Message -notmatch 'billed separately') { throw 'API sign-in must not be reported as ChatGPT.' }
     if (-not $expected -and -not $report.Checks[2].Action) { throw 'Missing sign-in must include user guidance.' }
     $states = @($report.Steps | ForEach-Object State)
     if (($report.Steps | ForEach-Object Id) -join ',' -ne 'node,codex,login,quota,antigravity,claude') { throw 'Check steps are missing or out of order.' }
@@ -27,7 +27,7 @@ foreach ($scenario in @('chatgpt', 'api', 'missing')) {
 $core = Join-Path (Split-Path $PSScriptRoot -Parent) 'core'
 $page = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'src/web/session/setup-status.js') -Raw -Encoding UTF8
 $api = Get-Content -LiteralPath (Join-Path $core 'setup/config-api.mjs') -Raw -Encoding UTF8
-if (-not $page.Contains('Cài / cập nhật tất cả AI') -or -not $page.Contains('result.id = "all-result"') -or -not $page.Contains('classList.add("primary")')) { throw 'Cấu hình needs the Cài / cập nhật tất cả AI button and its result line.' }
+if (-not $page.Contains('Install / update all AI') -or -not $page.Contains('result.id = "all-result"') -or -not $page.Contains('classList.add("primary")')) { throw 'Cấu hình needs the Install / update all AI button and its result line.' }
 if ($api -notmatch 'step === "update-all"' -or $api -notmatch '@openai/codex@latest' -or $api -notmatch 'antigravity\.google/cli/install\.ps1') { throw 'The update-all step must update Codex and install Antigravity CLI from its official installer.' }
 if ($api -match 'iex' -or $api -match '\|\s*iex') { throw 'The installer must be saved to a file and run from there, never piped into PowerShell.' }
 foreach ($file in 'setup/setup-check.ps1', 'ai/providers/antigravity.ps1') {

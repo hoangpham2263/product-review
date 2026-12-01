@@ -26,7 +26,7 @@ function fixture() {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const send = (f, o) => f.kid().stdout.write(JSON.stringify(o) + "\n");
 const tool = (name, info, i) => ({ event: "step_update", step_update: { step_index: i, state: "DONE", step_type: "tool", tool_name: name, tool_info: info } });
-const reacted = (f) => f.killed() > 0 || f.runner.status().tail.some((l) => /tự thử lại lần/.test(l));
+const reacted = (f) => f.killed() > 0 || f.runner.status().tail.some((l) => /retrying automatically, attempt/.test(l));
 
 test("old 429 text in a run_command output, a tool error, a file view or the agent's prose does not stop the run", async () => {
   const f = fixture();

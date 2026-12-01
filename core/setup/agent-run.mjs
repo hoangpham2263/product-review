@@ -193,7 +193,7 @@ export function readClaudeSettings(workspaceDir, seedDir = "") {
   } catch { return { model: CLAUDE_DEFAULT_MODEL, effort: "" }; }
 }
 // The first line of every Claude run: the model the CLI REPORTS as running (init event), with a friendly name from CLAUDE_MODEL_GROUPS.
-const EFFORT_VI = { low: "low", medium: "medium", high: "cao", xhigh: "extra high", max: "max" };
+const EFFORT_VI = { low: "low", medium: "medium", high: "high", xhigh: "extra high", max: "max" };
 export function claudeModelName(id) {
   for (const g of CLAUDE_MODEL_GROUPS) { const m = g.models.find((x) => x.id === id); if (m) return m.label.split(" · ")[0]; }
   return "";

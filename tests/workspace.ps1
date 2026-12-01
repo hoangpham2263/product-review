@@ -13,7 +13,7 @@ try {
     # The product list shows links short, the full one on hover.
     Assert ((Format-ShortProductUrl 'https://www.bangometay.com/p/ban-go-tu-nhien-chan-tang/') -eq 'bangometay.com › ban-go-tu-nhien-chan-tang') 'The list must show a short link.'
     Assert ((Format-ShortProductUrl 'https://shop.test/products/%C3%A1o-polo.html?v=1') -eq 'shop.test › áo-polo') 'Short links drop the query and decode the name.'
-    Assert ((Format-ShortProductUrl 'https://local.invalid/products/manual-1') -like 'Sản phẩm tự thêm*') 'A product added without a link says so.'
+    Assert ((Format-ShortProductUrl 'https://local.invalid/products/manual-1') -like 'Added product*') 'A product added without a link says so.'
     # Model AI: empty keeps Codex's default; a chosen model and level are kept; bad values are refused.
     $ai = Get-AiSettings $fixture
     Assert (-not $ai.model -and -not $ai.effort) 'Without a choice the Codex default must be kept.'
@@ -24,10 +24,10 @@ try {
     Assert $refused 'An invalid model name must be refused.'
     $env:CODEX_HOME = Join-Path $fixture 'codex'; New-Item -ItemType Directory -Force $env:CODEX_HOME | Out-Null
     "model = `"gpt-5.6-sol`"`nmodel_reasoning_effort = `"high`"`nmodel_provider = `"9router`"`n[profiles.x]`nmodel = `"other`"" | Set-Content (Join-Path $env:CODEX_HOME 'config.toml')
-    Assert ((Get-AiModelSummary $fixture) -eq 'gpt-5.5 · suy nghĩ thấp (chọn trong Cấu hình) · qua 9router') "A run must name the chosen model: $(Get-AiModelSummary $fixture)"
+    Assert ((Get-AiModelSummary $fixture) -eq 'gpt-5.5 · reasoning low (set in Settings) · via 9router') "A run must name the chosen model: $(Get-AiModelSummary $fixture)"
     Set-AiSettings $fixture '' ''
-    Assert ((Get-AiModelSummary $fixture) -eq 'gpt-5.6-sol · suy nghĩ cao (mặc định của Codex) · qua 9router') "Without a choice a run must name Codex's own model: $(Get-AiModelSummary $fixture)"
-    Assert ((ConvertTo-UiEvent 'Model AI: gpt-5.5 · suy nghĩ thấp').Text -eq 'Model AI: gpt-5.5 · suy nghĩ thấp') 'The model line must show in the app log.'
+    Assert ((Get-AiModelSummary $fixture) -eq 'gpt-5.6-sol · reasoning high (Codex default) · via 9router') "Without a choice a run must name Codex's own model: $(Get-AiModelSummary $fixture)"
+    Assert ((ConvertTo-UiEvent 'AI model: gpt-5.5 · reasoning low').Text -eq 'AI model: gpt-5.5 · reasoning low') 'The model line must show in the app log.'
     $call = ConvertTo-UiEvent '  [AI-CALL] antigravity'
     Assert ($call.Kind -eq 'Call' -and $call.Backend -eq 'antigravity' -and -not $call.Text) 'Each Antigravity call must be counted, not logged.'
     $tokens = ConvertTo-UiEvent '  [TOKENS] in=1500 cached=800 out=100 (#2)'

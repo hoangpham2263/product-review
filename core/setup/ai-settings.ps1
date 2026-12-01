@@ -63,7 +63,7 @@ function Get-AiModelSummary([string]$ProjectRoot) {
     $model = if ($chosen.model) { $chosen.model } else { & $read 'model' }
     $effort = if ($chosen.effort) { $chosen.effort } else { & $read 'model_reasoning_effort' }
     $provider = & $read 'model_provider'
-    $names = @{ low = 'low'; medium = 'medium'; high = 'cao'; xhigh = 'extra high'; max = 'max'; ultra = 'ultra' }
+    $names = @{ low = 'low'; medium = 'medium'; high = 'high'; xhigh = 'extra high'; max = 'max'; ultra = 'ultra' }
     $text = $(if ($model) { $model } else { 'Codex default model' })
     if ($effort) { $text += " · reasoning $(if ($names[$effort]) { $names[$effort] } else { $effort })" }
     $text += $(if ($chosen.model -or $chosen.effort) { ' (set in Settings)' } else { ' (Codex default)' })

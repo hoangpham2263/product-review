@@ -61,7 +61,7 @@ test("the agent AI reviews (rev workers) and the finish step follow too", async 
 test("a busy per-run lock is a short wait, not a failed attempt", async () => {
   const r = await scenario("group", "claude", { busyOnce: true });
   assert.equal(r.reviews, 8); assert.equal(r.final.status, "done");
-  assert.equal(r.jobLines.filter((l) => /đợi worker khác ghi/.test(l)).length, 1);
+  assert.equal(r.jobLines.filter((l) => /waiting for another worker to write/.test(l)).length, 1);
 });
 test("a results upload that fails for a moment (network) is retried and the run completes", async () => {
   const r = await scenario("group", "claude", { finishFail: 2 });
@@ -70,11 +70,11 @@ test("a results upload that fails for a moment (network) is retried and the run 
 test("when only the upload keeps failing the run is done with an amber note, not a failure", async () => {
   const r = await scenario("group", "claude", { finishFail: "always" });
   assert.equal(r.images, 8); assert.equal(r.reviews, 8);
-  assert.equal(r.final.status, "done"); assert.match(r.final.error, /chưa tải lên kho: bấm Chạy tiếp/);
+  assert.equal(r.final.status, "done"); assert.match(r.final.error, /not uploaded to the results repo: click Resume/);
 });
 test("an agent that makes nothing is not run forever and the run is never reported done", async () => {
   const r = await scenario("stuck", "claude");
-  assert.equal(r.launches, 2); assert.equal(r.final.status, "failed"); assert.match(r.final.error, /chưa có ảnh/);
+  assert.equal(r.launches, 2); assert.equal(r.final.status, "failed"); assert.match(r.final.error, /still have no image/);
 });
 
 test("pipeline: the image agent starts when the first group has its context while the ctx workers still run; flow-brief is told which contexts are pending", async () => {

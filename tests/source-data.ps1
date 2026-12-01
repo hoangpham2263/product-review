@@ -44,7 +44,7 @@ if (Get-DefaultSourceGroup $project) { throw 'Unticking Mặc định must clear
 
 # Out of reach, the picker says so and shows this machine's photos.
 $listing = Get-SourcePickerFiles $dir 'Áo'
-if ($listing.Error -notmatch 'Không kết nối được kho ảnh' -or @($listing.Files).Count -ne 2 -or @($listing.Files | Where-Object { -not $_.local }).Count) { throw 'Offline, the picker must list local photos and say why.' }
+if ($listing.Error -notmatch 'Could not reach the image library' -or @($listing.Files).Count -ne 2 -or @($listing.Files | Where-Object { -not $_.local }).Count) { throw 'Offline, the picker must list local photos and say why.' }
 
 # The picker first shows the copies the sync index knows, then marks the manifest's listing against them.
 @{ 'a.jpg' = 'm1' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'Áo/.sync.json') -Encoding UTF8

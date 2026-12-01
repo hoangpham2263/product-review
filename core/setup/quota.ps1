@@ -14,8 +14,8 @@ function Get-QuotaMessages($Data, [switch]$Short, [switch]$Reset) {
             if (-not [double]::TryParse([string]$window.usedPercent, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$used) -or [double]::IsNaN($used) -or [double]::IsInfinity($used)) { continue }
             $remaining = [Math]::Round([Math]::Max(0.0, [Math]::Min(100.0, 100.0 - $used)), 1).ToString('0.#', [Globalization.CultureInfo]::InvariantCulture)
             $minutes = if ($window.windowDurationMins) { [int]$window.windowDurationMins } else { 0 }
-            $duration = if ($minutes -gt 0 -and $minutes % 1440 -eq 0) { "$($minutes / 1440) days" }
-                elseif ($minutes -gt 0 -and $minutes % 60 -eq 0) { "$($minutes / 60) hours" }
+            $duration = if ($minutes -gt 0 -and $minutes % 1440 -eq 0) { "$($minutes / 1440) d" }
+                elseif ($minutes -gt 0 -and $minutes % 60 -eq 0) { "$($minutes / 60) h" }
                 elseif ($minutes -gt 0) { "$minutes min" }
                 elseif ($key -eq 'primary') { 'current period' } else { 'long-term period' }
             $resetText = 'No reset time yet.'; $resetAt = 'no time yet'

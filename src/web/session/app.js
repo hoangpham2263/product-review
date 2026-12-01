@@ -550,7 +550,7 @@ function showOtherProgress(rs) {
     const pr = rs.last.progress || { total: 0, done: 0, label: (rs.last.feature || "") + ": " + mmss(rs.last.elapsed_s || 0) }, ok = rs.last.status === "done";
     ui.extProgress = false;
     setBar(ok ? 1 : pr.total > 0 ? pr.done : 0, ok || !(pr.total > 0) ? 1 : pr.total, false, rs.last.status === "failed", ok ? "done" : rs.last.status === "stopped" ? "warn" : "");
-    ui.lblProgress.textContent = (pr.label || "").replace(/ · \d\d:\d\d.*$/, "") + (ok ? " • xong" : rs.last.status === "stopped" ? " • stopped" : " • not finished");
+    ui.lblProgress.textContent = (pr.label || "").replace(/ · \d\d:\d\d.*$/, "") + (ok ? " • done" : rs.last.status === "stopped" ? " • stopped" : " • not finished");
   }
 }
 async function refreshRunLine() {
@@ -1568,7 +1568,7 @@ function agyLabel(id) {
 // What the next run uses, one line per job: Tạo ảnh, Viết review, Trình duyệt, Luồng (read-only; changed in Cấu hình).
 function updateModelLine() {
   if (!ui.lblModel) return;
-  const EFFORT = { low: "low", medium: "medium", high: "cao", xhigh: "extra high", max: "max" };
+  const EFFORT = { low: "low", medium: "medium", high: "high", xhigh: "extra high", max: "max" };
   const image = cfg.image, flowRun = isFlow(image), mc = modelInfo.claude || {};
   const claudeText = () => { const [name, id] = claudeLabel(mc.claudeModel), shown = String(name).replace(/^Claude /, ""); return `${shown === id ? id : shown + " (" + id + ")"} · reasoning ${EFFORT[mc.claudeEffort] || "default"}`; };
   const agyText = () => `${String(agyLabel(mc.agyModel)).replace(/^Antigravity /, "")} · reasoning ${EFFORT[mc.agyEffort] || "default"}`;

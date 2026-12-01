@@ -55,9 +55,9 @@ function Invoke-CodexProcess($PromptText,$CommandArgs,$Trace){
             $diagnostic=Get-Content -LiteralPath (Get-ChildItem -LiteralPath $batch.FullName -Recurse -Filter '*-error.txt'|Select-Object -First 1).FullName -Raw -Encoding UTF8
             $diagnostic=$diagnostic -replace '\s+',' '
             if($case -in @('quota','corrupt')){
-                Assert ($diagnostic -match '\[CAUSE:QUOTA\]' -and $diagnostic -match 'HTTP 429' -and $diagnostic -match 'The usage limit has been reached' -and $diagnostic -match '09:34:10 29/10/2026') 'Tool quota evidence was masked by a missing/corrupt image error.'
+                Assert ($diagnostic -match '\[CAUSE:QUOTA\]' -and $diagnostic -match 'HTTP 429' -and $diagnostic -match 'The usage limit has been reached' -and $diagnostic -match '2026-10-29 09:34:10') 'Tool quota evidence was masked by a missing/corrupt image error.'
             }elseif($case -in @('missing','empty-reply')){
-                Assert ($diagnostic -match 'OUTPUT_MISSING' -and $diagnostic -match 'nguyên nhân chưa rõ' -and $diagnostic -notmatch '\[CAUSE:QUOTA\]') 'Missing PNG was guessed to be a quota error from assistant text.'
+                Assert ($diagnostic -match 'OUTPUT_MISSING' -and $diagnostic -match 'cause is unclear' -and $diagnostic -notmatch '\[CAUSE:QUOTA\]') 'Missing PNG was guessed to be a quota error from assistant text.'
             }else{Assert ($diagnostic -match 'TOOL_ERROR' -and $diagnostic -match 'Input image could not be decoded') 'Non-quota tool error was hidden.'}
         }
     }

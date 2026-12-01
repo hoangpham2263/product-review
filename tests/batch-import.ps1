@@ -22,8 +22,8 @@ try{
     $csv="product_url,product_image,review_images`nhttps://shop.test/a,p1.png,`"r1.jpg,r2.png`"`nhttps://shop.test/a,p2.jpg,r3.jpg`nhttps://shop.test/b,,r1.jpg"
     $parsed=ConvertFrom-ProductBatch $csv $img
     Assert (-not @($parsed.Errors).Count -and @($parsed.Rows).Count -eq 3 -and $parsed.Rows[0].Product -eq (Join-Path $img 'images/p1.png') -and @($parsed.Rows[0].Reviews).Count -eq 2) 'The table must parse with its images as files of the folder.'
-    Assert (@((ConvertFrom-ProductBatch $csv '').Errors|Where-Object{$_ -match 'Chọn file'}).Count) 'A table without its folder must ask for the file.'
-    Assert (@((ConvertFrom-ProductBatch "product_url,product_image,review_images`nhttps://shop.test/a,missing.jpg," $img).Errors|Where-Object{$_ -match "^Dòng 2: không có ảnh 'missing.jpg'"}).Count) 'A missing image must be named with its line.'
+    Assert (@((ConvertFrom-ProductBatch $csv '').Errors|Where-Object{$_ -match 'Choose file'}).Count) 'A table without its folder must ask for the file.'
+    Assert (@((ConvertFrom-ProductBatch "product_url,product_image,review_images`nhttps://shop.test/a,missing.jpg," $img).Errors|Where-Object{$_ -match "^Line 2: no image 'missing.jpg'"}).Count) 'A missing image must be named with its line.'
     # The sample zip unpacks to its product-import folder and reads without errors.
     $zipFolder=Expand-ProductBatchArchive (Join-Path $PSScriptRoot 'fixtures/product-import-sample.zip') $temp
     $sample=ConvertFrom-ProductBatch ([IO.File]::ReadAllText((Join-Path $zipFolder 'products.csv'))) $zipFolder
@@ -36,7 +36,7 @@ try{
         Assert ((Split-Path -Leaf $sevenFolder) -eq 'product-import-sample' -and (Test-Path (Join-Path $sevenFolder 'images/polo-shirt-navy.jpg'))) 'A .7z of the folder must unpack the same way.'
     }
     $wrong=ConvertFrom-ProductBatch "product_url,image`nnot-a-link,,x" $img
-    Assert (@($wrong.Errors|Where-Object{$_ -match '^Dòng 1: cột lạ'}).Count -and @($wrong.Errors|Where-Object{$_ -match '^Dòng 2: link'}).Count) 'Problems must name their line.'
+    Assert (@($wrong.Errors|Where-Object{$_ -match '^Line 1: unknown column'}).Count -and @($wrong.Errors|Where-Object{$_ -match '^Line 2: invalid product link'}).Count) 'Problems must name their line.'
 
     $seen=@()
     $result=Import-ProductBatch "$temp/project" $parsed.Rows {param($Done,$Total)$script:seen+="$Done/$Total"}
@@ -53,7 +53,7 @@ try{
     $result=Import-ProductBatch "$temp/project" $broken.Rows $null
     $map=Read-ManualReferenceMap "$temp/project/workspace/reference-inputs/references.json"
     Assert (-not @($map.entries|Where-Object product_url -eq 'https://shop.test/c').Count) 'Reviews of a failed product image must not be attached elsewhere.'
-    Assert (@($result.failed).Count -eq 2 -and $result.failed[0].line -eq 2 -and $result.failed[0].reason -match 'ảnh sản phẩm' -and $result.reviews -eq 1) 'Each failure must name its line and reason.'
+    Assert (@($result.failed).Count -eq 2 -and $result.failed[0].line -eq 2 -and $result.failed[0].reason -match 'product image' -and $result.reviews -eq 1) 'Each failure must name its line and reason.'
 
     # The install folder moved (renamed or moved): saved absolute paths go stale, images are found beside the map.
     $mapFile="$temp/project/workspace/reference-inputs/references.json"
@@ -77,4 +77,4 @@ try{
     $s=Get-Content $status -Raw -Encoding UTF8|ConvertFrom-Json
     Assert ($s.finished -and $s.products -eq 1 -and $s.reviews -eq 1 -and @($s.links)[0] -eq 'https://shop.test/e') 'The import script must report what it added.'
 }finally{Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue}
-Write-Host 'PASS: Nhập hàng loạt reads links or the table, attaches each row''s images to its product image and reports failures by line.'
+Write-Host 'PASS: Bulk import reads links or the table, attaches each row''s images to its product image and reports failures by line.'

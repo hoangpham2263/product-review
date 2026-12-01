@@ -25,14 +25,14 @@ try{
     $sample=Join-Path $rejected ((Split-Path $temp -Leaf)+'__002-tee')
     Assert (@(Get-ChildItem -LiteralPath $sample -File).Name -join ',' -eq 'sample.json' -and (Get-Content -LiteralPath (Join-Path $sample 'sample.json') -Raw -Encoding UTF8|ConvertFrom-Json).body -eq 'b2') 'A rejected review is noted with its text only, no image copies.'
     Set-BatchReviewDecision $temp '002-tee' ok $rejected
-    Assert (-not (Test-Path -LiteralPath $sample)) 'Changing a Bỏ must drop the kept copy.'
+    Assert (-not (Test-Path -LiteralPath $sample)) 'Changing a Remove must drop the kept copy.'
     Set-BatchReviewDecision $temp '002-tee' bad $rejected -Reason ' sai màu áo '
     $note=Get-Content -LiteralPath (Join-Path $sample 'sample.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     Assert ($note.id -eq '002-tee' -and $note.reason -eq 'sai màu áo') 'The saved rejection reason must be readable.'
     Set-BatchReviewDecision $temp '002-tee' bad $rejected
     Assert (-not (Test-Path (Join-Path $temp 'loox_import.csv'))) 'No Loox file may exist before the review is done.'
     $exports=Join-Path $temp 'exports'
-    $failed=$false;try{Export-ReviewedCsvMany @($temp) $exports|Out-Null}catch{$failed=$_.Exception.Message -match 'chưa duyệt'}
+    $failed=$false;try{Export-ReviewedCsvMany @($temp) $exports|Out-Null}catch{$failed=$_.Exception.Message -match 'not reviewed'}
     Assert $failed 'The final file must wait until every image is checked.'
     Set-BatchReviewDecision $temp '003-tee' ok $rejected
     Set-BatchReviewDecision $temp '003-tee' '' $rejected
@@ -51,7 +51,7 @@ try{
     }
     $pending=@(Get-UnexportedBatchDirs $out)
     Assert ($pending.Count -eq 2 -and (Split-Path $pending[0] -Leaf) -eq 'run-a') 'Both runs are waiting to be exported, oldest first.'
-    $failed=$false;try{Export-ReviewedCsvMany $pending $exports|Out-Null}catch{$failed=$_.Exception.Message -match 'chưa duyệt'}
+    $failed=$false;try{Export-ReviewedCsvMany $pending $exports|Out-Null}catch{$failed=$_.Exception.Message -match 'not reviewed'}
     Assert $failed 'The combined file must wait until every image of every run is checked.'
     foreach($dir in $pending){foreach($item in @(Get-BatchReview $dir)){Set-BatchReviewDecision $dir $item.Id $(if($item.Id -like '001*'){'ok'}else{'bad'}) $rejected}}
     $combined=Export-ReviewedCsvMany $pending $exports
@@ -79,7 +79,7 @@ try{
     # The app's backend (rpc.ps1) loads its own list of scripts: the export functions it calls must be among them.
     $rpc=Get-Content -LiteralPath (Join-Path $root 'src/mac/rpc.ps1') -Raw -Encoding UTF8
     Assert ($rpc -match "workflow/steps/04-complete-metadata.ps1") 'rpc.ps1 must load step 4: the export fills rating, author and date of a stopped run.'
-    Assert ($rpc -match "application/loox-export.ps1") 'rpc.ps1 must load loox-export.ps1, or Xuất file Loox fails with a missing command.'
+    Assert ($rpc -match "application/loox-export.ps1") 'rpc.ps1 must load loox-export.ps1, or Export Loox file fails with a missing command.'
 }finally{
     Get-ChildItem -LiteralPath (Join-Path (Split-Path (Split-Path ([IO.Path]::GetFullPath($temp)) -Parent) -Parent) 'rejected') -Directory -Filter ((Split-Path $temp -Leaf)+'__*') -ErrorAction SilentlyContinue|Remove-Item -Recurse -Force
     $resolved=[IO.Path]::GetFullPath($temp);$allowed=[IO.Path]::GetFullPath($TestWorkspaceRoot).TrimEnd('\')+'\'

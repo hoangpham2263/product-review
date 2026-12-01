@@ -47,7 +47,7 @@ test("a dropped connection mid-run is retried and the run completes", async () =
   assert.ok(await until(() => !f.runner.isActive()));
   const st = f.runner.status();
   assert.equal(st.status, "done"); assert.equal(f.spawns(), 2);
-  assert.ok(st.tail.some((l) => /Mất kết nối với Antigravity, tự chạy lại \(lần 1\/5/.test(l)));
+  assert.ok(st.tail.some((l) => /Lost connection to Antigravity, restarting automatically \(attempt 1\/5/.test(l)));
   f.done();
 });
 test("the reason only on stderr (the result event carries no error text) is retried too, also by a light runner mode", async () => {

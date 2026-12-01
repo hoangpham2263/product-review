@@ -20,6 +20,6 @@ test("the used-scenes collection and the scene check read a group's library once
 
 test("a failed command shows its reason in Vietnamese, not the raw command line", () => {
   const server = readFileSync(join(resolve(dirname(fileURLToPath(import.meta.url)), "..", ".."), "src", "mac", "server.mjs"), "utf8");
-  assert.ok(/Quá thời gian: /.test(server) && /const cliFailure/.test(server));
+  assert.ok(/Timed out: /.test(server) && /const cliFailure/.test(server));
   assert.ok(!/error: \(err && err\.message\) \|\| "Không đọc được kết quả của src\/scan\.ps1/.test(server));
 });
