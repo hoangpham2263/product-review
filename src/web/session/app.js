@@ -301,7 +301,7 @@ function buildMain() {
 
   // Run card: row 1 = Bắt đầu / Chạy tiếp / Dừng + status, row 2 = the four result and support buttons, then ONE read-only summary of what the
   // next run uses (click = Cấu hình) and the Codex token / quota lines (Codex only).
-  const cardRun = el("div", "card");
+  const cardRun = el("div", "card"); ui.cardRun = cardRun;
   const runHead = el("header"); runHead.append(el("h2", "", { text: "Chạy" }));
   const runBody = el("section", "pad");
   ui.btnRun = button("Bắt đầu", true);
@@ -957,6 +957,12 @@ function buildProjectCard() {
     scanBtn.disabled = mainBusy || otherActive || run.active || !has;
     reviewsBtn.disabled = mainBusy || otherActive || run.active || !has || !data.rows.length;
     tip(scanBtn, WHY_MAIN); tip(reviewsBtn, WHY_MAIN);
+    // One run look: the card gets the sliding bar, the button of the running action spins and says "Đang …"
+    card.classList.toggle("is-running", mainBusy || lightBusy || orderActive);
+    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Đang quét cập nhật…"], [reviewsBtn, runningMain === "reviews", "Đang cập nhật số review…"], [queueBtn, runningLight === "queue" || orderActive, "Đang thêm vào hàng chờ…"], [prepBtn, runningLight === "prep", "Đang chuẩn bị trước…"], [indexBtn, runningLight === "index", "Đang gắn nhãn…"]]) {
+      if (b._idle === undefined) b._idle = b.textContent;
+      b.classList.toggle("is-running", on); b.textContent = on ? busyText : b._idle;
+    }
     // queue / prep need no browser: only another LIGHT run blocks them, never the main Bắt đầu run
     queueBtn.disabled = orderActive || (lightBusy && runningLight === "queue") || !has || !data.rows.length;
     prepBtn.disabled = lightBusy || otherLight || !has || !data.rows.length;
@@ -1482,6 +1488,10 @@ function updateActionAvailability() {
   const RUN_WHY = "Đang chạy — mỗi cửa sổ chạy một lượt: chờ xong hoặc bấm Dừng.", MODAL_WHY = "Đang mở một cửa sổ khác: đóng nó trước.";
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
   setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
+  // One run look (pr.css "Run standard"): the Chạy card gets the sliding bar, Bắt đầu spins and says what is going on.
+  ui.cardRun.classList.toggle("is-running", runBusy);
+  if (ui.btnRun._idle === undefined) ui.btnRun._idle = ui.btnRun.textContent;
+  ui.btnRun.classList.toggle("is-running", runBusy); ui.btnRun.textContent = runBusy ? "Đang chạy…" : ui.btnRun._idle;
   setBtn(ui.btnClearLog, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
   const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Đang chạy — app đang chạy bản cũ: bấm Tải lại khi không có lượt chạy để dùng nút này trong lúc chạy.";

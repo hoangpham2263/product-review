@@ -33,6 +33,7 @@ $("#root").innerHTML = `
       <button class="hc desk-only" id="collapse" type="button" aria-label="Thu gọn menu" title="Thu gọn menu">${icon("panelLeftClose")}</button>
       <nav class="crumbs" id="crumbs" aria-label="Vị trí"></nav>
       <div class="controls">
+        <button class="hc run-chip" id="runind" type="button" hidden><span class="run-dot" aria-hidden="true"></span><span class="run-chip-t"></span></button>
         <button class="hc has-text" id="update" type="button" hidden>${icon("download")}<span class="lbl">Cập nhật</span></button>
         <button class="hc t-theme" id="theme" type="button" title="Giao diện: ${THEME_VI[theme]}" aria-label="Giao diện">${themeIcon()}</button>
         <div class="dropdown-menu" id="usermenu">
@@ -154,6 +155,35 @@ function add(t) {
   tabs.set(key, entry);
   update(entry, t);
 }
+// ----- run indicator (fixed top bar): what runs, on what, progress, time, per session; read from each session's own status endpoints (every ~4 s) -----
+const IND_KIND = { flow: "Tạo ảnh & review", scan: "Quét web", reviews: "Cập nhật số review", queue: "Thêm vào hàng chờ", prep: "Chuẩn bị trước", index: "Gắn nhãn kho ảnh" };
+async function probe(e) {
+  if (e.probing || Date.now() - (e.probeAt || 0) < 3500) return;
+  e.probing = true; e.probeAt = Date.now();
+  try {
+    const get = (p) => fetch(e.row.path + p, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [a, l] = await Promise.all([get("api/agent/status"), get("api/light/status")]);
+    const r = a && a.active ? a : l && l.active ? l : null;
+    e.job = r ? { kind: IND_KIND[r.mode] || "Đang chạy", prog: r.progress && r.progress.total > 0 ? `${r.progress.done}/${r.progress.total}` : "", t0: Date.now() - (r.elapsed_s || 0) * 1000 } : null;
+  } finally { e.probing = false; }
+  paintInd();
+}
+const mmss = (ms) => { const n = Math.max(0, Math.round(ms / 1000)); return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0"); };
+function paintInd() {
+  const running = [...tabs].filter(([, e]) => e.job);
+  const b = $("#runind"); b.hidden = !running.length;
+  if (!running.length) return;
+  const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "mặc định", e.job.prog, mmss(Date.now() - e.job.t0)].filter(Boolean).join(" · ");
+  const text = running.length === 1 ? line(running[0][1]) : `${running.length} phiên đang chạy · ` + running.map(([, e]) => e.row.label.replace(/\.[a-z]{2,}$/i, "")).join(", ");
+  const t = b.querySelector(".run-chip-t"); if (t.textContent !== text) t.textContent = text;
+  b.title = running.map(([, e]) => `${e.row.label}: ${line(e)}`).join("\n") + "\n(Bấm để mở phiên đang chạy)";
+}
+$("#runind").onclick = () => {
+  const keys = [...tabs].filter(([, e]) => e.job).map(([k]) => k); if (!keys.length) return;
+  const key = keys[(keys.indexOf(current) + 1) % keys.length];
+  select(key, true); goPage("");
+};
+setInterval(() => { if ([...tabs.values()].some((e) => e.job)) paintInd(); }, 1000);
 function update(entry, t) {
   entry.row = t;
   entry.name.textContent = t.label;
@@ -175,6 +205,8 @@ async function refresh() {
   // a tab goes after two lists in a row without it (a registry read caught mid-write never drops a live session's iframe)
   for (const [k, t] of [...tabs]) { if (want.has(k)) t.missing = 0; else if (++t.missing >= 2) remove(k); }
   for (const t of list) { const e = tabs.get(keyOf(t)); if (e) update(e, t); else add(t); }
+  if (!document.hidden) for (const e of tabs.values()) probe(e);
+  paintInd();
   const order = list.map((t) => tabs.get(keyOf(t)).link);
   if (order.some((b, i) => tabsEl.children[i] !== b)) for (const b of order) tabsEl.append(b);
   if (data.focus !== null && data.focus !== undefined) { const f = list.find((t) => t.session === data.focus); if (f) { show(keyOf(f)); return; } }
@@ -199,14 +231,14 @@ function goPage(page) {
   t.frame.src = t.row.path + page; // the session keeps running; only its page changes
   crumbs(); paintNav(); syncUrl();
 }
-const STATE_WORD = { running: "Đang chạy", done: "Xong", error: "Lỗi", stopped: "Đã dừng", idle: "Rảnh" };
+const STATE_WORD = { done: "Xong", error: "Lỗi", stopped: "Đã dừng", idle: "Rảnh" };
 function paintNav() {
   const t = tabs.get(current), on = view === "tabs" && !!t && !t.link.hidden;
   snav.hidden = !on; $("#update").hidden = !on;
   if (!on) return;
   for (const a of snavTabs.children) { const cur = a.dataset.page === (t.page || ""); if (cur) { a.setAttribute("aria-current", "page"); a.scrollIntoView?.({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current"); }
   const st = t.row.state || "idle", busy = st === "running";
-  $("#snavstate").innerHTML = `<span class="sdot ${st}"></span>`; $("#snavstate").append(STATE_WORD[st] || STATE_WORD.idle);
+  $("#snavstate").innerHTML = busy ? "" : `<span class="sdot ${st}"></span>`; if (!busy) $("#snavstate").append(STATE_WORD[st] || STATE_WORD.idle); // while it runs the top bar chip is the one place that says so
   $("#snavstate").title = t.row.status_line || "";
   const rel = $("#reload");
   rel.disabled = busy || reloading; rel.title = busy ? "Đang chạy: Tải lại khởi động lại app, lượt đang chạy sẽ dừng. Chờ xong hoặc bấm Dừng." : "Khởi động lại app của phiên này";
