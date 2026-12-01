@@ -5,10 +5,10 @@
 // First run seeds the file with the documented default password; only its salted scrypt hash is kept in source (never the plain text).
 // PORTABLE: everything specific to one tool is in the APP block below. A copy in another tool edits only that block.
 const APP = {
-  cookie: "pr_session",           // session cookie name
-  hostEnv: "PR_HOST",            // env var that sets the bind address (overrides everything)
+  cookie: "pr_session",       // session cookie name
+  hostEnv: "PR_HOST",         // env var that sets the bind address (overrides everything)
   localFlag: "--local",          // command-line flag: loopback only
-  localEnv: "PR_LOCAL",           // env var: 1 = loopback only
+  localEnv: "PR_LOCAL",       // env var: 1 = loopback only
   lanFlag: "--lan",              // accepted, no-op (network is the default)
   allowedHostsEnv: "PR_ALLOWED_HOSTS", // optional comma list of extra Host names (tunnel / Tailscale name)
   secretsDir: "secrets",         // folder inside the workspace
@@ -18,18 +18,44 @@ const APP = {
   defaultHash: "d46cd1a0e0c9a5ebc48e806779951a01074b413a8e3389dd0b4bb90ed09d9bfc",
 };
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { readJsonStrict, writeFileAtomic } from "./fsafe.mjs"; // safe read (strict) + atomic write (temp + fsync + rename)
+
+const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* best effort */ } };
 
 export const COOKIE = APP.cookie;
 const SESSION_MS = APP.sessionHours * 3600 * 1000;
 
-export function createAuth(workspace, env = process.env, argv = process.argv) {
-  const file = join(workspace, APP.secretsDir, APP.authFile);
-  const read = () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return {}; } };
-  const write = (v) => { mkdirSync(dirname(file), { recursive: true }); const t = `${file}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(v), { mode: 0o600 }); renameSync(t, file); };
-  if (!read().hash) write({ hash: APP.defaultHash, salt: APP.defaultSalt, key: randomBytes(32).toString("hex"), isDefault: true });
+// io (tests only): { readJson(file, fallback) } = core/lib/fsafe.mjs readJsonStrict by default (missing file -> fallback, broken JSON ->
+// throws ECORRUPT after keeping a .corrupt-<time> copy, any other read error -> throws).
+export function createAuth(workspace, env = process.env, argv = process.argv, io = {}) {
+  const file = join(workspace, APP.secretsDir, APP.authFile), readJson = io.readJson || readJsonStrict;
+  // strict read: null = the file does not exist; throws on any other failure (callers that WRITE use this, so a failed read never
+  // turns into an overwrite of the stored hash)
+  const readStrict = () => readJson(file, null);
+  // fail-closed read for the checks (login, cookie): an unreadable file = no hash, no key = nothing is accepted
+  const read = () => { try { return readStrict() || {}; } catch { return {}; } };
+  const write = (v) => { writeFileAtomic(file, JSON.stringify(v)); try { chmodSync(file, 0o600); } catch { /* best effort (Windows) */ } };
+  seedDefault();
+  // The first-run default password is written ONLY when auth.json does not exist (ENOENT), or is still empty / not valid JSON / without a
+  // hash after a retry (fsafe keeps a .corrupt-<time> copy of a broken file). A transient read error (EBUSY, EPERM, EIO ... still failing
+  // after the retries) never replaces an existing hash: it throws, so the server does not start rather than reset the password.
+  function seedDefault() {
+    let last = null;
+    for (let i = 0; i < 4; i++) {
+      if (i) sleepSync(60 * i);
+      let a;
+      try { a = readStrict(); } catch (e) { last = e; continue; }
+      if (a === null) return write(defaults()); // ENOENT: first run
+      if (a && typeof a === "object" && a.hash) return; // an existing hash: never touched
+      last = Object.assign(new Error("auth.json has no password hash"), { code: "ECORRUPT" });
+    }
+    if (last?.code === "ECORRUPT") return write(defaults()); // empty / invalid / no hash after a retry
+    throw Object.assign(new Error(`Could not read ${APP.secretsDir}/${APP.authFile} (${last?.code || last?.message}); it was NOT replaced. Try again.`), { code: last?.code, cause: last });
+  }
+  function defaults() { return { hash: APP.defaultHash, salt: APP.defaultSalt, key: randomBytes(32).toString("hex"), isDefault: true }; }
 
   const bindEnv = env[APP.hostEnv], isLoop = (h) => ["127.0.0.1", "localhost", "::1"].includes(h);
   const localOnly = bindEnv ? isLoop(bindEnv) : (argv.includes(APP.localFlag) || ["1", "true", "yes"].includes(String(env[APP.localEnv] || "").toLowerCase()));
@@ -47,29 +73,38 @@ export function createAuth(workspace, env = process.env, argv = process.argv) {
   const checkPassword = (pw) => { const a = read(); if (!a.hash) return false; const got = hash(pw, a.salt), want = Buffer.from(a.hash, "hex"); return got.length === want.length && timingSafeEqual(got, want); };
   function setPassword(pw) {
     if (String(pw).length < 8) throw new Error("Password must be at least 8 characters.");
-    const salt = randomBytes(16).toString("hex");
-    write({ hash: hash(pw, salt).toString("hex"), salt, key: randomBytes(32).toString("hex"), ver: version() + 1 }); // new key + bumped version = every old session ends
+    const salt = randomBytes(16).toString("hex"), ver = Number(readStrict()?.ver) || 0; // strict: an unreadable file throws, nothing is written
+    write({ hash: hash(pw, salt).toString("hex"), salt, key: randomBytes(32).toString("hex"), ver: ver + 1 }); // new key + bumped version = every old session ends
   }
   const version = () => Number(read().ver) || 0;
   // Logout: bump the server-side session version so every cookie issued before it stops working (a copied cookie is dead too).
-  const invalidateSessions = () => { const a = read(); write({ ...a, ver: version() + 1 }); };
+  // Strict read: a transient read error throws instead of writing a file without the hash.
+  const invalidateSessions = () => { const a = readStrict(); if (!a?.hash) throw new Error(`${APP.authFile} has no password hash; nothing was changed.`); write({ ...a, ver: (Number(a.ver) || 0) + 1 }); };
   const usingDefault = () => !!read().isDefault;
-  const sign = (p) => createHmac("sha256", read().key || "").update(p).digest("base64url");
-  const makeCookie = () => { const p = Buffer.from(JSON.stringify({ exp: Date.now() + SESSION_MS, v: version() })).toString("base64url"); return `${p}.${sign(p)}`; };
+  const sign = (p, key) => createHmac("sha256", key).update(p).digest("base64url");
+  const makeCookie = () => { const a = readStrict(); if (!a?.key) throw new Error("No session key: try again."); const p = Buffer.from(JSON.stringify({ exp: Date.now() + SESSION_MS, v: Number(a.ver) || 0 })).toString("base64url"); return `${p}.${sign(p, a.key)}`; };
   const validCookie = (c) => {
     if (!c) return false;
     const [p, s] = String(c).split("."); if (!p || !s) return false;
-    const want = sign(p); if (s.length !== want.length || !timingSafeEqual(Buffer.from(s), Buffer.from(want))) return false;
-    try { const j = JSON.parse(Buffer.from(p, "base64url").toString()); return j.exp > Date.now() && j.v === version(); } catch { return false; }
+    const a = read(); if (!a.key) return false; // unreadable file = no key = no cookie is valid (never signed with an empty key)
+    const want = sign(p, a.key); if (s.length !== want.length || !timingSafeEqual(Buffer.from(s), Buffer.from(want))) return false;
+    try { const j = JSON.parse(Buffer.from(p, "base64url").toString()); return j.exp > Date.now() && j.v === (Number(a.ver) || 0); } catch { return false; }
   };
   const cookieHeader = (value, maxAge) => `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
   // Brute-force guard: 5 FAILED attempts per minute per client address, separate buckets for "login" and "password".
   // Successful attempts are never counted, so the owner can sign in as often as needed.
   const fails = new Map();
-  const recent = (bucket, ip) => { const k = bucket + "|" + ip, now = Date.now(), list = (fails.get(k) || []).filter((t) => now - t < 60000); fails.set(k, list); return list; };
+  // Keys without a failure in the last minute are dropped (on every look-up of that key, and all of them once the map passes 500 keys),
+  // so the map never grows with each distinct client address.
+  const recent = (bucket, ip) => {
+    const k = bucket + "|" + ip, now = Date.now(), list = (fails.get(k) || []).filter((t) => now - t < 60000);
+    if (fails.size > 500) for (const [key, l] of fails) if (!l.some((t) => now - t < 60000)) fails.delete(key);
+    if (list.length) fails.set(k, list); else fails.delete(k);
+    return list;
+  };
+  const recordFailure = (bucket, ip) => { const k = bucket + "|" + ip; fails.set(k, [...recent(bucket, ip), Date.now()]); };
   const throttled = (bucket, ip) => recent(bucket, ip).length >= 5;
-  const recordFailure = (bucket, ip) => { recent(bucket, ip).push(Date.now()); };
-  return { lan, local: !lan, host, hostAllowed, checkPassword, setPassword, usingDefault, makeCookie, validCookie, cookieHeader, throttled, recordFailure, invalidateSessions, file };
+  return { lan, local: !lan, host, hostAllowed, checkPassword, setPassword, usingDefault, makeCookie, validCookie, cookieHeader, throttled, recordFailure, invalidateSessions, file, failKeys: () => fails.size };
 }
 
 export const parseCookies = (h) => Object.fromEntries(String(h || "").split(";").map((p) => p.trim().split(/=(.*)/s).slice(0, 2)).filter((p) => p[0]));
