@@ -726,7 +726,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     // Sessions (several windows): the own Chrome profile and a project are used by one live session at a time.
     const holderText = (h) => "phiên \"" + sessionLabel(h.session) + "\"";
     if (!noBrowser && !ext && !attached) {
-      const c = claimLock(toolRoot, "chrome", "own", session, process.pid, lockTag);
+      const c = claimLock(toolRoot, "chrome", "own-" + (session || "_default"), session, process.pid, lockTag);
       if (!c.ok) return { ok: false, status: 409, error: "Chrome riêng của tool đang được " + holderText(c.holder) + " dùng. Chọn Chrome thật (profile có sẵn trên máy) hoặc đợi phiên đó chạy xong." };
     }
     // DevTools attached to the person's running Chrome: one agent on that browser at a time too (one browser = one agent).

@@ -1272,7 +1272,7 @@ async function handle(req, res) {
   // Browser engine DevTools on the own profile (Cấu hình, Trình duyệt) uses the tool's own Chrome whatever the profile picker says: probe / open THAT profile.
   if (path === "/api/flow-login/status" && req.method === "GET") return send(res, 200, ownChromeNow() ? await flowLogin.status({ fresh: url.searchParams.get("fresh") === "1" }) : { state: "extension", detail: "Chrome thật: không kiểm tra đăng nhập ở đây" });
   if (path === "/api/flow-login/open" && req.method === "POST" && !ownChromeNow()) return send(res, ...openEverydayChrome(readFlowBrowser(workspace, sharedWs)));
-  if (path === "/api/flow-login/open" && req.method === "POST") { const h = lockHolder(root, "chrome", "own", session); if (h) return send(res, 409, { error: "Chrome riêng của tool đang được phiên \"" + sessionLabel(h.session) + "\" dùng: đóng nó trước." }); const r = flowLogin.open(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
+  if (path === "/api/flow-login/open" && req.method === "POST") { const h = lockHolder(root, "chrome", "own-" + (session || "_default"), session); if (h) return send(res, 409, { error: "Chrome riêng của tool đang được phiên \"" + sessionLabel(h.session) + "\" dùng: đóng nó trước." }); const r = flowLogin.open(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   if (path === "/api/agent/stop" && req.method === "POST") { disarmReviewsLoop(); const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   // Cấu hình (core/setup/config-api.mjs).
   if (await configApi(req, res, path)) return;
