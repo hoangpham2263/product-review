@@ -1019,7 +1019,8 @@ function buildProjectCard() {
     countLabel.textContent = `${rows.length}/${data.rows.length} sản phẩm`;
     tbody.replaceChildren(...rows.map((r) => {
       const line = el("tr");
-      const name = el("td", "", { text: r.title || r.url, title: r.url });
+      const name = el("td");
+      if (/^https?:\/\//i.test(r.url || "")) { const link = el("a", "plink", { text: r.title || r.url, title: "Mở sản phẩm trong tab mới" }); link.href = r.url; link.target = "_blank"; link.rel = "noopener noreferrer"; name.append(link); } else { name.textContent = r.title || r.url; name.title = r.url; }
       const group = el("td", "dim", { text: r.collection, title: r.collection });
       const count = el("td", "r", { text: r.reviews_checked_at ? r.reviews_count : "—", title: r.reviews_checked_at ? "" : "Chưa kiểm tra" });
       const when = el("td", "dim", { text: r.reviews_checked_at ? fmtStamp(r.reviews_checked_at) : "" });

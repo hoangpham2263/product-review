@@ -445,3 +445,6 @@ table.usage .warn { color: var(--amber-700); }
 
 /* No shadows anywhere (cards, tiles, buttons, popovers): borders only. */
 *, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
+
+/* Product title in the list opens the product page in a new tab */
+a.plink { color: inherit; text-decoration: none; } a.plink:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 0.2rem; }
