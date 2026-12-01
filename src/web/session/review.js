@@ -97,9 +97,10 @@
     addEventListener("keydown", key); addEventListener("keyup", key);
     box.addEventListener("click", (e) => { at(e); box.classList.toggle("locked"); });
   };
+  // The preview panel (pp-pic) shows few photos and must not wait for the lazy loader; the card grid stays lazy.
   const pic = (path, cls, emptyText) => {
     const p = el("div", "pic rv-pic " + cls);
-    if (path) { const img = el("img"); img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.src = fileUrl(path); img.onerror = () => { img.remove(); p.append(el("div", "empty", "Không tải được ảnh")); }; p.append(img); }
+    if (path) { const img = el("img"); img.loading = /pp-pic/.test(cls) ? "eager" : "lazy"; img.decoding = "async"; img.alt = ""; img.src = fileUrl(path); img.onerror = () => { img.remove(); p.append(el("div", "empty", "Không tải được ảnh")); }; p.append(img); }
     else if (emptyText) p.append(el("div", "empty", emptyText));
     return p;
   };
@@ -218,10 +219,18 @@
           return [dl([["Sản phẩm", item.handle], ["Mã", item.id], ["Lần chạy", [site, info.when].filter(Boolean).join(" · ")], ["Thư mục", item.run], ["Loại", item.review_only ? "Review không ảnh" : "Ảnh + review"], ["Quyết định", STATE_TEXT[item.decision] || "Chưa chọn giữ hoặc bỏ"]]),
             el("div", "pp-cap", "Nội dung đánh giá"), el("p", "prm-text", item.body)];
         },
-        actions: (c2) => { seg = segmented(c2, "preview"); return seg.nav; },
+        // Trước / Sau sit with the decision, in one bar at the bottom: one place to click (the header keeps only the counter).
+        actions: (c2) => {
+          seg = segmented(c2, "preview");
+          const step = (d, text, icon) => { const b = el("button", "btn"); b.type = "button"; b.dataset.variant = "outline"; b.title = text + " (phím " + (d < 0 ? "←" : "→") + ")"; b.innerHTML = d < 0 ? ico(icon) + text : text + ico(icon); b.onclick = () => h && h.step(d); return b; };
+          const bar = el("div", "rv-actionbar");
+          bar.append(step(-1, "Trước", "chevronLeft"), seg.nav, step(1, "Sau", "chevronRight"));
+          return bar;
+        },
         onKey: (e) => { const k = DEC_KEYS[e.key.toLowerCase()]; if (k) { e.preventDefault(); decide(at, k, false); } },
         onClose: () => { const c0 = at; h = at = seg = null; c0?.card.focus({ preventScroll: true }); },
       });
+      h.root.classList.add("rv-panel"); // hides the header Trước / Sau (they live in the bottom bar)
     };
     // a decision made while the preview is open: the state line and the buttons update in place
     const sync = (c) => { if (!h || at !== c) return; seg?.paint(); const dd = h.root.querySelector('.pp-dl dd[data-k="Quyết định"]'); if (dd) dd.textContent = STATE_TEXT[c.item.decision] || "Chưa chọn giữ hoặc bỏ"; };

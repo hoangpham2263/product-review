@@ -342,3 +342,8 @@ table.usage .warn { color: var(--amber-700); }
 .statitem strong { font-weight: 500; }
 .projsplit { column-gap: 1.5rem; }
 .qempty { padding: 1rem; }
+
+/* Review preview: Trước, the three decisions and Sau in one bar at the bottom; the header keeps only the counter and close. */
+.rv-panel .pp-prev, .rv-panel .pp-next { display: none; }
+.rv-actionbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; width: 100%; }
+.rv-actionbar > .btn { white-space: nowrap; }
