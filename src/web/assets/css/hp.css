@@ -159,9 +159,12 @@ button:disabled, [role="button"][aria-disabled="true"], [role="menuitem"][data-d
 
 /* ---- shell (app-shell.tsx) ---- */
 .shell { min-height: 100vh; background: var(--background); color: var(--foreground); }
-.hp-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 16rem; padding: 1.25rem 1rem; display: none; flex-direction: column; overflow: hidden; background: var(--sidebar); color: var(--sidebar-foreground); transition: width 200ms ease-out; }
-.hp-sidebar .brandwrap { padding: 0 0.5rem; }
-.hp-sidebar nav { margin-top: 1.75rem; flex: 1; min-height: 0; overflow-y: auto; padding: 0 0.25rem 1.25rem; scrollbar-width: thin; display: grid; gap: 1.5rem; align-content: start; }
+.hp-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 16rem; padding: 0 1rem 1.25rem; display: none; flex-direction: column; overflow: hidden; background: var(--sidebar); color: var(--sidebar-foreground); transition: width 200ms ease-out; }
+/* KIT brand strip (decision 2026-12-01, the three tools): ONE band as tall as the top bar (--bar-h, border included) across the whole
+   sidebar width, the 40px logo vertically centred, 24px side padding, and one bottom border that lines up exactly with the top bar's
+   bottom border. Collapsed: the logo alone, centred. Drawer (phones): the same band plus the safe-area inset. */
+.hp-sidebar .brandwrap { display: flex; align-items: center; flex: none; box-sizing: border-box; height: var(--bar-h); margin: 0 -1rem; padding: 0 1.5rem; border-bottom: 1px solid var(--border); }
+.hp-sidebar nav { margin-top: 1.25rem; flex: 1; min-height: 0; overflow-y: auto; padding: 0 0.25rem 1.25rem; scrollbar-width: thin; display: grid; gap: 1.5rem; align-content: start; }
 .nav-label { margin: 0 0 0.5rem; padding: 0 0.75rem; font-size: 10px; line-height: 1.5; font-weight: 500; text-transform: uppercase; letter-spacing: 0.16em; color: var(--sidebar-foreground); }
 .nav-list { display: grid; gap: 0.25rem; }
 /* project switcher under the project section label: keeps the page type when it changes project */
@@ -208,7 +211,7 @@ button:disabled, [role="button"][aria-disabled="true"], [role="menuitem"][data-d
   html[data-nav="collapsed"] .hp-sidebar { width: 76px; padding-inline: 0.75rem; }
   html[data-nav="collapsed"] .main-col { padding-left: 76px; }
   html[data-nav="collapsed"] .hp-sidebar :is(.brand-text, .nav-text, .nav-label, .proj-switch) { display: none; }
-  html[data-nav="collapsed"] .hp-sidebar .brandwrap { display: flex; justify-content: center; padding: 0; }
+  html[data-nav="collapsed"] .hp-sidebar .brandwrap { justify-content: center; margin: 0 -0.75rem; padding: 0; }
   html[data-nav="collapsed"] .nav-link { justify-content: center; padding: 0; }
 }
 /* KIT compact top bar: <html data-bar="compact"> = 48px at every width (border included; --ctl-h controls centred). Regen sets it (the
@@ -218,8 +221,8 @@ html[data-bar="compact"] { --bar-h: 48px; }
 .scrim { position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 18%); backdrop-filter: blur(4px); }
 html.dark .scrim { background: rgb(0 0 0 / 55%); }
 html[data-drawer="open"] .hp-sidebar { display: flex; width: min(88vw, 330px); z-index: 50; padding: 0; overflow-y: auto; border-right: 1px solid var(--sidebar-border); }
-html[data-drawer="open"] .hp-sidebar .brandwrap { padding: calc(1.5rem + env(safe-area-inset-top)) 1.5rem 1.5rem; }
-html[data-drawer="open"] .hp-sidebar nav { margin-top: 0; padding: 0.5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); overflow-y: visible; }
+html[data-drawer="open"] .hp-sidebar .brandwrap { height: calc(var(--bar-h) + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) 1.25rem 0; }
+html[data-drawer="open"] .hp-sidebar nav { margin-top: 0; padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); overflow-y: visible; }
 @media (min-width: 64rem) { .scrim { display: none; } }
 
 /* breadcrumbs */
@@ -236,6 +239,7 @@ html[data-drawer="open"] .hp-sidebar nav { margin-top: 0; padding: 0.5rem 1.25re
 .crumbs .sep { flex: none; }
 .crumbs li:last-child { flex-shrink: 0.25; }
 @media (width < 40rem) { .crumbs li.root, .crumbs li.root + .sep, .crumbs li:nth-last-child(n+4) { display: none; } } /* phones: the last two levels only */
+@media (max-width: 26rem) { .crumbs li:not(:last-child) { display: none; } } /* 320px (up to four 36px controls in the row): the current page only */
 
 /* header controls (header-control.ts): --ctl-h (36px), rounded-md, 1px border, bg-card, soft tint, hover deepens */
 .hc { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: var(--ctl-h); min-width: var(--ctl-h); padding: 0; flex: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: var(--fs-surface); font-weight: 400; transition: color, border-color, background-color var(--interaction-duration) var(--interaction-easing); }
@@ -281,6 +285,7 @@ td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 .page-header h1 { font-size: var(--fs-page); line-height: 1.25; font-weight: 500; overflow-wrap: anywhere; }
 .page-header .actions { margin-left: auto; }
 @media (width < 40rem) { .page-header { position: relative; top: auto; } }
+.page:has(> .page-header:first-child) { padding-top: 0; }
 
 /* cards (card.tsx + SystemSectionCard): rounded-xl border bg-card, header row with border-b */
 .card { display: flex; min-width: 0; flex-direction: column; gap: 0; overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); background-clip: padding-box; color: var(--card-foreground); font-size: var(--fs); line-height: var(--lh); }
@@ -312,6 +317,9 @@ td.actions { display: table-cell; } .row-actions { justify-content: flex-end; }
 .cardgrid.c2 { grid-template-columns: 1fr; } .cardgrid.c3 { grid-template-columns: 1fr; } .cardgrid.c4 { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 40rem) { .cardgrid.c2 { grid-template-columns: repeat(2, 1fr); } .cardgrid.c3 { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 64rem) { .cardgrid.c4 { grid-template-columns: repeat(4, 1fr); } }
+/* KIT stat grid on phones (decision 2026-12-01): a grid of stat tiles is 2 columns under 40rem whatever its count (c2..c6), so 4 tiles are
+   2 rows (188px at 320); an odd last tile spans the row. Wider screens keep the cN columns. */
+@media (width < 40rem) { .cardgrid:has(> .stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cardgrid:has(> .stat) > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* StatCards (stat-cards.tsx): gradient tile, label + icon chip, number text-lg medium */
 /* KIT tile heights (2026-12-01): 112px with a .foot row, 88px without (.no-foot) at every width. The label is at most two lines of 14px, so
@@ -443,12 +451,13 @@ textarea.textarea[rows="1"] { height: var(--ctl-h); min-height: var(--ctl-h); pa
 
 /* KIT: bordered card rows that are not a table (thumbnail + text + actions): <ul class="row-list"><li class="row-card"><img class="thumb"><div class="body"><div class="title">…</div><div class="sub">…</div></div><div class="acts">buttons</div></li></ul> */
 .row-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.row-card { display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); font-size: var(--fs-s); line-height: 1.5; }
+/* row card = the card look (decision 2026-12-01): radius 14, 1px border, padding 14 / 20 (Social Autopilot's .cards > .card) */
+.row-card { display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.875rem 1.25rem; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); font-size: var(--fs-s); line-height: 1.5; }
 .row-card .thumb { width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--radius); object-fit: cover; background: var(--muted); }
 .row-card .body { min-width: 0; flex: 1; }
 .row-card .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: var(--fs); }
 .row-card .sub { color: var(--muted-foreground); }
-.row-card .acts { display: flex; flex: none; flex-wrap: wrap; gap: 0.375rem; }
+.row-card .acts { display: flex; flex: none; flex-wrap: wrap; gap: var(--gap-sm); }
 
 /* ---- tables (table.tsx): compact type scale, tinted head, one field per column ---- */
 .tablewrap { position: relative; width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
@@ -464,6 +473,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.75rem; line-h
 table.table th { height: 2.25rem; padding: 0 1rem; text-align: left; vertical-align: middle; font-size: var(--fs-s); font-weight: 500; white-space: nowrap; color: var(--foreground); background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
 .tablewrap.box { max-height: min(60vh, 32rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); background-clip: padding-box; }
 .tablewrap.box table.table th { position: sticky; top: 0; z-index: 1; }
+/* a .box that is the whole body of a card (section.flush): the CARD stays the one border (no second box), the box keeps the scroll + sticky
+   head; on phones (rows = labelled cards, no head) it does not scroll on its own. */
+.card > section.flush > .tablewrap.box { border: 0; border-radius: 0 0 calc(var(--radius) * 1.4 - 1px) calc(var(--radius) * 1.4 - 1px); background: none; }
+@media (width < 40rem) { .tablewrap.box:has(> table.table.cards) { max-height: none; overflow: visible; overflow-x: auto; } }
 table.table td { white-space: normal; padding: 0.75rem 1rem; font-size: inherit; text-align: left; vertical-align: middle; color: var(--foreground); overflow-wrap: break-word; } /* break-word (not anywhere): words stay whole when the table is narrow; the .tablewrap scrolls instead */
 table.table tbody tr { border-bottom: 1px solid var(--border); transition: background-color 150ms; }
 table.table tbody tr:last-child { border-bottom: 0; }
@@ -597,7 +610,7 @@ select.select { appearance: none; background-image: var(--chevron-down-icon); ba
 .checks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.5rem 0; font-size: var(--fs-s); }
 .checks label { display: inline-flex; align-items: center; gap: 0.375rem; }
 
-@media (min-width: 96rem) { :root { --bar-h: 68px; --page-px: 2rem; } .topbar { padding: 0 2rem; } .page { padding: 2rem; } .hp-sidebar { width: 18rem; padding: 1.5rem 1.25rem; } .hp-sidebar nav { margin-top: 2.25rem; } .nav-link { min-height: 2.5rem; } .nav-icon { width: 17px; height: 17px; } .nav-label { font-size: 11px; } .main-col { padding-left: 18rem; } html[data-nav="collapsed"] .hp-sidebar { width: 76px; padding: 1.5rem 0.75rem; } html[data-nav="collapsed"] .main-col { padding-left: 76px; } }
+@media (min-width: 96rem) { :root { --bar-h: 68px; --page-px: 2rem; } .topbar { padding: 0 2rem; } .page { padding: 2rem; } .hp-sidebar { width: 18rem; padding: 0 1.25rem 1.5rem; } .hp-sidebar .brandwrap { margin-inline: -1.25rem; } .hp-sidebar nav { margin-top: 1.5rem; } .nav-link { min-height: 2.5rem; } .nav-icon { width: 17px; height: 17px; } .nav-label { font-size: 11px; } .main-col { padding-left: 18rem; } html[data-nav="collapsed"] .hp-sidebar { width: 76px; padding: 0 0.75rem 1.5rem; } html[data-nav="collapsed"] .hp-sidebar .brandwrap { margin-inline: -0.75rem; } html[data-nav="collapsed"] .main-col { padding-left: 76px; } }
 
 /* ---- login: one compact centred card (the only narrow container in the app); controls are --ctl-h like everywhere ---- */
 .login-wrap { display: grid; min-height: 100vh; place-items: center; padding: 1rem; background: var(--background); }
@@ -865,10 +878,15 @@ a.plink:hover { color: var(--primary); text-decoration: underline; text-underlin
 .btn.is-running::before { content: ""; flex: none; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: run-spin 0.9s linear infinite; }
 .btn.is-running:disabled, .btn.is-running.disabled { opacity: 1; cursor: progress; }
 @media (prefers-reduced-motion: reduce) { .run-dot, .btn.is-running::before { animation: none; } .is-running > header::after, .run-bar { animation: none; background-size: 100% 100%; opacity: 0.45; } }
-@media (max-width: 26rem) { .topbar:has(.run-chip:not([hidden])) { flex-wrap: wrap; row-gap: 0.25rem; padding-block: 0.25rem; } .topbar:has(.run-chip:not([hidden])) .controls { display: contents; } .topbar .controls > .run-chip { order: 9; flex: 1 0 100%; max-width: 100%; justify-content: flex-start; margin-right: 0; } }
 /* Regen additions to the run standard (same classes): a .hc.run-chip keeps the chip look (pill, auto width) over the .hc square rules; the
    running card's Stop is a plain .btn (destructive); a running label says "Running …". The chip text (.run-chip-t): function · object · step · m:ss. */
-.hc.run-chip { width: auto; height: auto; min-height: var(--ctl-h); justify-content: flex-start; }
+.hc.run-chip { width: auto; height: var(--ctl-h); min-height: var(--ctl-h); padding-block: 0; justify-content: flex-start; }
+/* KIT run chip at <= 26rem (320px): the DOT only, a --ctl-h square pill in the one top-bar row (the bar stays 48px, nothing wraps). The text
+   stays in the DOM, visually hidden, and the whole run line is the chip's title + aria-label (ui.js paintRunChip / the shell). */
+@media (max-width: 26rem) {
+  .topbar .run-chip, .topbar .hc.run-chip { position: relative; width: var(--ctl-h); min-width: var(--ctl-h); max-width: var(--ctl-h); justify-content: center; gap: 0; padding: 0; margin-right: 0; }
+  .topbar .run-chip .run-chip-t { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+}
 /* conflict lock (ui.js lockFor / applyRunLock): the button stays readable, says why in its tooltip, shows not-allowed */
 .run-locked, .run-locked * { cursor: not-allowed !important; }
 /* a header control that is locked (conflict) or busy reads as such, like .btn:disabled; its tooltip still shows */
