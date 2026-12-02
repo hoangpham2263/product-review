@@ -69,7 +69,9 @@ function ConvertFrom-ProductClassification($raw) {
     # The AI sometimes returns details as an object ({geometry, supports, ...}) or a list instead of the numbered text; keep its content as text.
     if ($result.details -is [pscustomobject] -or $result.details -is [array]) { $i = 0; $result.details = (@(if ($result.details -is [array]) { $result.details | ForEach-Object { "$_" } } else { $result.details.PSObject.Properties | ForEach-Object { $i++; "$i. $($_.Name): $($_.Value)" } }) -join "`n") }
     foreach ($field in @('product', 'details')) {
-        if ($result.$field -isnot [string] -or -not $result.$field.Trim() -or $result.$field.Length -gt 1500) { throw "Invalid product classification field: $field" }
+        if ($result.$field -isnot [string] -or -not $result.$field.Trim()) { throw "Invalid product classification field: $field" }
+        # A longer text is cut to 1500 characters (at a line or sentence end when there is one) instead of failing the whole product.
+        if ($result.$field.Length -gt 1500) { $cut = $result.$field.Substring(0, 1500); $end = [Math]::Max($cut.LastIndexOf("`n"), $cut.LastIndexOf(". ")); if ($end -gt 900) { $cut = $cut.Substring(0, $end + 1) }; $result.$field = $cut.TrimEnd() }
     }
     # sample_text (optional): the sample lettering of a lettered product, " | " = line break; kept only for a lettered product.
     $sample = if ($result.lettered -eq $true -and $result.PSObject.Properties['sample_text'] -and $result.sample_text -is [string]) { (($result.sample_text -replace '\s+', ' ').Trim()) } else { '' }
