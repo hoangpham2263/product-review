@@ -147,8 +147,8 @@ function runAgentCli(args, timeout = 240000) {
   }));
 }
 // Viết review: auto = the image agent writes the reviews itself (and Codex is the text AI of the Codex run); an explicit AI writes them AFTER the images exist, run by the app.
-const reviewAiOf = () => { try { const s = readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}); return ["codex", "claude", "antigravity"].includes(s.reviewAi) ? s.reviewAi : "auto"; } catch { return "auto"; } };
-const REVIEW_AI_NAME = { codex: "Codex", claude: "Claude", antigravity: "Antigravity" };
+const reviewAiOf = () => { try { const s = readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}); return ["codex", "claude", "antigravity", "muse"].includes(s.reviewAi) ? s.reviewAi : "auto"; } catch { return "auto"; } };
+const REVIEW_AI_NAME = { codex: "Codex", claude: "Claude", antigravity: "Antigravity", muse: "Muse" };
 function startImgJob(run, threads, agentName, labelAi = agentName, reviewAi = "auto") {
   imgJob = { run, n: clampThreads(threads), phase: "prepare", started: Date.now(), lines: [], text: "Preparing…", agent: agentName, label_ai: labelAi, reviewAi, stopped: false, busy: false,
     claimed: new Set(), revTries: {}, active: 0, finTried: new Set(), finNext: {}, finTries: {}, finBusy: false, finFailed: 0, workerBatch: null, launches: 0, noProgress: 0, lastHave: 0, imagesDone: false, fatal: "", imageError: "", imageIssue: "" };
@@ -499,7 +499,7 @@ async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
   if (backend === "muse") { if (!museKeyFound()) throw new Error("Muse key not found (workspace/secrets/muse-router.json)."); args.push("-ImageBackend", "muse"); }
   // Tạo ảnh: Codex only here (Claude (Flow) runs through /api/agent/*).
   // Viết review: Codex, the Antigravity CLI or the Claude CLI, for every text step.
-  if (["antigravity", "claude"].includes(text)) args.push("-TextBackend", text);
+  if (["antigravity", "claude"].includes(text) || (text === "muse" && museKeyFound())) args.push("-TextBackend", text);
   const map = join(workspace, "reference-inputs", "references.json");
   if (existsSync(map)) args.push("-ReferenceMapFile", map);
   // Own process group (macOS), so Dừng stops codex and every other child too.
@@ -974,8 +974,9 @@ async function handle(req, res) {
       s2.museKey = museKeyFound();
       if (s2.imageBackend && !["codex", "agent", "muse"].includes(s2.imageBackend)) s2.imageBackend = "codex";
       if (s2.imageBackend === "muse" && !s2.museKey) s2.imageBackend = "codex";
-      if (!["auto", "codex", "claude", "antigravity"].includes(s2.reviewAi)) s2.reviewAi = s2.imageBackend === "agent" ? "auto" : ["codex", "antigravity", "claude"].includes(s2.textBackend) ? s2.textBackend : "auto"; // who writes the reviews: auto = the image agent (agent runs) / Codex
-      if (s2.textBackend && !["codex", "antigravity", "claude"].includes(s2.textBackend)) s2.textBackend = "codex";
+      if (!["auto", "codex", "claude", "antigravity", "muse"].includes(s2.reviewAi)) s2.reviewAi = s2.imageBackend === "agent" ? "auto" : ["codex", "antigravity", "claude", "muse"].includes(s2.textBackend) ? s2.textBackend : "auto"; // who writes the reviews: auto = the image agent (agent runs) / Codex
+      if (s2.textBackend && !["codex", "antigravity", "claude", "muse"].includes(s2.textBackend)) s2.textBackend = "codex";
+      if (!s2.museKey) { if (s2.textBackend === "muse") s2.textBackend = "codex"; if (s2.reviewAi === "muse") s2.reviewAi = "auto"; }
       delete s2.runMode;
       if (!isClaudeModel(s2.claudeModel)) s2.claudeModel = CLAUDE_DEFAULT_MODEL;
       s2.claudeModelGroups = CLAUDE_MODEL_GROUPS;
@@ -1004,8 +1005,8 @@ async function handle(req, res) {
       let engineChanged = false;
       const saved = updateJsonLocked(file, (cur) => {
         if (Number.isInteger(given.threads) && given.threads >= 1) cur.threads = given.threads;
-        if (["codex", "antigravity", "claude"].includes(given.textBackend)) cur.textBackend = given.textBackend;
-        if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi)) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
+        if (["codex", "antigravity", "claude"].includes(given.textBackend) || (given.textBackend === "muse" && museKeyFound())) cur.textBackend = given.textBackend;
+        if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi) || (given.reviewAi === "muse" && museKeyFound())) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
         if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
         if (typeof given.claudeModel === "string") { if (!given.claudeModel) delete cur.claudeModel; else if (isClaudeModel(given.claudeModel)) cur.claudeModel = given.claudeModel; }
         if (typeof given.claudeEffort === "string") { if (!given.claudeEffort) delete cur.claudeEffort; else if (CLAUDE_EFFORTS.includes(given.claudeEffort)) cur.claudeEffort = given.claudeEffort; }

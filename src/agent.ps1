@@ -707,7 +707,7 @@ function Invoke-AgentAiDraft {
     $p = Get-AgentItemPaths $Item
     if (-not (Test-Path -LiteralPath $p.Prompt)) { throw '[CAUSE:NO_BRIEF] Run review-brief for this item first.' }
     if (-not (Test-Path -LiteralPath $p.Image)) { throw "[CAUSE:IMAGE_MISSING] Image not found for item $($Item)." }
-    if ($Backend -notin @('codex', 'claude', 'antigravity')) { throw '[CAUSE:BAD_BACKEND] -Backend must be codex, claude or antigravity.' }
+    if ($Backend -notin @('codex', 'claude', 'antigravity', 'muse')) { throw '[CAUSE:BAD_BACKEND] -Backend must be codex, claude, antigravity or muse.' }
     if (-not $File) { throw '-File is required (where the draft is saved).' }
     $script:Config.TextBackend = $Backend
     $prompt = [IO.File]::ReadAllText($p.Prompt, [Text.Encoding]::UTF8) + [Environment]::NewLine + [Environment]::NewLine + 'Reply with ONLY the review text: one paragraph, no title, no quotes, no notes.'

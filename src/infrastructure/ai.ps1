@@ -4,10 +4,11 @@
 # Reads: $script:Config (TextBackend, ImageBackend, Model, ReasoningEffort, timeouts), $script:Batch.Dir.
 
 # Text: the reply (also written to $ResultFile). Image: saved at $Output; $ResultFile holds the AI's reply or log.
-function Invoke-AI([string]$PromptText, [string[]]$Images, [string]$ResultFile, [ValidateSet('text', 'image')][string]$Kind = 'text', [string]$Output = '') {
+function Invoke-AI([string]$PromptText, [string[]]$Images, [string]$ResultFile, [ValidateSet('text', 'image')][string]$Kind = 'text', [string]$Output = '', [switch]$NeedsVision) {
     $config = if ($script:Config) { $script:Config } else { @{} }
     $ai = if ($Kind -eq 'image') { if ($config.ImageBackend) { $config.ImageBackend } else { 'codex' } }
-          elseif ($config.TextBackend -in @('antigravity', 'claude')) { $config.TextBackend } else { 'codex' }
+          elseif ($config.TextBackend -in @('antigravity', 'claude')) { $config.TextBackend }
+          elseif ($config.TextBackend -eq 'muse' -and -not $NeedsVision) { 'muse' } else { 'codex' } # muse-chat cannot see pictures: a step that must look at the photo (-NeedsVision) goes to Codex
     $options = @{}
     if ($ai -eq 'codex') {
         $options = @{ WorkDir = $script:Batch.Dir; Model = $config.Model; Effort = $config.ReasoningEffort }

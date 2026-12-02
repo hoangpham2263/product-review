@@ -19,7 +19,7 @@ param(
     # Every text step (product, checks, review): codex: Codex CLI;
     # antigravity: the Antigravity CLI (agy), signed in with Google.
     # claude: the Claude Code CLI (claude -p), signed in with Claude; only reads the review photos.
-    [ValidateSet('codex', 'antigravity', 'claude')][string]$TextBackend = 'codex'
+    [ValidateSet('codex', 'antigravity', 'claude', 'muse')][string]$TextBackend = 'codex'
 )
 
 $ErrorActionPreference = 'Stop'

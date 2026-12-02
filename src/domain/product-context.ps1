@@ -58,7 +58,7 @@ If the image does not show an identifiable product, return {"error":"product not
 function Resolve-ProductContext([string]$Handle, [string]$Reference, [string]$ItemId) {
     Write-Host '  [CLASSIFY] Identifying the actual product...' -ForegroundColor Cyan
     $prompt = Get-ProductContextPrompt $Handle
-    $raw = Invoke-AI $prompt @($Reference) (Join-Path $script:Batch.Logs "$ItemId-context.txt")
+    $raw = Invoke-AI $prompt @($Reference) (Join-Path $script:Batch.Logs "$ItemId-context.txt") -NeedsVision
     return ConvertFrom-ProductClassification $raw
 }
 

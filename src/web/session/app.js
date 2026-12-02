@@ -232,7 +232,7 @@ const state = { rows: [], fallback: false, library: "remote", group: "Áo", vers
 const run = { active: false, since: 0, total: 0, done: 0, index: 0, stages: new Map(), jobRows: [], stage: "", stopped: false, failure: false, started: 0, resultFolder: "", anim: 0 };
 
 // What the next run uses, read from the server (run-settings.json + flow-browser); edited in Cấu hình.
-const TEXT_NAMES = { auto: "Auto", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude" };
+const TEXT_NAMES = { auto: "Auto", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude", muse: "Muse" };
 const IMAGE_NAMES = { codex: "Codex", agent: "Claude (Flow)", "agent-agy": "Antigravity", "agent-agy-flow": "Antigravity (Flow)", muse: "Muse (experimental)" };
 const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "" };
 async function loadCfg() {
@@ -240,7 +240,7 @@ async function loadCfg() {
     const saved = await (await fetch("/api/run-settings")).json();
     modelInfo.claude = saved;
     // Viết review: auto = the image agent writes them (agent runs) / Codex (Codex run); an explicit AI writes them after the images (by the app)
-    cfg.reviewAi = ["auto", "codex", "antigravity", "claude"].includes(saved.reviewAi) ? saved.reviewAi : "auto";
+    cfg.reviewAi = ["auto", "codex", "antigravity", "claude", "muse"].includes(saved.reviewAi) ? saved.reviewAi : "auto";
     cfg.text = cfg.reviewAi === "auto" ? "codex" : cfg.reviewAi;
     cfg.image = saved.imageBackend === "muse" && saved.museKey ? "muse" : saved.imageBackend === "agent" ? (saved.agentBackend === "antigravity" ? (saved.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex";
     // the server answers the effective Luồng (saved, else 1); the Codex run keeps its old default 2 until a value is saved (codexThreads)

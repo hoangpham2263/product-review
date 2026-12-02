@@ -152,11 +152,11 @@
   const refreshUses = () => {
     const img = imageValue(rs), used = { codex: [], claude: [], antigravity: [] };
     if (img !== "muse") used[aiOf(img)].push("Image generation");
-    const rv = rs.reviewAi || "auto"; used[rv === "auto" ? aiOf(img) : rv].push("Review writing");
+    const rv = rs.reviewAi || "auto"; if (rv !== "muse") used[rv === "auto" ? aiOf(img) : rv].push("Review writing");
     used[rs.scanAgent === "antigravity" ? "antigravity" : "claude"].push("Scan website"); used[rs.reviewsAgent === "antigravity" ? "antigravity" : "claude"].push("Update review counts"); used[rs.queueAgent === "antigravity" ? "antigravity" : "claude"].push("Queue and prepare ahead");
     for (const [r, k] of [[rCodex, "codex"], [rClaude, "claude"], [rAgy, "antigravity"]]) r.mean(used[k].length ? "Used for: " + used[k].join(", ") + "." : "No task uses this AI.");
   };
-  const imageChanged = () => { rImage.mean(IMAGE_MEAN[rvImage.value] + (rvImage.value === "muse" ? ` Muse key ${rs.museKey ? "found" : "missing"}.` : "")); rText.mean(rvText.value === "auto" ? "Automatic: in an agent image run that agent writes the reviews, in a Codex run Codex writes them." : ""); refreshUses(); };
+  const imageChanged = () => { rImage.mean(IMAGE_MEAN[rvImage.value] + (rvImage.value === "muse" ? ` Muse key ${rs.museKey ? "found" : "missing"}.` : "")); rText.mean(rvText.value === "auto" ? "Automatic: in an agent image run that agent writes the reviews, in a Codex run Codex writes them." : rvText.value === "muse" ? `Muse writes the review text from the product description only (it cannot see the photo); product classification stays on Codex. Experimental. Muse key ${rs.museKey ? "found" : "missing"}.` : ""); refreshUses(); };
   rvText.onchange = async () => { rText.result(await saveRs({ reviewAi: rvText.value })); rs.reviewAi = rvText.value; imageChanged(); };
   rvImage.onchange = async () => {
     // Claude (Flow) and Antigravity are the same agent run driven by a different agent (agentBackend); Codex leaves the agent as it is.
@@ -222,7 +222,9 @@
     const r = await fetch("/api/run-settings").then((x) => (x.ok ? x.json() : Promise.reject())).catch(() => null);
     if (!r) { rEngine.flash("Could not read this session's settings.", true); return; }
     rs = r;
-    fill(rvText, ["auto", "codex", "antigravity", "claude"], ["Automatic (follows the image AI)", "Codex", "Antigravity CLI", "Claude"], r.reviewAi || "auto");
+    fill(rvText, ["auto", "codex", "antigravity", "claude", "muse"], ["Automatic (follows the image AI)", "Codex", "Antigravity CLI", "Claude", "Muse (saves Claude quota, experimental)"], r.reviewAi || "auto");
+    const museTxt = [...rvText.options].find((o) => o.value === "muse");
+    if (museTxt) { museTxt.disabled = !r.museKey; museTxt.title = r.museKey ? "Muse writes the review text only; it cannot see the photo, so product classification stays on Codex" : "Muse key missing: put muse-router.json in workspace/secrets/"; }
     fill(rvImage, ["codex", "agent", "agent-agy", "agent-agy-flow", "muse"], ["Codex", "Claude (Flow)", "Antigravity", "Antigravity (Flow)", "Muse (experimental)"], imageValue(r));
     // Muse needs its key file (workspace/secrets/muse-router.json): without it the option is shown but cannot be chosen.
     const museOpt = [...rvImage.options].find((o) => o.value === "muse");

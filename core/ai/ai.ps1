@@ -30,7 +30,7 @@ $script:HubAIProviders = [ordered]@{
     codex = [pscustomobject]@{ Name = 'Codex CLI'; Via = 'cli'; Kinds = @('text', 'image') }
     antigravity = [pscustomobject]@{ Name = 'Antigravity CLI'; Via = 'cli'; Kinds = @('text') }
     claude = [pscustomobject]@{ Name = 'Claude CLI'; Via = 'cli'; Kinds = @('text') }
-    muse = [pscustomobject]@{ Name = 'Muse (experimental)'; Via = 'cli'; Kinds = @('image') }
+    muse = [pscustomobject]@{ Name = 'Muse (experimental)'; Via = 'cli'; Kinds = @('image', 'text') }
 }
 
 function Get-HubAIProvider([string]$Id) {
@@ -114,7 +114,7 @@ function Invoke-HubAIProvider([string]$Kind, [string]$Ai, [string]$Prompt, [stri
         }
         'antigravity' { return Invoke-AntigravityText $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) }
         'claude' { return Invoke-ClaudeText $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) ([string]$Options.Model) }
-        'muse' { return Invoke-MuseImage $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) }
+        'muse' { if ($Kind -eq 'text') { return Invoke-MuseText $Prompt $Output $(if ($timeout) { $timeout } else { 300 }) }; return Invoke-MuseImage $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) }
         default { throw "Unsupported AI: $Ai. [CAUSE:UNSUPPORTED]" }
     }
 }
