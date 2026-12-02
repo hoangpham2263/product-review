@@ -7,6 +7,7 @@
 . (Join-Path $PSScriptRoot 'providers/codex.ps1')
 . (Join-Path $PSScriptRoot 'providers/antigravity.ps1')
 . (Join-Path $PSScriptRoot 'providers/claude.ps1')
+. (Join-Path $PSScriptRoot 'providers/muse.ps1')
 
 # Every call, one JSON line in workspace/logs/ai-usage.jsonl (Cấu hình → Lượt dùng AI): the CLIs, here. Tests point HUB_AI_USAGE_FILE elsewhere.
 $script:HubAIUsageFile = if ($env:HUB_AI_USAGE_FILE) { $env:HUB_AI_USAGE_FILE } else { Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'workspace/logs/ai-usage.jsonl' }
@@ -29,6 +30,7 @@ $script:HubAIProviders = [ordered]@{
     codex = [pscustomobject]@{ Name = 'Codex CLI'; Via = 'cli'; Kinds = @('text', 'image') }
     antigravity = [pscustomobject]@{ Name = 'Antigravity CLI'; Via = 'cli'; Kinds = @('text') }
     claude = [pscustomobject]@{ Name = 'Claude CLI'; Via = 'cli'; Kinds = @('text') }
+    muse = [pscustomobject]@{ Name = 'Muse (experimental)'; Via = 'cli'; Kinds = @('image') }
 }
 
 function Get-HubAIProvider([string]$Id) {
@@ -112,6 +114,7 @@ function Invoke-HubAIProvider([string]$Kind, [string]$Ai, [string]$Prompt, [stri
         }
         'antigravity' { return Invoke-AntigravityText $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) }
         'claude' { return Invoke-ClaudeText $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) ([string]$Options.Model) }
+        'muse' { return Invoke-MuseImage $Prompt $Images $Output $(if ($timeout) { $timeout } else { 300 }) }
         default { throw "Unsupported AI: $Ai. [CAUSE:UNSUPPORTED]" }
     }
 }

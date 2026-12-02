@@ -14,8 +14,8 @@ param(
     # Review-only run: no image step (no Codex/Flow image call, no Codex image warm-up, no upload to the results repo);
     # each item's review is written from its attached ORIGINAL review photo.
     [switch]$ReviewOnly,
-    # codex: Codex CLI (Claude (Flow) runs through agent mode, not here).
-    [ValidateSet('codex')][string]$ImageBackend = $(if ($env:PIB_IMAGE_BACKEND) { $env:PIB_IMAGE_BACKEND } else { 'codex' }),
+    # codex: Codex CLI; muse: Muse Router (experimental; Claude (Flow) runs through agent mode, not here).
+    [ValidateSet('codex', 'muse')][string]$ImageBackend = $(if ($env:PIB_IMAGE_BACKEND) { $env:PIB_IMAGE_BACKEND } else { 'codex' }),
     # Every text step (product, checks, review): codex: Codex CLI;
     # antigravity: the Antigravity CLI (agy), signed in with Google.
     # claude: the Claude Code CLI (claude -p), signed in with Claude; only reads the review photos.
@@ -46,6 +46,8 @@ if($script:Config.ResultsRequired){
     catch{Write-Warning ("Failed; "+$_.Exception.Message);throw}
 }
 $script:Config.ImageBackend = $ImageBackend
+# Muse (experimental): the shared quota allows 2 pictures at a time at most.
+if ($ImageBackend -eq 'muse' -and $ThrottleLimit -gt 2) { $ThrottleLimit = 2 }
 $script:Config.TextBackend = $TextBackend
 if($ReferenceMapFile){$script:Config.ManualReferences=Read-ManualReferenceMap $ReferenceMapFile}
 # What each step runs on; the Codex model only matters where Codex is used.

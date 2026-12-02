@@ -22,6 +22,9 @@ function Invoke-ProductItem($Item, [string]$ItemId) {
         # The downloaded original is archived as refs/<item>/NN-product; drop the loose copy.
         if ((Split-Path $download -Parent) -eq $script:Batch.Refs -and (Test-Path -LiteralPath $download)) { Remove-Item -LiteralPath $download -Force }
     }
+    # Muse (experimental) pictures are small (about 498 px wide): never upscaled, flagged on the item, still reviewed by the user.
+    $museWarning = if ($script:Config.ImageBackend -eq 'muse') { Get-MuseLowResWarning $request.Output } else { '' }
+    if ($museWarning) { Write-Warning $museWarning }
     $body = New-Review $request.Output $ItemId $product.Context
     # Local paths never stand in for failed uploads.
     $row=[pscustomobject][ordered]@{
@@ -35,6 +38,7 @@ function Invoke-ProductItem($Item, [string]$ItemId) {
         photo_url = $(if($script:Config.Results -or $script:Config.ResultsRequired){''}else{$request.Output -replace '\\','/'})
         photo_path = ($request.Output -replace '\\', '/')
     }
+    if ($museWarning) { $row | Add-Member -NotePropertyName warning -NotePropertyValue $museWarning }
     Save-DeliveryCache $Item $ItemId $row
     return $row
 }
