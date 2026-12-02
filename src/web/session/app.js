@@ -88,7 +88,7 @@ function numeric(min, max, value) {
   const tpl = document.createElement("template");
   tpl.innerHTML = window.PRKit.numbox({ value, min, max, step: 1 });
   const box = tpl.content.firstElementChild, input = box.querySelector("input"), btns = box.querySelectorAll(".nbspin button");
-  const clamp = (v) => Math.max(box.min, Math.min(box.max, Number.isFinite(v) ? Math.round(v) : box.min));
+  const clamp = (v) => Math.max(box.min, Math.min(box.max ?? Infinity, Number.isFinite(v) ? Math.round(v) : box.min));
   Object.assign(box, { min, max });
   Object.defineProperty(box, "value", { get: () => clamp(Number(input.value)), set: (v) => { input.value = String(clamp(v)); } });
   Object.defineProperty(box, "enabled", { set: (on) => { input.disabled = !on; btns.forEach((x) => { x.disabled = !on; }); box.classList.toggle("disabled", !on); } });
@@ -244,9 +244,8 @@ async function loadCfg() {
     cfg.text = cfg.reviewAi === "auto" ? "codex" : cfg.reviewAi;
     cfg.image = saved.imageBackend === "muse" && saved.museKey ? "muse" : saved.imageBackend === "agent" ? (saved.agentBackend === "antigravity" ? (saved.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex";
     // the server answers the effective Luồng (saved, else 1); the Codex run keeps its old default 2 until a value is saved (codexThreads)
-    cfg.threads = Number.isInteger(Number(saved.threads)) && saved.threads >= 1 && saved.threads <= 4 ? Number(saved.threads) : 1;
+    cfg.threads = Number.isInteger(Number(saved.threads)) && saved.threads >= 1 ? Number(saved.threads) : 1;
     if (cfg.image === "codex" && Number.isInteger(Number(saved.codexThreads))) cfg.threads = Number(saved.codexThreads);
-    if (cfg.image === "muse") cfg.threads = Math.min(cfg.threads, 2); // Muse shares its quota with video: 2 at a time at most
     cfg.account = String(saved.flowAccount || "").toLowerCase();
   } catch {}
   try {
@@ -889,9 +888,9 @@ function buildProjectCard() {
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
   // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
-  const runThreads = numeric(1, 4, cfg.threads || 1);
-  runThreads.title = "Runs at the same time for Add to queue, Prepare ahead, Tag image library (several runs at once) and tabs for Scan for updates, Update review counts, 1-4. Default = Threads in Settings.";
-  const thr = () => Math.min(4, Math.max(1, Math.round(Number(runThreads.value)) || 1));
+  const runThreads = numeric(1, undefined, cfg.threads || 1);
+  runThreads.title = "Runs at the same time for Add to queue, Prepare ahead, Tag image library (several runs at once) and tabs for Scan for updates, Update review counts; 1 or more, no upper limit. Default = Threads in Settings.";
+  const thr = () => Math.max(1, Math.round(Number(runThreads.value)) || 1);
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
   const queueCount = numeric(1, 200, 10);
   queueCount.title = "Products to add to the queue (by the selected collection, fewest reviews first), 1-200";
@@ -1504,8 +1503,8 @@ function updateActionAvailability() {
   // Claude (Flow) cannot start until its own Chrome is signed in to Google Flow.
   if (usesFlow(cfg.image) && !flowExtensionMode() && flowLogin.state !== "logged_in") setBtn(ui.btnRun, true, "Not logged in to Google Flow: open Settings to log in.");
   ui.btnStop.disabled = !run.active;
-  // Chạy tiếp continues a Claude (Flow) run, so it is only offered when Tạo ảnh = Claude (Flow); with Codex, Bắt đầu already continues (finished links leave the queue).
-  if (ui.btnResume) { ui.btnResume.disabled = busy || !ui.resumeRun || ui.btnRun.disabled || !isFlow(cfg.image); if (ui.btnResume._t0 === undefined) ui.btnResume._t0 = ui.btnResume.title || ""; ui.btnResume.title = busy ? (runBusy ? RUN_WHY : MODAL_WHY) : ui.btnResume._t0; }
+  // Chạy tiếp: for a Flow run only when Tạo ảnh is a Flow engine; for a stopped / failed / interrupted Codex or Muse run (kind queue) always: it starts the run again on the unfinished links.
+  if (ui.btnResume) { ui.btnResume.disabled = busy || !ui.resumeRun || ui.btnRun.disabled || (ui.resumeKind !== "queue" && !isFlow(cfg.image)); if (ui.btnResume._t0 === undefined) ui.btnResume._t0 = ui.btnResume.title || ""; ui.btnResume.title = busy ? (runBusy ? RUN_WHY : MODAL_WHY) : ui.btnResume._t0; }
   ui.flow.style.pointerEvents = modal ? "none" : "";
   ui.refreshProjectButtons?.();
 }
@@ -1584,7 +1583,7 @@ function updateModelLine() {
     ["Image generation", `${imageName} · ${detail(imageAI)}` + (run.active && run.modelInUse ? ` · running: ${run.modelInUse}` : "")],
     ["Review writing", `${TEXT_NAMES[reviewAI] || reviewAI} · ${detail(reviewAI)}`],
     ["Browser", usesFlow(image) ? (mc.browserEngine === "devtools" ? "Chrome DevTools · " + (mc.devtoolsConnect === "auto" ? "Chrome already open" : "Session's own Chrome") : "Playwright · everyday Chrome (extension)") : "Not used"],
-    ["Threads", String(image === "muse" ? Math.min(cfg.threads, 2) : cfg.threads)]
+    ["Threads", String(cfg.threads)]
   ];
   const warn = usesFlow(image) && !flowExtensionMode() && flowLogin.state === "logged_out" ? "⚠ not logged in to Flow (open Settings)" : "";
   if (warn) rows.push(["Warning", warn]);
@@ -1728,12 +1727,15 @@ async function startAgent() {
 async function refreshResumable() {
   const r = await fetch("/api/agent/resumable").then((x) => x.json()).catch(() => null);
   ui.resumeRun = r?.resumable ? r.run : "";
-  if (ui.btnResume) ui.btnResume.title = ui.resumeRun ? `Resume run ${r.run}: ${r.left}/${r.items} images left, ${r.left_reviews || 0} reviews, ${r.left_finish || 0} unfinished items (keeps the chosen descriptions and text).` : "No unfinished run to resume.";
+  ui.resumeKind = r?.resumable ? r.kind || "flow" : "";
+  if (ui.btnResume && ui.resumeKind === "queue") ui.btnResume.title = `Resume: ${r.left} link(s) unfinished (${r.status}); finished images and reviews are kept and are not redone.`;
+  else if (ui.btnResume) ui.btnResume.title = ui.resumeRun ? `Resume run ${r.run}: ${r.left}/${r.items} images left, ${r.left_reviews || 0} reviews, ${r.left_finish || 0} unfinished items (keeps the chosen descriptions and text).` : "No unfinished run to resume.";
   updateActionAvailability();
 }
 async function resumeRun() {
   if (!ui.resumeRun) return;
-  if (!isFlow(cfg.image)) return appendLog("Resume only works when Image generation = Claude (Flow), Antigravity or Antigravity (Flow) (set in Settings). With Codex, click Start: finished links leave the queue by themselves.");
+  if (ui.resumeKind === "queue") { ui.resumeRun = ""; return startBatch(); } // Codex / Muse: the queue holds exactly the unfinished links, saved images and reviews are reused
+  if (!isFlow(cfg.image)) return appendLog("Resume of this run needs Image generation = Claude (Flow), Antigravity or Antigravity (Flow) (set in Settings).");
   if (!(await flowPreflight())) return;
   clearLogs();
   const r = await fetch("/api/agent/run", { method: "POST", body: JSON.stringify({ run: ui.resumeRun }) });
@@ -1829,6 +1831,13 @@ async function finish(r) {
     appendLog("Some products did not finish. Click Start to retry the remaining links, or Review & export with the finished images.");
   }
   await updateReviewButton();
+  refreshResumable();
+  if (r.stopped || r.exitCode !== 0 || run.failure) {
+    // Links that did not finish stay in the queue: show them as such, so nothing looks lost.
+    for (const row of state.rows) if (row.url.trim()) row.stage = { text: "◑ Stopped → Queued (Resume continues here)", color: "var(--amber-700)" };
+    renderRows();
+    appendLog(`${run.done} finished (saved in Review & export), ${state.rows.length} still queued. Click Resume: finished images and reviews are not redone.`);
+  }
   // Another AI was chosen and some links failed: Codex is the steady one, but only on the user's yes, and only for
   // this retry (the choices shown go back to theirs next time).
   const others = [run.text !== "codex" && TEXT_NAMES[run.text], run.image !== "codex" && run.image !== "none" && IMAGE_NAMES[run.image]].filter(Boolean);

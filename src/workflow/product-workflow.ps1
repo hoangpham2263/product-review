@@ -3,7 +3,9 @@ function Invoke-ProductItem($Item, [string]$ItemId) {
     $script:Config.ActiveProductUrl = $Item.Url
     $script:Config.ActiveScene = if ($Item.PSObject.Properties['Scene']) { $Item.Scene } else { $null }
     $cached=Read-DeliveryCache $Item
-    if($cached){
+    # A stopped run keeps finished work: a saved image without its review ('stage' = image) resumes at the review step.
+    $imageSaved=[bool]($cached -and $cached.row.PSObject.Properties['stage'])
+    if($cached -and -not $imageSaved){
         Write-Host '  [RESULT-RESUME] Reusing saved image and review; no AI generation.' -ForegroundColor Cyan
         $row=Restore-DeliveryCache $cached $ItemId
         Save-DeliveryCache $Item $ItemId $row
@@ -13,11 +15,19 @@ function Invoke-ProductItem($Item, [string]$ItemId) {
     $download = $product.Reference
     if ($script:Config.ReviewOnly) { return Invoke-ReviewOnlyItem $Item $ItemId $product }
     try {
-        $reviewPhoto = Get-ReviewPhoto $ItemId $product.Context
-        $request = New-ProductImageRequest $product.Reference $ItemId $product.Context $reviewPhoto
-        $bundle = Save-ProductReferenceBundle $Item $ItemId $product.Context $request
-        $product.Reference = $bundle.ProductPath
-        Complete-ProductImage $request $product.Context $ItemId | Out-Null
+        if ($imageSaved) {
+            Write-Host '  [IMAGE-RESUME] Reusing the saved image; only the review is written.' -ForegroundColor Cyan
+            $saved = Restore-DeliveryCache $cached $ItemId
+            $request = [pscustomobject]@{ Output = $saved.photo_path }
+        } else {
+            $reviewPhoto = Get-ReviewPhoto $ItemId $product.Context
+            $request = New-ProductImageRequest $product.Reference $ItemId $product.Context $reviewPhoto
+            $bundle = Save-ProductReferenceBundle $Item $ItemId $product.Context $request
+            $product.Reference = $bundle.ProductPath
+            Complete-ProductImage $request $product.Context $ItemId | Out-Null
+            # Save the image right away: a stop during the review keeps it.
+            Save-DeliveryCache $Item $ItemId ([pscustomobject][ordered]@{ product_handle = $Item.Handle; body = ''; stage = 'image'; photo_url = ''; photo_path = ($request.Output -replace '\\', '/') })
+        }
     } finally {
         # The downloaded original is archived as refs/<item>/NN-product; drop the loose copy.
         if ((Split-Path $download -Parent) -eq $script:Batch.Refs -and (Test-Path -LiteralPath $download)) { Remove-Item -LiteralPath $download -Force }

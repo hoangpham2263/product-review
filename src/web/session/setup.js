@@ -33,11 +33,11 @@
   };
   const group = (parent, title) => parent.append(el("h3", "sub-title", title));
   const select = (cls) => el("select", "select " + cls);
-  const number = (cls, min, max, label) => { const i = el("input", "input num " + cls); Object.assign(i, { type: "number", min, max, step: 1 }); i.setAttribute("aria-label", label); return i; };
+  const number = (cls, min, max, label) => { const i = el("input", "input num " + cls); Object.assign(i, { type: "number", min, step: 1 }); if (max != null) i.max = max; i.setAttribute("aria-label", label); return i; };
   const mini = (text, input) => { const l = el("label", "mini"); l.append(el("span", "", text), input); return l; };
   const button = (text, cls = "") => { const b = el("button", "btn " + cls, text); b.type = "button"; b.dataset.variant = "outline"; return b; };
   const fill = (sel, values, labels, value) => { sel.replaceChildren(...values.map((v, i) => Object.assign(el("option", "", labels[i]), { value: v }))); sel.value = values.includes(value) ? value : ""; };
-  const clamp = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  const clamp = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, hi == null ? n : Math.min(hi, n)) : d; };
   window.SetupKit = { $, el, post, row, group, button, fill };
 
   const rowsBrowser = $("#rows-browser"), rowsAi = $("#rows-ai"), rowsRun = $("#rows-run");
@@ -203,17 +203,17 @@
   amodel.onchange = aeffort.onchange = async () => rAgy.result(await saveRs({ agyModel: amodel.value, agyEffort: aeffort.value }));
 
   // ===== 3. Chạy =====
-  const rvThreads = number("rv-threads", 1, 4, "Threads"), projThreads = number("proj-threads", 1, 4, "Project threads");
+  const rvThreads = number("rv-threads", 1, undefined, "Threads"), projThreads = number("proj-threads", 1, undefined, "Project threads");
   const qCount = number("q-count", 1, 200, "Products added to the queue"), qScenes = number("q-scenes", 1, 4, "Context photos per product (queue)");
   const pCount = number("p-count", 0, 500, "Products to prepare ahead"), pScenes = number("p-scenes", 1, 4, "Context photos per product (prepare ahead)");
-  const rThreads = row("Threads", "Links processed at the same time when you click Start (1-4). Unset: Codex 2, agent 1.", rvThreads);
-  const rProjThreads = row("Project threads", "Runs at the same time for Add to queue and Prepare ahead, and tabs for Scan for updates and Update review counts (1-4).", projThreads);
+  const rThreads = row("Threads", "Links processed at the same time when you click Start (1 or more, no upper limit; Google Flow and browser-driven engines always run one at a time). Unset: Codex 2, agent 1.", rvThreads);
+  const rProjThreads = row("Project threads", "Runs at the same time for Add to queue and Prepare ahead, and tabs for Scan for updates and Update review counts (1 or more, no upper limit).", projThreads);
   const rQ = row("Add to queue", "Defaults prefilled in the Project card: number of products (1-200, fewest reviews first) and context photos per product (1-4).", mini("Products", qCount), mini("Context photos", qScenes));
   const rP = row("Prepare ahead", "Defaults prefilled in the Project card: number of products (0 = all remaining, fewest reviews first) and context photos (1-4, 4 recommended).", mini("Products", pCount), mini("Context photos", pScenes));
   rowsRun.append(rThreads, rProjThreads, rQ, rP);
   const saveNum = (r, input, key, lo, hi, d) => () => { const n = clamp(input.value, lo, hi, d); input.value = n; rs[key] = n; saveRs({ [key]: n }).then((x) => r.result(x)); };
-  rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, 4, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
-  projThreads.onchange = saveNum(rProjThreads, projThreads, "projectThreads", 1, 4, 1);
+  rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, undefined, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
+  projThreads.onchange = saveNum(rProjThreads, projThreads, "projectThreads", 1, undefined, 1);
   qCount.onchange = saveNum(rQ, qCount, "queueCount", 1, 200, 10); qScenes.onchange = saveNum(rQ, qScenes, "queueScenes", 1, 4, 2);
   pCount.onchange = saveNum(rP, pCount, "prepCount", 0, 500, 50); pScenes.onchange = saveNum(rP, pScenes, "prepScenes", 1, 4, 4);
 

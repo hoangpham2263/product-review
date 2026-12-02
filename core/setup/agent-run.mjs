@@ -267,12 +267,12 @@ export const isAgyModel = (v) => typeof v === "string" && AGY_MODEL_RE.test(v);
 // queue / prep / index runs have their own key. A window saved before these keys existed keeps working: a missing key falls back to the old agentBackend.
 // Codex cannot run these: the runner only starts the Claude or the Antigravity CLI.
 export const AGENT_TASK_KEY = { flow: "agentBackend", scan: "scanAgent", reviews: "reviewsAgent", queue: "queueAgent", prep: "queueAgent", index: "queueAgent" };
-// Luồng (run-settings.json threads, 1-4, default 1 here): how many pictures an Antigravity image run makes at once (Claude (Flow) ignores it: Flow pacing).
+// Luồng (run-settings.json threads, 1 or more, default 1 here): how many pictures an Antigravity image run makes at once (Claude (Flow) ignores it: Flow pacing).
 export function readThreads(workspaceDir, seedDir = "") {
   try {
     const f = (d) => join(d, "config", "run-settings.json");
     const n = Number(readSeededJson(f(workspaceDir), seedDir ? f(seedDir) : "", {}).threads);
-    return Number.isInteger(n) && n >= 1 && n <= 4 ? n : 1;
+    return Number.isInteger(n) && n >= 1 ? n : 1;
   } catch { return 1; }
 }
 export function readAgentSettings(workspaceDir, seedDir = "", mode = "flow") {

@@ -7,7 +7,7 @@ param(
     [string]$OutDir = (Join-Path $(if ($env:PR_WORKSPACE) { $env:PR_WORKSPACE } else { Join-Path (Split-Path $PSScriptRoot -Parent) 'workspace' }) 'output'),
     # Ignored: one attached review photo per image. Kept so older callers still start.
     [Alias('ReferencePhotosPerImage')][int]$PhotosPerImage = 1,
-    [ValidateRange(1, 4)][int]$ThrottleLimit = 2,
+    [ValidateRange(1, [int]::MaxValue)][int]$ThrottleLimit = 2,
     [string]$Model = '',
     [string]$ReferenceMapFile = '',
     [switch]$LocalOnly,
@@ -46,8 +46,7 @@ if($script:Config.ResultsRequired){
     catch{Write-Warning ("Failed; "+$_.Exception.Message);throw}
 }
 $script:Config.ImageBackend = $ImageBackend
-# Muse (experimental): the shared quota allows 2 pictures at a time at most.
-if ($ImageBackend -eq 'muse' -and $ThrottleLimit -gt 2) { $ThrottleLimit = 2 }
+# Codex and Muse both follow -ThrottleLimit (Threads): no upper limit.
 $script:Config.TextBackend = $TextBackend
 if($ReferenceMapFile){$script:Config.ManualReferences=Read-ManualReferenceMap $ReferenceMapFile}
 # What each step runs on; the Codex model only matters where Codex is used.

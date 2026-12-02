@@ -55,7 +55,7 @@ const light = {
 };
 // A 409 for the light runner: when the image job's workers hold it, say so.
 const lightBusyText = (base) => (jobActive() ? "A multi-phase image run is using light workers (context / review): wait for the workers to finish, then run." : base);
-const clampThreads = (v, fallback = 1) => { const n = Math.round(Number(v)); return Number.isInteger(n) ? Math.min(4, Math.max(1, n)) : fallback; };
+const clampThreads = (v, fallback = 1) => { const n = Math.round(Number(v)); return Number.isInteger(n) ? Math.max(1, n) : fallback; };
 const savedThreads = () => { try { return clampThreads(readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}).threads, 1); } catch { return 1; } };
 // ----- Image + review run in PHASES when Luồng N > 1 -----
 // Everything that needs no browser runs N at a time; the browser step stays what it is:
@@ -474,6 +474,18 @@ async function receive(line) {
   if (event.Kind === "Output") run.resultFolder = event.Path;
   run.events.push(event);
 }
+// Codex / Muse run state on disk (survives a crash or app restart): running -> done | stopped | failed. A "running" marker found with no live run = interrupted.
+// Finished links already left urls.txt and finished images/reviews are in delivery-pending, so Start (Resume) continues with the unfinished ones only.
+const runStateFile = () => join(workspace, "config", "run-state.json");
+function setRunState(state, extra = {}) { try { mkdirSync(dirname(runStateFile()), { recursive: true }); writeFileSync(runStateFile(), JSON.stringify({ state, at: new Date().toISOString(), ...extra })); } catch { /* best effort */ } }
+function queueResumable() {
+  if (run.proc || agent.isActive()) return null;
+  let st = null; try { st = JSON.parse(readFileSync(runStateFile(), "utf8")); } catch { return null; }
+  if (!st || !["running", "stopped", "failed"].includes(st.state)) return null;
+  const left = textLines(join(workspace, "urls.txt")).filter((x) => /^https?:[/][/]/i.test(x)).length;
+  if (!left) return null;
+  return { resumable: true, kind: "queue", run: "queue", items: left, left, left_reviews: 0, left_finish: 0, status: st.state === "running" ? "interrupted" : st.state, updated: st.at };
+}
 async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
   if (run.proc || agent.isActive()) throw new Error("Running.");
   await mkdir(logs, { recursive: true });
@@ -482,8 +494,8 @@ async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
     logFile: join(logs, `image-batch-mac-${stamp}.log`), errFile: join(logs, `image-batch-mac-${stamp}.err.log`) });
   // the links this run starts with (the batch reads the same queue): locked in the window until it writes its own urls.input.txt
   run.links = textLines(join(workspace, "urls.txt"));
-  // Muse (experimental) shares its quota with video: 2 pictures at a time at most.
-  const args = ["-ThrottleLimit", String(backend === "muse" ? Math.min(threads, 2) : threads)];
+  // Codex and Muse follow Threads exactly (no upper limit); only browser-driven engines (Flow) stay single.
+  const args = ["-ThrottleLimit", String(Math.max(1, Math.round(Number(threads)) || 1))];
   if (backend === "muse") { if (!museKeyFound()) throw new Error("Muse key not found (workspace/secrets/muse-router.json)."); args.push("-ImageBackend", "muse"); }
   // Tạo ảnh: Codex only here (Claude (Flow) runs through /api/agent/*).
   // Viết review: Codex, the Antigravity CLI or the Claude CLI, for every text step.
@@ -492,7 +504,7 @@ async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
   if (existsSync(map)) args.push("-ReferenceMapFile", map);
   // Own process group (macOS), so Dừng stops codex and every other child too.
   const proc = spawn(PWSH, psFile(join(root, "src", "run-images.ps1"), args), { cwd: root, env: toolEnv, detached: process.platform !== "win32", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-  run.proc = proc; run.startedAt = Date.now();
+  run.proc = proc; run.startedAt = Date.now(); setRunState("running", { backend, text });
   let chain = Promise.resolve();
   for (const [stream, file] of [[proc.stdout, run.logFile], [proc.stderr, run.errFile]]) {
     createInterface({ input: stream }).on("line", (line) => {
@@ -513,6 +525,7 @@ async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
       }
       run.proc = null;
       run.done = true;
+      setRunState(run.stopped ? "stopped" : code === 0 ? "done" : "failed", { backend, text });
     });
   });
 }
@@ -970,7 +983,7 @@ async function handle(req, res) {
       for (const k of ["scanAgent", "reviewsAgent", "queueAgent"]) if (!AGENT_BACKENDS.includes(s2[k])) s2[k] = s2.agentBackend; // older windows: the old single agent
       if (s2.agyModel && !isAgyModel(s2.agyModel)) delete s2.agyModel;
       if (s2.agyImages !== "flow") s2.agyImages = "self";
-      s2.threadsSaved = Number.isInteger(s2.threads) && s2.threads >= 1 && s2.threads <= 4;
+      s2.threadsSaved = Number.isInteger(s2.threads) && s2.threads >= 1;
       if (!s2.threadsSaved) s2.threads = 1;
       s2.codexThreads = s2.threadsSaved ? s2.threads : 2; // the Codex run always started 2 links at once until the person chose otherwise
       if (s2.agyEffort) { const e = agyEffortOf(s2.agyEffort); if (e) s2.agyEffort = e; else delete s2.agyEffort; } // the old "max" reads as xhigh
@@ -990,7 +1003,7 @@ async function handle(req, res) {
       readSeededJson(file, seedFile, {}); // make sure the seeded copy exists before the update
       let engineChanged = false;
       const saved = updateJsonLocked(file, (cur) => {
-        if (Number.isInteger(given.threads) && given.threads >= 1 && given.threads <= 4) cur.threads = given.threads;
+        if (Number.isInteger(given.threads) && given.threads >= 1) cur.threads = given.threads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend)) cur.textBackend = given.textBackend;
         if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi)) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
         if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
@@ -1006,7 +1019,7 @@ async function handle(req, res) {
         if (typeof given.flowAccount === "string") { const v = given.flowAccount.trim(); if (!v) delete cur.flowAccount; else if (v.length <= 120 && /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(v)) cur.flowAccount = v; }
         // the two separate pairs of the Dự án popup: Thêm vào hàng chờ (count 1-200, scenes 1-4) and Chuẩn bị trước (count 0-500, 0 = all; scenes 1-4)
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
-        for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["projectThreads", 1, 4], ["scanThreads", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
+        for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["projectThreads", 1, Infinity], ["scanThreads", 1, Infinity], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
         // what the person picked in the Dự án / Quét web popups, per window: the project, its category, the scan link / max / project
         if (typeof given.lastProject === "string" && (given.lastProject === "" || /^[a-z0-9][a-z0-9-]{1,60}$/.test(given.lastProject))) cur.lastProject = given.lastProject;
         if (typeof given.lastCategory === "string" && given.lastCategory.length <= 120) cur.lastCategory = given.lastCategory.replace(/[\r\n]+/g, " ");
@@ -1051,7 +1064,7 @@ async function handle(req, res) {
   // items without an image. Starting with its run id continues it: prepare keeps its items, and the steps skip what is already done.
   if (path === "/api/agent/resumable" && req.method === "GET") {
     const st = agent.status(), id = String(st.run_id || "");
-    const none = () => send(res, 200, { resumable: false });
+    const none = () => send(res, 200, queueResumable() || { resumable: false });
     if (st.active || (st.mode && st.mode !== "flow") || !/^agent-[0-9a-z-]+$/i.test(id)) return none();
     const dir = join(workspace, "output", id);
     let items = [];

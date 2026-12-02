@@ -1,6 +1,7 @@
 ﻿# Keep finished images/review text until every scene of a URL is delivered.
 function Get-DeliveryKey($Item) {
     $parts=@($Item.Url)
+    if($script:Config.ReviewOnly){$parts+=@('review-only')}
     $entry=@($script:Config.ManualReferences.entries|Where-Object product_url -eq $Item.Url)
     $product=if($Item.PSObject.Properties['Product']){$Item.Product}elseif($entry.Count){@(Get-ManualProducts $entry[0]|Where-Object file)|Select-Object -First 1}
     if($product -and $product.file){
@@ -16,7 +17,7 @@ function Get-DeliveryKey($Item) {
 }
 
 function Read-DeliveryCache($Item) {
-    if(-not $script:Config.DeliveryRoot -or (-not $script:Config.Results -and -not $script:Config.ResultsRequired)){return}
+    if(-not $script:Config.DeliveryRoot){return}
     $key=Get-DeliveryKey $Item
     $path=Join-Path $script:Config.DeliveryRoot "$key.json"
     if(-not (Test-Path -LiteralPath $path)){return}
@@ -44,11 +45,13 @@ function Restore-DeliveryCache($Saved,[string]$ItemId) {
     $manifest.item_id=$ItemId;$manifest.output="../../images/$ItemId.png"
     Write-FeedbackJson (Join-Path $folder 'manifest.json') $manifest
     $Saved.row.photo_path=$image -replace '\\','/'
+    # A local run keeps the image path as its link: point it at the restored copy, not the stopped batch.
+    if(([string]$Saved.row.photo_url) -notmatch '^https://'){$Saved.row.photo_url=$Saved.row.photo_path}
     return $Saved.row
 }
 
 function Save-DeliveryCache($Item,[string]$ItemId,$Row) {
-    if(-not $script:Config.DeliveryRoot -or (-not $script:Config.Results -and -not $script:Config.ResultsRequired)){return}
+    if(-not $script:Config.DeliveryRoot){return}
     $key=Get-DeliveryKey $Item
     $Row|Add-Member NoteProperty delivery_key $key -Force
     New-Item -ItemType Directory -Path $script:Config.DeliveryRoot -Force|Out-Null
