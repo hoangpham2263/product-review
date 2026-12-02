@@ -37,6 +37,8 @@ function Invoke-MuseImage([string]$Prompt, [string[]]$Images, [string]$Output, [
 function Invoke-MuseText([string]$Prompt, [string]$ResultFile, [int]$TimeoutSec = 300) {
     if (-not (Test-MuseKey)) { throw 'AI failed. Muse key not found (workspace/secrets/muse-router.json). [CAUSE:AUTH]' }
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'AI failed. Node.js is not installed. [CAUSE:UNSUPPORTED]' }
+    # The one Muse-only addition: the standard prompt names the attached photo, which this chat model cannot receive.
+    $Prompt += "`n`nNo photo is attached to this request: write only from the product details and the style sample above, and do not mention or describe an image."
     $promptFile = "$ResultFile.muse-prompt.txt"
     [IO.File]::WriteAllText($promptFile, $Prompt, [Text.UTF8Encoding]::new($false))
     try {
