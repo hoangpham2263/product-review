@@ -203,19 +203,13 @@
   amodel.onchange = aeffort.onchange = async () => rAgy.result(await saveRs({ agyModel: amodel.value, agyEffort: aeffort.value }));
 
   // ===== 3. Chạy =====
-  const rvThreads = number("rv-threads", 1, undefined, "Threads"), projThreads = number("proj-threads", 1, undefined, "Project threads");
-  const qCount = number("q-count", 1, 200, "Products added to the queue"), qScenes = number("q-scenes", 1, 4, "Context photos per product (queue)");
-  const pCount = number("p-count", 0, 500, "Products to prepare ahead"), pScenes = number("p-scenes", 1, 4, "Context photos per product (prepare ahead)");
+  // One place per setting: Start's Threads lives here; numbers chosen per run (Threads, Add to queue, Prepare ahead) live ONLY in the Project card of the main window.
+  const rvThreads = number("rv-threads", 1, undefined, "Threads");
   const rThreads = row("Threads", "Links processed at the same time when you click Start (1 or more, no upper limit; Google Flow and browser-driven engines always run one at a time). Unset: Codex 2, agent 1.", rvThreads);
-  const rProjThreads = row("Project threads", "Runs at the same time for Add to queue and Prepare ahead, and tabs for Scan for updates and Update review counts (1 or more, no upper limit).", projThreads);
-  const rQ = row("Add to queue", "Defaults prefilled in the Project card: number of products (1-200, fewest reviews first) and context photos per product (1-4).", mini("Products", qCount), mini("Context photos", qScenes));
-  const rP = row("Prepare ahead", "Defaults prefilled in the Project card: number of products (0 = all remaining, fewest reviews first) and context photos (1-4, 4 recommended).", mini("Products", pCount), mini("Context photos", pScenes));
-  rowsRun.append(rThreads, rProjThreads, rQ, rP);
-  const saveNum = (r, input, key, lo, hi, d) => () => { const n = clamp(input.value, lo, hi, d); input.value = n; rs[key] = n; saveRs({ [key]: n }).then((x) => r.result(x)); };
+  const perRun = Object.assign(el("a", "", "Open the Project card"), { href: (window.PR ? PR.url("/") : "/"), target: "_top" });
+  const rPerRun = row("Per-run numbers", "Threads, products and context photos for Add to queue, Prepare ahead and Scan for updates are set in the Project card of the main window, where they are used.", perRun);
+  rowsRun.append(rThreads, rPerRun);
   rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, undefined, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
-  projThreads.onchange = saveNum(rProjThreads, projThreads, "projectThreads", 1, undefined, 1);
-  qCount.onchange = saveNum(rQ, qCount, "queueCount", 1, 200, 10); qScenes.onchange = saveNum(rQ, qScenes, "queueScenes", 1, 4, 2);
-  pCount.onchange = saveNum(rP, pCount, "prepCount", 0, 500, 50); pScenes.onchange = saveNum(rP, pScenes, "prepScenes", 1, 4, 4);
 
   // ===== load =====
   const loadRun = async () => {
@@ -232,7 +226,6 @@
     rvImage.title = r.museKey ? "" : "Muse (experimental): key missing, add workspace/secrets/muse-router.json to enable it";
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
-    projThreads.value = r.projectThreads || r.threads || 1; qCount.value = r.queueCount || 10; qScenes.value = r.queueScenes || 2; pCount.value = r.prepCount ?? 50; pScenes.value = r.prepScenes || 4;
     cgroups = r.claudeModelGroups || []; fillClaude(r.claudeModel || DEFAULT_CM);
     fill(ceffort, CE, CE.map(effLabel), r.claudeEffort || "");
     fillAgy(r.agyModelGroups || [], r.agyModel || "");
