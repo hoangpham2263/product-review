@@ -374,6 +374,30 @@ table.table .warn { color: var(--amber-700); }
 .topbar .controls { align-items: center; }
 .topbar .crumbs { display: flex; align-items: center; }
 .topbar .hc.run-chip { height: var(--ctl-h); min-height: var(--ctl-h); padding-block: 0; }
+@media (min-width: 26.01rem) { .topbar .hc.run-chip { max-width: none; flex: none; } .topbar .hc.run-chip .run-chip-t { overflow: visible; text-overflow: clip; display: inline-flex; align-items: center; gap: 0.5rem; } }
+.run-dots { display: inline-flex; gap: 3px; }
+.run-dots i { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--emerald-500); }
+/* Session list panel under the run chip: every session, status, phase, progress, Open / Stop. Rows are updated in place. */
+.runpanel { position: fixed; z-index: 35; top: calc(var(--bar-h) + 0.25rem); right: var(--page-px, 1rem); width: min(26rem, calc(100vw - 2 * var(--page-px, 1rem))); max-height: calc(100dvh - var(--bar-h) - 1.5rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); }
+.runpanel[hidden] { display: none; }
+.rp-row { display: grid; gap: 0.5rem; padding: 0.75rem; font-size: var(--fs); }
+.rp-row + .rp-row { border-top: 1px solid var(--border); }
+.rp-row.on { background: var(--accent); }
+.rp-head { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.rp-name { flex: 1; min-width: 0; }
+.rp-state { flex: none; color: var(--muted-foreground); }
+.rp-phase { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rp-meta { color: var(--muted-foreground); font-size: var(--fs-small, 0.8125rem); }
+.rp-err { color: var(--destructive); overflow-wrap: anywhere; }
+.rp-acts { display: flex; gap: 0.5rem; }
+.rp-row [hidden] { display: none; }
+.rp-stop { color: var(--destructive); }
+/* Sidebar row: name with a thin progress bar and n/m under it while its session runs */
+.nav-body { display: grid; flex: 1; min-width: 0; gap: 0.25rem; }
+.nav-prog { display: flex; align-items: center; gap: 0.5rem; }
+.nav-prog[hidden] { display: none; }
+.nav-prog .progress { flex: 1; height: 0.25rem; }
+.nav-prog-t { flex: none; min-width: 2.25rem; text-align: right; font-size: 0.6875rem; opacity: 0.8; font-weight: 400; }
 @media (min-width: 64rem) { .hp-sidebar nav { margin-top: 1.25rem; } }
 .snav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding: 0 1rem; border-bottom: 1px solid var(--border); background: var(--background); }
 .snav-tabs { display: flex; gap: 1.25rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }

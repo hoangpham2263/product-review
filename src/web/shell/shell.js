@@ -33,7 +33,7 @@ $("#root").innerHTML = `
       <button class="hc desk-only" id="collapse" type="button" aria-label="Collapse menu" title="Collapse menu">${icon("panelLeftClose")}</button>
       <nav class="crumbs" id="crumbs" aria-label="Location"></nav>
       <div class="controls">
-        <button class="hc run-chip" id="runind" type="button" hidden><span class="run-dot" aria-hidden="true"></span><span class="run-chip-t"></span></button>
+        <button class="hc run-chip" id="runind" type="button" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="runpanel"><span class="run-dot" aria-hidden="true"></span><span class="run-chip-t"></span></button>
         <button class="hc has-text" id="update" type="button" hidden>${icon("download")}<span class="lbl">Update</span></button>
         <button class="hc t-theme" id="theme" type="button" title="Theme: ${THEME_VI[theme]}" aria-label="Theme">${themeIcon()}</button>
         <div class="dropdown-menu" id="usermenu">
@@ -49,6 +49,7 @@ $("#root").innerHTML = `
       <nav class="snav-tabs" id="snavtabs" aria-label="Session pages"></nav>
       <div class="snav-end"><button class="hc has-text t-emerald" id="reload" type="button">${icon("refresh")}<span class="lbl">Reload</span></button></div>
     </div>
+    <div class="runpanel" id="runpanel" role="dialog" aria-label="Sessions" hidden><div class="runpanel-list" id="runlist"></div></div>
     <main class="stage" id="stage">
       <div class="stage-empty" id="empty" hidden>${emptyState("layers", "No session is open. Click Open project to start.")}</div>
       <div class="page stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
@@ -134,14 +135,15 @@ const describe = (t) => [t.status_line, `Session: ${t.session || "default"}`, t.
 function add(t) {
   const key = keyOf(t);
   const link = el("a", "nav-link"); link.href = "#"; link.setAttribute("role", "tab");
-  const ico = el("span", "nav-icon"), dot = el("span", "sdot"), name = el("span", "nav-text truncate"), x = el("span", "tab-x");
+  const ico = el("span", "nav-icon"), dot = el("span", "sdot"), name = el("span", "truncate"), body = el("span", "nav-text nav-body"), prog = el("span", "nav-prog"), pbar = el("span", "progress"), pfill = el("span"), ptxt = el("small", "nav-prog-t"), x = el("span", "tab-x");
+  pbar.append(pfill); prog.append(pbar, ptxt); prog.hidden = true; body.append(name, prog);
   x.innerHTML = icon("x"); x.title = "Close tab"; x.setAttribute("role", "button"); x.setAttribute("aria-label", "Close tab");
-  ico.append(dot); link.append(ico, name, x);
+  ico.append(dot); link.append(ico, body, x);
   link.onclick = (e) => { e.preventDefault(); if (x.contains(e.target)) closeTab(key); else select(key, true); };
   link.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(key); });
   const frame = el("iframe", "sframe"); const page0 = (t.session || "_default") === qs0.get("s") ? startPage : "";
   frame.dataset.src = t.path + (page0 ? page0 + (page0 === "setup" && startSec ? "?sec=" + startSec : "") : ""); // loaded when its tab is first shown (the browser allows few connections per host)
-  const entry = { link, dot, name, frame, row: t, missing: 0, page: page0, sec: page0 === "setup" ? startSec : "" };
+  const entry = { link, dot, name, prog, pbar, pfill, ptxt, frame, row: t, missing: 0, page: page0, sec: page0 === "setup" ? startSec : "" };
   // A session that is still starting or busy answers the proxy with a JSON error (502) instead of the page: that would stay a blank frame. Load again until the page's #client exists.
   let tries = 0;
   frame.addEventListener("load", () => {
@@ -164,24 +166,103 @@ async function probe(e) {
     const get = (p) => fetch(e.row.path + p, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const [a, l] = await Promise.all([get("api/agent/status"), get("api/light/status")]);
     const r = a && a.active ? a : l && l.active ? l : null;
-    e.job = r ? { kind: IND_KIND[r.mode] || "Running", prog: r.progress && r.progress.total > 0 ? `${r.progress.done}/${r.progress.total}` : "", t0: Date.now() - (r.elapsed_s || 0) * 1000 } : null;
+    const p = r && r.progress && r.progress.total > 0 ? r.progress : null;
+    e.job = r ? { kind: IND_KIND[r.mode] || "Running", mode: r.mode || "", light: r === l, prog: p ? `${p.done}/${p.total}` : "", done: p ? p.done : 0, total: p ? p.total : 0, nums: (r.progress && r.progress.nums) || null, label: (r.progress && r.progress.label) || "", eta: p && p.eta_min ? p.eta_min : 0, text: String(r.last_text || "").replace(/\s+/g, " ").trim(), err: String(r.error || ""), t0: Date.now() - (r.elapsed_s || 0) * 1000 } : null;
+    e.err = !r && a && a.status === "failed" ? String(a.error || a.last_text || "").replace(/\s+/g, " ").trim().slice(0, 160) : "";
   } finally { e.probing = false; }
-  paintInd(); if (tabs.get(current) === e) paintNav();
+  paintInd(); paintSide(e); if (tabs.get(current) === e) paintNav();
 }
+// The one-line phase of a running job: "Writing reviews 7/20", "Generating images 12/20", ...; the other run types use their own label's first part.
+function phaseOf(j) {
+  const n = j.nums;
+  if (j.mode === "flow" && n && n.n) {
+    if (n.ctx < n.n) return `Reading products ${n.ctx}/${n.n}`;
+    if (n.img < n.n) return `Generating images ${n.img}/${n.n}`;
+    if (n.rev < n.n) return `Writing reviews ${n.rev}/${n.n}`;
+    return `Finishing ${n.fin}/${n.n}`;
+  }
+  const first = j.label.split(" · ").filter((x) => !/^\d+:\d\d(:\d\d)?$/.test(x) && !/min left$/.test(x))[0] || "";
+  return first || j.text.slice(0, 80) || j.kind;
+}
+const STOP_URL = { flow: "api/agent/stop", scan: "api/scan/stop", reviews: "api/project/reviews/stop", queue: "api/project/queue/stop", prep: "api/project/prep/stop", index: "api/library/index/stop" };
+const pct = (j) => (j.total > 0 ? Math.max(0, Math.min(100, Math.round((100 * j.done) / j.total))) : 0);
+const setT = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+// Sidebar: a running session shows a thin bar and n/m under its name; an idle one shows nothing extra.
+function paintSide(e) {
+  const j = e.job; e.prog.hidden = !j;
+  if (!j) return;
+  e.pbar.classList.toggle("marquee", !(j.total > 0));
+  e.pfill.style.width = j.total > 0 ? pct(j) + "%" : "";
+  setT(e.ptxt, j.total > 0 ? j.prog : "");
+}
+// Topbar chip: short ("2 running" + one dot per session); the panel lists every session.
+const panel = $("#runpanel"), plist = $("#runlist"), chip = $("#runind");
 function paintInd() {
   const running = [...tabs].filter(([, e]) => e.job);
-  const b = $("#runind"); b.hidden = !running.length;
-  if (!running.length) return;
-  const line = (e) => [e.job.kind, e.row.project_name || e.row.session || "default", e.job.prog, mmss((Date.now() - e.job.t0) / 1000)].filter(Boolean).join(" · ");
-  const text = running.length === 1 ? line(running[0][1]) : `${running.length} sessions running · ` + running.map(([, e]) => e.row.label.replace(/\.[a-z]{2,}$/i, "")).join(", ");
-  const t = b.querySelector(".run-chip-t"); if (t.textContent !== text) { t.textContent = text;b.setAttribute("aria-label", text); }
-  b.title = running.map(([, e]) => `${e.row.label}: ${line(e)}`).join("\n") + "\n(Click to open the running session)";
+  chip.hidden = !running.length;
+  if (!running.length) { closePanel(); return; }
+  const one = running.length === 1 ? running[0][1].job : null;
+  const text = one ? `1 running${one.prog ? " · " + one.prog : ""}` : `${running.length} running`;
+  const t = chip.querySelector(".run-chip-t"), sig = text + "|" + running.map(([k]) => k).join(",");
+  if (t.dataset.sig !== sig) {
+    t.dataset.sig = sig; t.textContent = text;
+    const dots = el("span", "run-dots"); dots.setAttribute("aria-hidden", "true");
+    if (running.length > 1) for (let i = 0; i < Math.min(running.length, 6); i++) dots.append(el("i"));
+    t.append(dots);
+    chip.setAttribute("aria-label", text + ". Show every session.");
+  }
+  chip.title = "Show every session";
+  for (const [, e] of tabs) paintSide(e);
+  paintPanel();
 }
-$("#runind").onclick = () => {
-  const keys = [...tabs].filter(([, e]) => e.job).map(([k]) => k); if (!keys.length) return;
-  const key = keys[(keys.indexOf(current) + 1) % keys.length];
-  select(key, true); goPage("");
-};
+function rowOf(k, e) {
+  if (e.pr) return e.pr;
+  const r = el("div", "rp-row"), head = el("div", "rp-head"), dot = el("span", "sdot"), name = el("span", "rp-name truncate"), st = el("span", "rp-state");
+  head.append(dot, name, st);
+  const phase = el("div", "rp-phase"), bar = el("div", "progress"), fill = el("span"); bar.append(fill);
+  const meta = el("div", "rp-meta"), err = el("div", "rp-err"), acts = el("div", "rp-acts");
+  const open = btn("Open", "outline"), stop = btn("Stop", "outline"); stop.classList.add("rp-stop");
+  open.onclick = () => { closePanel(); show(k); goPage(""); };
+  stop.onclick = async () => {
+    const j = e.job; if (!j) return;
+    const a = await messageBox(`Stop the run in ${e.row.label}? Work already done is kept.`, "Stop run", ["Stop run", "Cancel"]);
+    if (a !== 0) return;
+    const res = await fetch(e.row.path + (STOP_URL[j.mode] || STOP_URL.flow), { method: "POST" }).catch(() => null);
+    if (!res || !res.ok) { const b = res ? await res.json().catch(() => ({})) : {}; messageBox(b.error || "Could not stop the run. Open the session and click Stop there.", "Stop run", ["OK"]); }
+    e.probeAt = 0; probe(e);
+  };
+  acts.append(open, stop); r.append(head, phase, bar, meta, err, acts);
+  e.pr = { r, dot, name, st, phase, bar, fill, meta, err, stop };
+  return e.pr;
+}
+// Updates the rows in place (text / width only), so an open panel keeps its scroll, focus and hover while the data refreshes.
+function paintPanel() {
+  if (panel.hidden) return;
+  const all = [...tabs];
+  all.forEach(([k, e], i) => {
+    const x = rowOf(k, e), j = e.job, st = e.row.state || "idle";
+    x.dot.className = "sdot " + (j ? "running" : e.err ? "error" : st);
+    setT(x.name, e.row.label);
+    setT(x.st, j ? "Running" : e.err || st === "error" ? "Error" : st === "done" ? "Done" : st === "stopped" ? "Stopped" : "Idle");
+    x.r.classList.toggle("on", k === current && view === "tabs");
+    x.bar.hidden = !j; x.meta.hidden = !j; x.stop.hidden = !j;
+    if (j) {
+      x.bar.classList.toggle("marquee", !(j.total > 0)); x.fill.style.width = j.total > 0 ? pct(j) + "%" : "";
+      setT(x.phase, phaseOf(j)); x.phase.title = j.label || j.text;
+      setT(x.meta, [j.kind, j.total > 0 ? `${j.done}/${j.total} (${pct(j)}%)` : "", j.eta ? `about ${j.eta} min left` : "", mmss((Date.now() - j.t0) / 1000)].filter(Boolean).join(" · "));
+    } else { setT(x.phase, e.row.status_line || ""); x.phase.title = ""; }
+    x.phase.hidden = !x.phase.textContent;
+    const msg = j ? j.err : e.err;
+    setT(x.err, msg ? "Error: " + msg.slice(0, 160) : ""); x.err.hidden = !msg;
+    if (plist.children[i] !== x.r) plist.insertBefore(x.r, plist.children[i] || null);
+  });
+  for (const r of [...plist.children]) if (!all.some(([, e]) => e.pr && e.pr.r === r)) r.remove();
+}
+function openPanel() { panel.hidden = false; chip.setAttribute("aria-expanded", "true"); paintPanel(); }
+function closePanel() { if (panel.hidden) return; panel.hidden = true; chip.setAttribute("aria-expanded", "false"); }
+chip.onclick = () => (panel.hidden ? openPanel() : closePanel());
+document.addEventListener("mousedown", (e) => { if (!panel.hidden && !panel.contains(e.target) && !chip.contains(e.target) && !stack.length) closePanel(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden && !stack.length) { closePanel(); chip.focus(); } });
 setInterval(() => { if ([...tabs.values()].some((e) => e.job)) paintInd(); }, 1000);
 function update(entry, t) {
   entry.row = t;
@@ -190,7 +271,7 @@ function update(entry, t) {
   entry.link.title = describe(t);
   entry.frame.title = t.label;
 }
-function remove(key) { const t = tabs.get(key); if (!t) return; t.link.remove(); t.frame.remove(); tabs.delete(key); if (hidden.delete(key)) saveHidden(); }
+function remove(key) { const t = tabs.get(key); if (!t) return; t.pr?.r.remove(); t.link.remove(); t.frame.remove(); tabs.delete(key); if (hidden.delete(key)) saveHidden(); }
 async function refresh() {
   let data;
   try { data = await (await fetch("/shell/api/tabs", { cache: "no-store" })).json(); } catch { return; } // keep the tabs as they are on a hiccup

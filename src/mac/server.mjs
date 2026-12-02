@@ -787,7 +787,8 @@ function resultOf(st) {
   else text = (level === "warn" ? "Partly done · " : "Done · ") + (body ? body + " · " : "") + dur;
   return { level, text, where: runWhere(st), name: FEATURE[st.mode] || st.mode, key: st.run_id + "|" + (st.updated || st.started || "") };
 }
-const withProgress = (st) => ({ ...st, progress: progressOf(st), where: st.active ? runWhere(st) : "" });
+// eta_min = the "about N min left" number inside the progress label (one calculation, eta() above): the shell's session panel shows it.
+const withProgress = (st) => { const progress = progressOf(st), m = progress && /about (\d+) min left/.exec(progress.label || ""); return { ...st, progress: progress && m ? { ...progress, eta_min: Number(m[1]) } : progress, where: st.active ? runWhere(st) : "" }; };
 // The shard files of a sharded run are removed when no light run is active any more (only the ones this server wrote).
 function cleanShardFiles() { if (!shardFiles.length || light.isActive()) return; for (const f of shardFiles.splice(0)) { try { rmSync(f, { force: true }); } catch {} } }
 
