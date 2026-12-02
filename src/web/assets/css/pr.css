@@ -185,6 +185,7 @@ textarea.lograw { width: 100%; resize: vertical; font-family: ui-monospace, Menl
 .rv-head { display: grid; gap: 0.125rem; min-width: 0; }
 .rv-title { overflow-wrap: anywhere; }
 .rv-meta { color: var(--muted-foreground); font-size: var(--fs-s); overflow-wrap: anywhere; }
+.rv-warn { color: var(--amber-700); font-size: var(--fs); line-height: 1.4; }
 .rv-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs); line-height: 1.5; user-select: text; }
 .rv-seg { display: flex; flex-wrap: wrap; width: 100%; }
 .rv-seg button { flex: 1 1 auto; }

@@ -208,12 +208,12 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
         }
         'reviewItems' {
             return @(Get-BatchReview ([string]$A.batch) | ForEach-Object {
-                    [pscustomobject]@{ id = $_.Id; handle = [string]$_.Row.product_handle; body = [string]$_.Row.body; image = $_.ImagePath; product = $_.ProductPath; scene = $_.ScenePath; decision = $_.Decision; review_only = [bool]$_.ReviewOnly }
+                    [pscustomobject]@{ id = $_.Id; handle = [string]$_.Row.product_handle; body = [string]$_.Row.body; image = $_.ImagePath; product = $_.ProductPath; scene = $_.ScenePath; decision = $_.Decision; review_only = [bool]$_.ReviewOnly; warning = $(if ($_.Row.PSObject.Properties['warning']) { [string]$_.Row.warning } else { '' }) }
                 })
         }
         'reviewItemsMany' {
             return @(foreach ($dir in @(@($A.batches) | ForEach-Object { [string]$_ })) {
-                    foreach ($i in @(Get-BatchReview $dir)) { [pscustomobject]@{ batch = $dir; run = (Split-Path $dir -Leaf); id = $i.Id; handle = [string]$i.Row.product_handle; body = [string]$i.Row.body; image = $i.ImagePath; product = $i.ProductPath; scene = $i.ScenePath; decision = $i.Decision; review_only = [bool]$i.ReviewOnly } }
+                    foreach ($i in @(Get-BatchReview $dir)) { [pscustomobject]@{ batch = $dir; run = (Split-Path $dir -Leaf); id = $i.Id; handle = [string]$i.Row.product_handle; body = [string]$i.Row.body; image = $i.ImagePath; product = $i.ProductPath; scene = $i.ScenePath; decision = $i.Decision; review_only = [bool]$i.ReviewOnly; warning = $(if ($i.Row.PSObject.Properties['warning']) { [string]$i.Row.warning } else { '' }) } }
                 })
         }
         'reviewExportAll' { return (Export-ReviewedCsvMany @(@($A.batches) | ForEach-Object { [string]$_ }) $workspace.Exports) }

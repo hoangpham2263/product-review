@@ -62,7 +62,7 @@
   const devOwn = () => isDev() && (rs.devtoolsConnect || "own") === "own";
   const ownChrome = () => devOwn() || (!isDev() && fb.mode === "own"); // the tool's own Chrome of this session (not the person's real Chrome)
   const curProfile = () => (isDev() || fb.mode === "own" ? null : fb.profiles.find((x) => x.folder === fb.profile) || null);
-  const imageValue = (r) => (r.imageBackend === "agent" ? (r.agentBackend === "antigravity" ? (r.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex");
+  const imageValue = (r) => (r.imageBackend === "muse" ? "muse" : r.imageBackend === "agent" ? (r.agentBackend === "antigravity" ? (r.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex");
   const flowUsed = () => { const v = imageValue(rs); return v === "agent" || v === "agent-agy-flow"; }; // the image choices that drive Google Flow in Chrome
   const engineMean = () => {
     const v = engineValue();
@@ -145,22 +145,22 @@
   group(rowsAi, "Which AI does each task"); rowsAi.append(rImage, rText, rScan, rReviews, rQueue);
   group(rowsAi, "Models and reasoning level"); rowsAi.append(rCodex, rClaude, rAgy);
   const acct = el("div"); acct.id = "acct"; rowsAi.append(acct); // Tài khoản AI and the install checks: setup-status.js
-  const IMAGE_MEAN = { codex: "Codex generates the images, no browser used.", agent: "Claude drives Google Flow in Chrome (per the Browser row above).", "agent-agy": "Antigravity generates images itself with a subagent: no Flow, no Chrome.", "agent-agy-flow": "Antigravity drives Google Flow in Chrome (per the Browser row above)." };
+  const IMAGE_MEAN = { codex: "Codex generates the images, no browser used.", agent: "Claude drives Google Flow in Chrome (per the Browser row above).", "agent-agy": "Antigravity generates images itself with a subagent: no Flow, no Chrome.", "agent-agy-flow": "Antigravity drives Google Flow in Chrome (per the Browser row above).", muse: "Muse Router makes small pictures (about 498 px wide, flagged as low resolution); the product can drift in colour, so check every picture. Max 2 at a time. No browser used." };
   const effortNames = { low: "Low · fewest tokens", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" };
   const effLabel = (e) => (e ? effortNames[e] : "Default reasoning level");
-  const aiOf = (v) => (v === "codex" ? "codex" : v === "agent" ? "claude" : "antigravity");
+  const aiOf = (v) => (v === "codex" || v === "muse" ? "codex" : v === "agent" ? "claude" : "antigravity");
   const refreshUses = () => {
     const img = imageValue(rs), used = { codex: [], claude: [], antigravity: [] };
-    used[aiOf(img)].push("Image generation");
+    if (img !== "muse") used[aiOf(img)].push("Image generation");
     const rv = rs.reviewAi || "auto"; used[rv === "auto" ? aiOf(img) : rv].push("Review writing");
     used[rs.scanAgent === "antigravity" ? "antigravity" : "claude"].push("Scan website"); used[rs.reviewsAgent === "antigravity" ? "antigravity" : "claude"].push("Update review counts"); used[rs.queueAgent === "antigravity" ? "antigravity" : "claude"].push("Queue and prepare ahead");
     for (const [r, k] of [[rCodex, "codex"], [rClaude, "claude"], [rAgy, "antigravity"]]) r.mean(used[k].length ? "Used for: " + used[k].join(", ") + "." : "No task uses this AI.");
   };
-  const imageChanged = () => { rImage.mean(IMAGE_MEAN[rvImage.value]); rText.mean(rvText.value === "auto" ? "Automatic: in an agent image run that agent writes the reviews, in a Codex run Codex writes them." : ""); refreshUses(); };
+  const imageChanged = () => { rImage.mean(IMAGE_MEAN[rvImage.value] + (rvImage.value === "muse" ? ` Muse key ${rs.museKey ? "found" : "missing"}.` : "")); rText.mean(rvText.value === "auto" ? "Automatic: in an agent image run that agent writes the reviews, in a Codex run Codex writes them." : ""); refreshUses(); };
   rvText.onchange = async () => { rText.result(await saveRs({ reviewAi: rvText.value })); rs.reviewAi = rvText.value; imageChanged(); };
   rvImage.onchange = async () => {
     // Claude (Flow) and Antigravity are the same agent run driven by a different agent (agentBackend); Codex leaves the agent as it is.
-    const v = rvImage.value, part = v === "codex" ? { imageBackend: "codex" } : { imageBackend: "agent", agentBackend: v === "agent" ? "claude" : "antigravity", agyImages: v === "agent-agy-flow" ? "flow" : "self" };
+    const v = rvImage.value, part = v === "codex" || v === "muse" ? { imageBackend: v } : { imageBackend: "agent", agentBackend: v === "agent" ? "claude" : "antigravity", agyImages: v === "agent-agy-flow" ? "flow" : "self" };
     rImage.result(await saveRs(part));
     Object.assign(rs, part);
     if (!rs.threadsSaved) rvThreads.value = v === "codex" ? 2 : 1; // Codex keeps its old default 2 until a value is saved
@@ -223,7 +223,11 @@
     if (!r) { rEngine.flash("Could not read this session's settings.", true); return; }
     rs = r;
     fill(rvText, ["auto", "codex", "antigravity", "claude"], ["Automatic (follows the image AI)", "Codex", "Antigravity CLI", "Claude"], r.reviewAi || "auto");
-    fill(rvImage, ["codex", "agent", "agent-agy", "agent-agy-flow"], ["Codex", "Claude (Flow)", "Antigravity", "Antigravity (Flow)"], imageValue(r));
+    fill(rvImage, ["codex", "agent", "agent-agy", "agent-agy-flow", "muse"], ["Codex", "Claude (Flow)", "Antigravity", "Antigravity (Flow)", "Muse (experimental)"], imageValue(r));
+    // Muse needs its key file (workspace/secrets/muse-router.json): without it the option is shown but cannot be chosen.
+    const museOpt = [...rvImage.options].find((o) => o.value === "muse");
+    if (museOpt) { museOpt.disabled = !r.museKey; museOpt.title = r.museKey ? "Muse key found" : "Muse key missing: put muse-router.json in workspace/secrets/"; }
+    rvImage.title = r.museKey ? "" : "Muse (experimental): key missing, add workspace/secrets/muse-router.json to enable it";
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
     projThreads.value = r.projectThreads || r.threads || 1; qCount.value = r.queueCount || 10; qScenes.value = r.queueScenes || 2; pCount.value = r.prepCount ?? 50; pScenes.value = r.prepScenes || 4;

@@ -115,10 +115,11 @@
       const media = el("div", "rv-media"); media.append(main); if (side.children.length) media.append(side);
       const head = el("div", "rv-head"); head.append(el("div", "rv-title", item.handle || item.id), Object.assign(el("div", "rv-meta", `#${n + 1} · ${item.id} · ${item.run.slice(11) || item.run}${item.review_only ? " · review without image" : ""}`), { title: item.id }));
       const text = el("p", "rv-text", item.body);
+      const warn = item.warning ? el("div", "rv-warn", "⚠ " + item.warning) : null; // e.g. Muse (experimental) low resolution: the picture still goes through A/S/D
       const seg = segmented(c, "card");
       c.paint = () => { seg.paint(); card.classList.toggle("ok", KEEP.includes(item.decision)); card.classList.toggle("bad", item.decision === "bad"); };
       card.addEventListener("focusin", () => { current = n; persist(); });
-      card.append(media, head, text, seg.nav);
+      card.append(media, head, ...(warn ? [warn] : []), text, seg.nav);
       c.paint();
       cards.push(c);
       return card;
@@ -211,7 +212,7 @@
           const item = c2.item, info = labels[item.run] || {}, site = info.site || info.short || item.run;
           at = c2; current = c2.n; c2.card.scrollIntoView({ block: "nearest" }); // the page behind follows
           return [dl([["Product", item.handle], ["ID", item.id], ["Run", [site, info.when].filter(Boolean).join(" · ")], ["Folder", item.run], ["Type", item.review_only ? "Review without image" : "Image + review"], ["Decision", STATE_TEXT[item.decision] || "Not decided yet"]]),
-            el("div", "pp-cap", "Review text"), el("p", "prm-text", item.body)];
+            ...(item.warning ? [el("div", "rv-warn", "⚠ " + item.warning)] : []), el("div", "pp-cap", "Review text"), el("p", "prm-text", item.body)];
         },
         // Trước / Sau sit with the decision, in one bar at the bottom: one place to click (the header keeps only the counter).
         actions: (c2) => {

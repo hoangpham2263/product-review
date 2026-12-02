@@ -462,6 +462,9 @@ function rpc(cmd, args = {}) {
   });
 }
 
+// Muse (experimental) image engine: the key is a gitignored file in the SHARED workspace; only its presence is ever reported.
+const museKeyFound = () => existsSync(join(sharedWs, "secrets", "muse-router.json"));
+
 // ----- Batch run (src/run-images.ps1) -----
 const run = { proc: null, events: [], index: 0, stopped: false, exitCode: null, resultFolder: "", logFile: "", errFile: "", done: false };
 async function receive(line) {
@@ -479,7 +482,9 @@ async function startRun({ threads = 1, backend = "codex", text = "codex" }) {
     logFile: join(logs, `image-batch-mac-${stamp}.log`), errFile: join(logs, `image-batch-mac-${stamp}.err.log`) });
   // the links this run starts with (the batch reads the same queue): locked in the window until it writes its own urls.input.txt
   run.links = textLines(join(workspace, "urls.txt"));
-  const args = ["-ThrottleLimit", String(threads)];
+  // Muse (experimental) shares its quota with video: 2 pictures at a time at most.
+  const args = ["-ThrottleLimit", String(backend === "muse" ? Math.min(threads, 2) : threads)];
+  if (backend === "muse") { if (!museKeyFound()) throw new Error("Muse key not found (workspace/secrets/muse-router.json)."); args.push("-ImageBackend", "muse"); }
   // Tạo ảnh: Codex only here (Claude (Flow) runs through /api/agent/*).
   // Viết review: Codex, the Antigravity CLI or the Claude CLI, for every text step.
   if (["antigravity", "claude"].includes(text)) args.push("-TextBackend", text);
@@ -953,7 +958,9 @@ async function handle(req, res) {
     const file = join(workspace, "config", "run-settings.json"), seedFile = join(sharedWs, "config", "run-settings.json");
     if (req.method === "GET") {
       const s2 = readSeededJson(file, seedFile, {});
-      if (s2.imageBackend && !["codex", "agent"].includes(s2.imageBackend)) s2.imageBackend = "codex";
+      s2.museKey = museKeyFound();
+      if (s2.imageBackend && !["codex", "agent", "muse"].includes(s2.imageBackend)) s2.imageBackend = "codex";
+      if (s2.imageBackend === "muse" && !s2.museKey) s2.imageBackend = "codex";
       if (!["auto", "codex", "claude", "antigravity"].includes(s2.reviewAi)) s2.reviewAi = s2.imageBackend === "agent" ? "auto" : ["codex", "antigravity", "claude"].includes(s2.textBackend) ? s2.textBackend : "auto"; // who writes the reviews: auto = the image agent (agent runs) / Codex
       if (s2.textBackend && !["codex", "antigravity", "claude"].includes(s2.textBackend)) s2.textBackend = "codex";
       delete s2.runMode;
@@ -986,7 +993,7 @@ async function handle(req, res) {
         if (Number.isInteger(given.threads) && given.threads >= 1 && given.threads <= 4) cur.threads = given.threads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend)) cur.textBackend = given.textBackend;
         if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi)) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
-        if (["codex", "agent"].includes(given.imageBackend)) cur.imageBackend = given.imageBackend;
+        if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
         if (typeof given.claudeModel === "string") { if (!given.claudeModel) delete cur.claudeModel; else if (isClaudeModel(given.claudeModel)) cur.claudeModel = given.claudeModel; }
         if (typeof given.claudeEffort === "string") { if (!given.claudeEffort) delete cur.claudeEffort; else if (CLAUDE_EFFORTS.includes(given.claudeEffort)) cur.claudeEffort = given.claudeEffort; }
         if (AGENT_BACKENDS.includes(given.agentBackend)) cur.agentBackend = given.agentBackend;

@@ -233,7 +233,7 @@ const run = { active: false, since: 0, total: 0, done: 0, index: 0, stages: new 
 
 // What the next run uses, read from the server (run-settings.json + flow-browser); edited in Cấu hình.
 const TEXT_NAMES = { auto: "Auto", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude" };
-const IMAGE_NAMES = { codex: "Codex", agent: "Claude (Flow)", "agent-agy": "Antigravity", "agent-agy-flow": "Antigravity (Flow)" };
+const IMAGE_NAMES = { codex: "Codex", agent: "Claude (Flow)", "agent-agy": "Antigravity", "agent-agy-flow": "Antigravity (Flow)", muse: "Muse (experimental)" };
 const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "" };
 async function loadCfg() {
   try {
@@ -242,10 +242,11 @@ async function loadCfg() {
     // Viết review: auto = the image agent writes them (agent runs) / Codex (Codex run); an explicit AI writes them after the images (by the app)
     cfg.reviewAi = ["auto", "codex", "antigravity", "claude"].includes(saved.reviewAi) ? saved.reviewAi : "auto";
     cfg.text = cfg.reviewAi === "auto" ? "codex" : cfg.reviewAi;
-    cfg.image = saved.imageBackend === "agent" ? (saved.agentBackend === "antigravity" ? (saved.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex";
+    cfg.image = saved.imageBackend === "muse" && saved.museKey ? "muse" : saved.imageBackend === "agent" ? (saved.agentBackend === "antigravity" ? (saved.agyImages === "flow" ? "agent-agy-flow" : "agent-agy") : "agent") : "codex";
     // the server answers the effective Luồng (saved, else 1); the Codex run keeps its old default 2 until a value is saved (codexThreads)
     cfg.threads = Number.isInteger(Number(saved.threads)) && saved.threads >= 1 && saved.threads <= 4 ? Number(saved.threads) : 1;
     if (cfg.image === "codex" && Number.isInteger(Number(saved.codexThreads))) cfg.threads = Number(saved.codexThreads);
+    if (cfg.image === "muse") cfg.threads = Math.min(cfg.threads, 2); // Muse shares its quota with video: 2 at a time at most
     cfg.account = String(saved.flowAccount || "").toLowerCase();
   } catch {}
   try {
@@ -1574,16 +1575,16 @@ function updateModelLine() {
   const claudeText = () => { const [name, id] = claudeLabel(mc.claudeModel), shown = String(name).replace(/^Claude /, ""); return `${shown === id ? id : shown + " (" + id + ")"} · reasoning ${EFFORT[mc.claudeEffort] || "default"}`; };
   const agyText = () => `${String(agyLabel(mc.agyModel)).replace(/^Antigravity /, "")} · reasoning ${EFFORT[mc.agyEffort] || "default"}`;
   const codexText = () => String(modelInfo.codex || "default model").replace(/^Codex /, "").replace(/\s*\([^)]*\)\s*$/, ""); // the note in brackets (where it is set) is dropped: the whole card says it is changed in Cấu hình
-  const detail = (ai) => (ai === "claude" ? claudeText() : ai === "antigravity" ? agyText() : codexText());
+  const detail = (ai) => (ai === "muse" ? "muse-image · small pictures, check the product" : ai === "claude" ? claudeText() : ai === "antigravity" ? agyText() : codexText());
   // which AI makes the pictures, which writes the reviews ("auto" follows the picture AI on a Flow run, otherwise Codex)
-  const imageAI = image === "agent" ? "claude" : image === "agent-agy" || image === "agent-agy-flow" ? "antigravity" : "codex";
+  const imageAI = image === "agent" ? "claude" : image === "agent-agy" || image === "agent-agy-flow" ? "antigravity" : image === "muse" ? "muse" : "codex";
   const reviewAI = cfg.reviewAi !== "auto" ? cfg.reviewAi : flowRun ? imageAI : "codex";
   const imageName = IMAGE_NAMES[image] || imageAI;
   const rows = [
     ["Image generation", `${imageName} · ${detail(imageAI)}` + (run.active && run.modelInUse ? ` · running: ${run.modelInUse}` : "")],
     ["Review writing", `${TEXT_NAMES[reviewAI] || reviewAI} · ${detail(reviewAI)}`],
     ["Browser", usesFlow(image) ? (mc.browserEngine === "devtools" ? "Chrome DevTools · " + (mc.devtoolsConnect === "auto" ? "Chrome already open" : "Session's own Chrome") : "Playwright · everyday Chrome (extension)") : "Not used"],
-    ["Threads", String(cfg.threads)]
+    ["Threads", String(image === "muse" ? Math.min(cfg.threads, 2) : cfg.threads)]
   ];
   const warn = usesFlow(image) && !flowExtensionMode() && flowLogin.state === "logged_out" ? "⚠ not logged in to Flow (open Settings)" : "";
   if (warn) rows.push(["Warning", warn]);
