@@ -887,7 +887,7 @@ function buildProjectCard() {
   const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
   // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
-  // at once). Remembered per window (projectThreads), first value = Luồng of Cấu hình.
+  // at once). Remembered per window (projectThreads); edited ONLY here (first value = Threads of Settings).
   const runThreads = numeric(1, undefined, cfg.threads || 1);
   runThreads.title = "Runs at the same time for Add to queue, Prepare ahead, Tag image library (several runs at once) and tabs for Scan for updates, Update review counts; 1 or more, no upper limit. Default = Threads in Settings.";
   const thr = () => Math.max(1, Math.round(Number(runThreads.value)) || 1);

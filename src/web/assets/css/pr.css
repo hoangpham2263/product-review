@@ -437,3 +437,4 @@ table.table .warn { color: var(--amber-700); }
 /* nav tabs keep the same line-height whether current or not */
 .snav-tab, .snav-tab[aria-current="page"] { line-height: 1.3333; }
 @media (width < 40rem) { .pr-app > .page-header .actions { justify-content: flex-start; } } /* wrapped header buttons align left like Regen/SA */
+.srow .ctl a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
