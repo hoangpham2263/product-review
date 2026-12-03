@@ -438,3 +438,16 @@ table.table .warn { color: var(--amber-700); }
 .snav-tab, .snav-tab[aria-current="page"] { line-height: 1.3333; }
 @media (width < 40rem) { .pr-app > .page-header .actions { justify-content: flex-start; } } /* wrapped header buttons align left like Regen/SA */
 .srow .ctl a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Review preview, from 1100px wide and 30rem tall: the result image and the two originals fit ONE screen without scrolling (result left,
+   the two originals stacked in a middle column, details + decision bar on the right). Below that the media column stacks and scrolls as before. */
+@media (min-width: 1100px) and (min-height: 30rem) {
+  .rv-panel .pp-body { grid-template-columns: minmax(0, 8fr) minmax(19rem, 4fr); }
+  .rv-panel .pp-media { overflow: hidden; grid-template-columns: minmax(0, 1fr) minmax(8rem, 0.4fr); grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+  .rv-panel .pp-media:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .rv-panel .pp-media > .pp-photo { grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .rv-panel .pp-pair { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); min-height: 0; align-items: stretch; }
+  .rv-panel .pp-pair > .pp-photo { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  .rv-panel .pp-media .pp-pic { position: relative; min-height: 0; height: 100%; }
+  .rv-panel .pp-media .pp-pic img, .rv-panel .pp-media .pp-pic.small img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
+}
