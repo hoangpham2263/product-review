@@ -56,7 +56,9 @@ const light = {
 // A 409 for the light runner: when the image job's workers hold it, say so.
 const lightBusyText = (base) => (jobActive() ? "A multi-phase image run is using light workers (context / review): wait for the workers to finish, then run." : base);
 const clampThreads = (v, fallback = 1) => { const n = Math.round(Number(v)); return Number.isInteger(n) ? Math.max(1, n) : fallback; };
-const savedThreads = () => { try { return clampThreads(readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {}).threads, 1); } catch { return 1; } };
+// ONE Threads number (Settings > Run, run-settings.json `threads`) for every concurrent pool. Older windows: fall back to the retired per-card keys, then 1.
+const threadsOf = (s = {}) => { for (const k of ["threads", "projectThreads", "scanThreads"]) { const n = Number(s[k]); if (Number.isInteger(n) && n >= 1) return n; } return 1; };
+const savedThreads = () => { try { return threadsOf(readSeededJson(join(workspace, "config", "run-settings.json"), join(sharedWs, "config", "run-settings.json"), {})); } catch { return 1; } };
 // ----- Image + review run in PHASES when Luồng N > 1 -----
 // Everything that needs no browser runs N at a time; the browser step stays what it is:
 //   A  context + sign wording + custom-logo flags: N "ctx" workers on disjoint slices of the items (no browser)
@@ -842,7 +844,7 @@ function startFastReviews(id) {
     // the fast path itself failed (no done line): the agent reads every link, as before
     if (left === null && code !== 0) fastJob.text = "Quick read could not run" + (errLine ? " (" + errLine.slice(0, 120) + ")" : "") + ": the agent reads the whole project.";
     if (left === 0) return finish("done", doneLine.text || ("Done: " + doneLine.resolved + "/" + doneLine.total + ", 0 used the agent."));
-    const r = agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id });
+    const r = agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id, tabs: savedThreads() });
     if (r.ok) { Object.assign(fastJob, { active: false, finished: 0, status: "handoff" }); armReviewsLoop(id); return; }
     return finish("failed", fastJob.text, "Remaining: " + (left === null ? "the whole project" : left + " links") + " must be read by the agent, but the agent could not run: " + r.error);
   };
@@ -857,7 +859,7 @@ setInterval(async () => {
   const r = await runScan(["reviews-todo", "-Project", id]), pending = Number(r && r.pending);
   if (!(pending > 0) || pending >= reviewsLoop.prev || reviewsLoop.pass >= REVIEWS_MAX_ROUNDS) return disarmReviewsLoop();
   reviewsLoop.prev = pending; reviewsLoop.pass++;
-  if (!agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id }).ok) disarmReviewsLoop();
+  if (!agent.start({ run: "reviews-" + newRunId().slice(6), mode: "reviews", project: id, tabs: savedThreads() }).ok) disarmReviewsLoop();
 }, 3000).unref?.();
 async function handle(req, res) {
   const url = new URL(req.url, "http://localhost");
@@ -985,8 +987,8 @@ async function handle(req, res) {
       for (const k of ["scanAgent", "reviewsAgent", "queueAgent"]) if (!AGENT_BACKENDS.includes(s2[k])) s2[k] = s2.agentBackend; // older windows: the old single agent
       if (s2.agyModel && !isAgyModel(s2.agyModel)) delete s2.agyModel;
       if (s2.agyImages !== "flow") s2.agyImages = "self";
-      s2.threadsSaved = Number.isInteger(s2.threads) && s2.threads >= 1;
-      if (!s2.threadsSaved) s2.threads = 1;
+      s2.threadsSaved = ["threads", "projectThreads", "scanThreads"].some((k) => Number.isInteger(s2[k]) && s2[k] >= 1);
+      s2.threads = threadsOf(s2); delete s2.projectThreads; delete s2.scanThreads;
       s2.codexThreads = s2.threadsSaved ? s2.threads : 2; // the Codex run always started 2 links at once until the person chose otherwise
       if (s2.agyEffort) { const e = agyEffortOf(s2.agyEffort); if (e) s2.agyEffort = e; else delete s2.agyEffort; } // the old "max" reads as xhigh
       s2.agyModelGroups = await listAgyModels();
@@ -1006,6 +1008,8 @@ async function handle(req, res) {
       let engineChanged = false;
       const saved = updateJsonLocked(file, (cur) => {
         if (Number.isInteger(given.threads) && given.threads >= 1) cur.threads = given.threads;
+        else if (!(Number.isInteger(cur.threads) && cur.threads >= 1) && (cur.projectThreads || cur.scanThreads)) cur.threads = threadsOf(cur); // one-time migration of the retired per-card number
+        delete cur.projectThreads; delete cur.scanThreads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend) || (given.textBackend === "muse" && museKeyFound())) cur.textBackend = given.textBackend;
         if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi) || (given.reviewAi === "muse" && museKeyFound())) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
         if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
@@ -1021,7 +1025,7 @@ async function handle(req, res) {
         if (typeof given.flowAccount === "string") { const v = given.flowAccount.trim(); if (!v) delete cur.flowAccount; else if (v.length <= 120 && /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(v)) cur.flowAccount = v; }
         // the two separate pairs of the Dự án popup: Thêm vào hàng chờ (count 1-200, scenes 1-4) and Chuẩn bị trước (count 0-500, 0 = all; scenes 1-4)
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
-        for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["projectThreads", 1, Infinity], ["scanThreads", 1, Infinity], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
+        for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
         // what the person picked in the Dự án / Quét web popups, per window: the project, its category, the scan link / max / project
         if (typeof given.lastProject === "string" && (given.lastProject === "" || /^[a-z0-9][a-z0-9-]{1,60}$/.test(given.lastProject))) cur.lastProject = given.lastProject;
         if (typeof given.lastCategory === "string" && given.lastCategory.length <= 120) cur.lastCategory = given.lastCategory.replace(/[\r\n]+/g, " ");
@@ -1092,7 +1096,7 @@ async function handle(req, res) {
     const max = 5000; // no limit: a scan reads the whole website (every collection, every product)
     if (run.proc) return send(res, 409, { error: "Running." });
     if (agent.isActive()) return send(res, 409, { error: "An AI run is already in progress (image generation or scan). Wait for it to finish or click Stop." });
-    const r = agent.start({ run: "scan-" + newRunId().slice(6), mode: "scan", site, max });
+    const r = agent.start({ run: "scan-" + newRunId().slice(6), mode: "scan", site, max, tabs: savedThreads() });
     return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
   }
   if (path === "/api/scan/status" && req.method === "GET") {
@@ -1159,7 +1163,7 @@ async function handle(req, res) {
     // 2. nothing left that Claude could queue: say so instead of starting it
     if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: got ? "Only " + got + " products left to add: all added (the other products are already used or already in the queue)." : "No products left to add to the queue (already used or already in the queue)." });
     // 3. the shortfall is NEVER dropped: an order of this session fills it (from the stock while a prep run adds rows, then Claude for the rest)
-    queueOrder = { active: true, project: id, threads: clampThreads(given.threads, savedThreads()), total: count, scenes, category, filters, base, fromPrepared: got, state: "", message: "", lastMtime: 0, lastPull: 0, claudeNeed: 0, dropped };
+    queueOrder = { active: true, project: id, threads: savedThreads(), total: count, scenes, category, filters, base, fromPrepared: got, state: "", message: "", lastMtime: 0, lastPull: 0, claudeNeed: 0, dropped };
     if (light.isActive()) queueOrder.state = "waiting";
     else { const r = await startOrderClaude(need); if (!r.ok) { queueOrder.active = false; return send(res, r.status || 500, { error: r.error, from_prepared: got, needs_claude: need }); } }
     queueOrderTimer = queueOrderTimer || setInterval(() => { orderTick().catch(() => {}); }, 3000);
@@ -1185,7 +1189,7 @@ async function handle(req, res) {
     if (light.isActive()) return send(res, 409, { error: lightBusyText("A prepare / add-to-queue run is already in progress. Wait for it to finish or click Stop.") });
     const options = `category: ${category ? `"${category}"` : "(all categories)"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}`;
     let urls = null;
-    const threads = clampThreads(given.threads, savedThreads());
+    const threads = savedThreads();
     {
       const todo = await runScan(["prep-todo", "-Project", id, ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category })], 120000);
       if (todo.ok) urls = (todo.products || []).map((x) => x.url);
@@ -1207,7 +1211,7 @@ async function handle(req, res) {
     if (light.isActive()) return send(res, 409, { error: lightBusyText("A prepare / add-to-queue / tagging run is already in progress in this window. Wait for it to finish or click Stop.") });
     const options = `library group: ${group ? `"${group}"` : "(every group)"}; photos to tag: ${limit || "all"}`;
     { let n = 0; try { n = Object.keys(rj(join(sharedWs, "source-photos", "scene-index.json"))).length; } catch {} indexMeta = { base: n }; }
-    const r = startLightShards({ mode: "index", project: "", options, threads: clampThreads(given.threads, savedThreads()) });
+    const r = startLightShards({ mode: "index", project: "", options, threads: savedThreads() });
     return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
   }
   if (path === "/api/library/index/stop" && req.method === "POST") {
