@@ -24,7 +24,7 @@ function Invoke-MuseImage([string]$Prompt, [string[]]$Images, [string]$Output, [
         $result = $null; try { $result = $reply | ConvertFrom-Json } catch { }
         if (-not $result -or -not $result.ok) {
             $why = if ($result) { [string]$result.error } else { $reply.Trim() }
-            $cause = if ($result.code -eq 'quota_exceeded') { 'QUOTA' } elseif ($result.code -eq 'timeout') { 'AI_TIMEOUT' } elseif ($result.code -in @('server_error', 'download_failed')) { 'BUSY' } else { 'UNKNOWN' }
+            $cause = if ($result.code -eq 'quota_exceeded') { 'QUOTA' } elseif ($result.code -eq 'timeout') { 'AI_TIMEOUT' } elseif ($result.code -eq 'content_refused') { 'REFUSED' } elseif ($result.code -in @('server_error', 'download_failed')) { 'BUSY' } else { 'UNKNOWN' }
             throw "AI failed. Muse: $why [CAUSE:$cause]"
         }
         Write-Host "  [MUSE] Done in $([int]($result.ms / 1000)) s: $($result.width)x$($result.height)"
