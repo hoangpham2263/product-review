@@ -47,7 +47,14 @@ function Export-ReviewedCsvMany([string[]]$BatchDirs, [string]$ExportRoot) {
     $hostCounts = @{}
     foreach ($dir in @($ok | ForEach-Object { $_.Dir } | Select-Object -Unique)) {
         $itemsFile = Join-Path $dir 'agent-items.json'
-        if (-not (Test-Path -LiteralPath $itemsFile)) { continue }
+        if (-not (Test-Path -LiteralPath $itemsFile)) {
+            # Image-run folders (Codex/Muse) have no agent-items.json: the site is in the run's own link list (urls.input.txt, one product link per line).
+            $linksFile = Join-Path $dir 'urls.input.txt'
+            if (Test-Path -LiteralPath $linksFile) {
+                foreach ($line in @(Get-Content -LiteralPath $linksFile -Encoding UTF8)) { $h = ''; try { $h = ([Uri]([string]$line).Trim([char]0xFEFF).Trim()).Host -replace '^www\.', '' } catch { }; if ($h) { $hostCounts[$h] = 1 + [int]$hostCounts[$h] } }
+            }
+            continue
+        }
         try { foreach ($it in @(@(Get-Content -LiteralPath $itemsFile -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_ })) { $h = ''; try { $h = ([Uri][string]$it.url).Host -replace '^www\.', '' } catch { }; if ($h) { $hostCounts[$h] = 1 + [int]$hostCounts[$h] } } } catch { }
     }
     $hosts = @($hostCounts.Keys | Sort-Object { -$hostCounts[$_] }, { $_ })
