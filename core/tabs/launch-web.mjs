@@ -2,11 +2,12 @@
 // 1. the session (default without arguments, or "<session>" "<project>") is started WITHOUT a window (core/launch-session.mjs);
 // 2. the entry (core/tabs/shell-web.mjs, ONE fixed port from core/tabs/shell-port.mjs, no fallback) is started detached when it is not running
 //    (it survives this process and the terminal), or reused;
-// 3. the default browser opens the entry page: http://<this machine's IP>:<port>/ (LAN on by default; login always required), or 127.0.0.1 with --local.
+// 3. the default browser opens the entry page: http://product-review.local/ when the shared local-domains name answers, else http://<this machine's IP>:<port>/ (LAN on by default; login always required), or 127.0.0.1 with --local.
 // Closing the browser tab changes nothing: the servers keep running; stop-app.cmd / stop-app.command stop them.
 // Usage: node core/tabs/launch-web.mjs [--local|--lan] [--no-open] [session] [project]
 import { spawn } from "node:child_process";
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,12 @@ let local = flag("--local"); flag("--lan");
 const noOpen = flag("--no-open");
 if (/^(1|true|yes)$/i.test(process.env.PR_LOCAL || "")) local = true;
 const session = cleanSession(args[0]), project = cleanProject(args[1]);
+// The friendly name (shared ..\local-domains, started by start-app.cmd): the servers started here accept it (merged with an existing value).
+const domain = "product-review.local";
+{
+  const hosts = String(process.env.PR_ALLOWED_HOSTS || "").split(",").map((h) => h.trim()).filter(Boolean);
+  if (!hosts.includes(domain)) process.env.PR_ALLOWED_HOSTS = [...hosts, domain].join(",");
+}
 for (const name of ["PR_SESSION", "PR_PROJECT", "PR_WORKSPACE", "PR_PORT"]) delete process.env[name];
 
 const port = shellPort(root), api = shellBase(root);
@@ -76,6 +83,20 @@ if (shell.lan) {
   let primary = shell.primary || "";
   if (!primary) { try { primary = JSON.parse(readFileSync(join(root, "workspace", "shell-address.json"), "utf8")).urls?.[0] || ""; } catch { /* none */ } }
   if (primary && !primary.startsWith(`http://127.`)) open = primary;
+}
+// Prefer http://product-review.local/ (port-80 proxy of ..\local-domains) when it answers within ~8 s; otherwise the IP link above.
+// Only where the helper exists (Windows install with ..\local-domains); other systems skip the wait.
+if (shell.lan && existsSync(join(root, "..", "local-domains", "ensure-local-domains.ps1"))) {
+  const answers = () => new Promise((ok) => {
+    const r = httpRequest({ host: "127.0.0.1", port: 80, path: "/login", headers: { host: domain }, timeout: 2000 }, (res) => {
+      res.resume(); ok(res.statusCode === 200);
+    });
+    r.on("error", () => ok(false)); r.on("timeout", () => { r.destroy(); ok(false); }); r.end();
+  });
+  const until = Date.now() + 8000;
+  let ok = await answers();
+  while (!ok && Date.now() < until) { await sleep(500); ok = await answers(); }
+  if (ok) open = `http://${domain}/`;
 }
 const msg = `Product Review: ${open}` + (shell.lan ? "  (local network, login required; --local for this computer only)" : "  (--local, this computer only)");
 console.log(msg);

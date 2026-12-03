@@ -9,7 +9,7 @@
 - Viết review chọn được Codex, Antigravity CLI hoặc Claude (Claude Code CLI, `claude -p`, chỉ đọc ảnh review; không bắt buộc cài, đặt `PR_CLAUDE_CLI` nếu không có trong PATH).
 
 ## Mở app
-`start-app.cmd` (Windows) / `start-app.command` (macOS, cùng một cách) mở app trong trình duyệt mặc định (cổng cố định 46119, đăng nhập bắt buộc, mật khẩu mặc định `admin123`: đổi trong Cấu hình > Mật khẩu). Mặc định app mở bằng IP máy này (`http://<IP>:46119/`) để máy khác trong mạng nội bộ vào được; `start-app.cmd --local` chỉ cho máy này. Máy khác không vào được: cho phép Node.js trên mạng riêng (Windows Defender Firewall / tường lửa macOS). `stop-app.cmd` / `stop-app.command` tắt app.
+`start-app.cmd` (Windows) / `start-app.command` (macOS, cùng một cách) mở app trong trình duyệt mặc định (cổng cố định 46119, đăng nhập bắt buộc, mật khẩu mặc định `admin123`: đổi trong Cấu hình > Mật khẩu). Một lần nhấp là xong: tự bật tên miền `.local` dùng chung (`..\local-domains`) và mở `http://product-review.local/` (không trả lời trong ~8 giây thì mở theo IP máy, `http://<IP>:46119/`) để máy khác trong mạng nội bộ vào được; `start-app.cmd --local` chỉ cho máy này. Máy khác không vào được: cho phép Node.js trên mạng riêng (Windows Defender Firewall / tường lửa macOS). `stop-app.cmd` / `stop-app.command` tắt app.
 
 ## Nhiều cửa sổ (phiên)
 Mở thêm cửa sổ chạy dự án khác: menu "Mở dự án" ở thanh bên của app, hoặc `start-app.cmd <tên-phiên>`. Mỗi phiên có hàng chờ, log và cổng riêng (`workspace-sessions/<tên>/`); cấu hình, danh sách dự án và ảnh nguồn dùng chung.
