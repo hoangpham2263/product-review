@@ -236,6 +236,8 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             $menu = @(foreach ($m in @(Read-ProjectJson (Join-Path $dir 'menu.json') @())) { $m })
             return [pscustomobject]@{ project = [pscustomobject]$summary; rows = $rows; menu = $menu }
         }
+        # The export folder only (no path from the page): the one directory reviewExportAll writes to, created when missing, opened on this machine.
+        'openExportDir' { New-Item -ItemType Directory -Force $workspace.Exports | Out-Null; Open-SystemPath $workspace.Exports; return [string]$workspace.Exports }
         'openPath' { $p = [string]$A.path; New-Item -ItemType Directory -Force $p -ErrorAction SilentlyContinue | Out-Null; Open-SystemPath $p; return $true }
         default { throw "Unknown command: $Cmd" }
     }

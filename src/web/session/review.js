@@ -20,7 +20,7 @@
   const DEC_KEYS = { a: "ok", s: "text", d: "bad" };
   const STATE_TEXT = { ok: "Keeping the review and image", text: "Keeping the text only, no image in the CSV", bad: "Removing this review from the CSV" };
   const HINT = "Click an image to enlarge. Keys: ← → switch review, A = Keep, S = Text only, D = Remove.";
-  const exportBtn = $(".export"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
+  const exportBtn = $(".export"), openExport = $(".open-export"), statusBox = $("#status"), hint = $("#hint"), grid = $("#grid"), runsBox = $("#runs");
 
   // The place is kept per session in this browser (runs ticked, filter, the review you were on), so a reload comes back to it. Decisions themselves are saved on the server at once.
   const KEY = "pr.review:" + location.pathname;
@@ -173,16 +173,20 @@
   $(".pick-none").onclick = () => { runs.forEach((r) => { r.input.checked = false; }); load(); };
 
   // ----- export (progress on the button itself; one file for every chosen run) -----
+  openExport.insertAdjacentHTML("beforeend", ico("folderOpen")); openExport.append("Open export folder");
+  const openExportDir = () => api("openExportDir", {}).catch((e) => setStatus(e.message, true));
+  openExport.onclick = openExportDir;
+  hint.onclick = () => { if (hint.classList.contains("rv-link")) openExportDir(); };
   exportBtn.onclick = async () => {
     exportBtn.disabled = true; exportBtn.textContent = "Exporting…";
     try {
       const picked = chosen();
       const file = await api("reviewExportAll", { batches: picked });
       exportBtn.replaceChildren(); exportBtn.insertAdjacentHTML("beforeend", ico("check")); exportBtn.append("Exported");
-      hint.textContent = "Exported 1 file: " + file;
+      hint.textContent = "Exported 1 file: " + file + " (click to open the folder)"; hint.classList.add("rv-link");
       await loadLabels();
       drawRuns(list(await api("reviewBatches")), new Set(picked));
-      setTimeout(() => { exportBtn.textContent = "Export Loox file"; hint.textContent = HINT; refresh(); }, 2000);
+      setTimeout(() => { exportBtn.textContent = "Export Loox file"; hint.textContent = HINT; hint.classList.remove("rv-link"); refresh(); }, 6000);
     } catch (e) { setStatus(e.message, true); exportBtn.textContent = "Export Loox file"; exportBtn.disabled = false; }
   };
 

@@ -451,3 +451,5 @@ table.table .warn { color: var(--amber-700); }
   .rv-panel .pp-media .pp-pic { position: relative; min-height: 0; height: 100%; }
   .rv-panel .pp-media .pp-pic img, .rv-panel .pp-media .pp-pic.small img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
 }
+.rv-hint.rv-link { cursor: pointer; text-decoration: underline; }
+.rv-export .btn { height: 2.25rem; }
