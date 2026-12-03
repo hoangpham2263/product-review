@@ -279,11 +279,14 @@ function buildMain() {
 
   // Stat cards: queue size, progress of the run, state (read from what the page already knows; they change nothing).
   const stat = (key, text, iconPath) => { const t = statTile(text, iconPath); ui["stat" + key] = t.num; return t.el; };
-  const stats = el("div", "cardgrid c3");
+  // Threads (ONE number for the whole tool, set in Settings > Run): shown only here, read-only, with a link to the setting.
+  const threadsStat = () => { const t = statTile("Threads", "settings"); ui.statThreads = t.num; t.num.textContent = String(cfg.threads || 1); t.num.append(el("a", "small muted", { text: "Settings", href: PR.url("/setup?sec=run"), target: "_top", style: { marginLeft: "0.75rem", fontSize: "var(--fs)", fontWeight: "400" } })); return t.el; };
+  const stats = el("div", "cardgrid c4");
   stats.append(
     stat("Queue", "Links in queue", "link"),
     stat("Progress", "Images done", "circleCheck"),
     stat("State", "Status", "clock"),
+    threadsStat(),
   );
 
   // Link sản phẩm & ảnh (full width). Every setting lives in Cấu hình; this window only holds what is needed to RUN.
@@ -886,10 +889,6 @@ function buildProjectCard() {
   let reviewFilter = "";
   const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
-  // Threads: ONE number for the whole tool, edited only in Settings > Run; every action of this card reads it on the server. Shown here read-only.
-  const runThreads = el("span", "muted small");
-  const setThreads = (n) => { runThreads.replaceChildren(document.createTextNode("Threads: " + n + " (change in "), el("a", "", { text: "Settings", href: PR.url("/setup?sec=run"), target: "_top" }), document.createTextNode(")")); };
-  setThreads(cfg.threads || 1);
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
   const queueCount = numeric(1, 200, 10);
   queueCount.title = "Products to add to the queue (by the selected collection, fewest reviews first), 1-200";
@@ -919,11 +918,10 @@ function buildProjectCard() {
   const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(...[fr, option].filter(Boolean)); c.append(h, b); return c; };
   const queueCard = subCard("Add to queue", [field("Products", queueCount), field("Context images / product", sceneCount)], null, queueBtn);
   const prepCard = subCard("Prepare ahead", [field("Products (0 = all)", prepCount), field("Context images / product", prepScenes)], prepLine, prepBtn);
-  const toolbar2 = rowOf(runThreads);
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
   // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
-  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", toolbar2, gridOf("cardgrid", queueCard, prepCard))));
+  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", gridOf("cardgrid", queueCard, prepCard))));
   foot.append(status, rowOf(indexLine, indexBtn));
   body.append(projectLine, content); card.append(cardHead, body, foot);
   // each pair is remembered separately (this session's run-settings); the buttons read only their own boxes
@@ -931,7 +929,7 @@ function buildProjectCard() {
   let savedPick = { category: "" };
   const settingsReady = fetch("/api/run-settings").then((x) => x.json()).then((s) => {
     savedPick = { category: s.lastCategory || "" };
-    setThreads(s.threads || 1);
+    if (ui.statThreads) ui.statThreads.firstChild.nodeValue = String(s.threadsSaved ? s.threads : cfg.threads || 1);
     if (s.queueCount) queueCount.value = s.queueCount; if (s.queueScenes) sceneCount.value = s.queueScenes;
     if (s.prepCount !== undefined) prepCount.value = s.prepCount; if (s.prepScenes) prepScenes.value = s.prepScenes;
     refreshPrepared();
@@ -1580,8 +1578,7 @@ function updateModelLine() {
   const rows = [
     ["Image generation", `${imageName} · ${detail(imageAI)}` + (run.active && run.modelInUse ? ` · running: ${run.modelInUse}` : "")],
     ["Review writing", `${TEXT_NAMES[reviewAI] || reviewAI} · ${detail(reviewAI)}`],
-    ["Browser", usesFlow(image) ? (mc.browserEngine === "devtools" ? "Chrome DevTools · " + (mc.devtoolsConnect === "auto" ? "Chrome already open" : "Session's own Chrome") : "Playwright · everyday Chrome (extension)") : "Not used"],
-    ["Threads", String(cfg.threads)]
+    ["Browser", usesFlow(image) ? (mc.browserEngine === "devtools" ? "Chrome DevTools · " + (mc.devtoolsConnect === "auto" ? "Chrome already open" : "Session's own Chrome") : "Playwright · everyday Chrome (extension)") : "Not used"]
   ];
   const warn = usesFlow(image) && !flowExtensionMode() && flowLogin.state === "logged_out" ? "⚠ not logged in to Flow (open Settings)" : "";
   if (warn) rows.push(["Warning", warn]);
