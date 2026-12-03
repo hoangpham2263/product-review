@@ -1835,9 +1835,10 @@ async function finish(r) {
   }
   // Another AI was chosen and some links failed: Codex is the steady one, but only on the user's yes, and only for
   // this retry (the choices shown go back to theirs next time).
-  const others = [run.text !== "codex" && TEXT_NAMES[run.text], run.image !== "codex" && run.image !== "none" && IMAGE_NAMES[run.image]].filter(Boolean);
+  const others = [run.text !== "codex" && TEXT_NAMES[run.text], run.image !== "codex" && run.image !== "none" && IMAGE_NAMES[run.image]].filter(Boolean).map((n) => n.replace(/\s*\(experimental\)\s*$/i, ""));
+  const othersUnique = [...new Set(others)];
   if (!r.stopped && (r.exitCode !== 0 || run.failure) && others.length && countUrls()) {
-    const answer = await messageBox(`Some products did not finish with ${others.join(" and ")}. Run the remaining links again with Codex?`, "Run again with Codex", ["Yes", "No"], { Yes: "Run with Codex", No: "No" });
+    const answer = await messageBox(`Some products did not finish with ${othersUnique.join(" and ")}. Run the remaining links again with Codex?`, "Run again with Codex", ["Yes", "No"], { Yes: "Run with Codex", No: "No" });
     if (answer === "Yes") {
       // this retry only: the saved choices in Cấu hình are kept
       if (run.text !== "codex") cfg.text = "codex";

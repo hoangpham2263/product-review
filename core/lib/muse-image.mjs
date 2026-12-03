@@ -91,7 +91,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const r = await generate({ secrets: get("--secrets"), prompt: fs.readFileSync(get("--prompt-file"), "utf8"), refs, out: get("--out") });
     console.log(JSON.stringify({ ok: true, ...r }));
   } catch (e) {
-    console.log(JSON.stringify({ ok: false, error: String(e.message || e).replace(/Bearer\s+\S+/g, "Bearer ***"), code: e.code || "" }));
+    console.log(JSON.stringify({ ok: false, error: String(e.message || e).replace(/Bearer\s+\S+/g, "Bearer ***"), code: /từ chối|content policy|refus|moderat/i.test(String(e.message)) ? "content_refused" : (e.code || "") }));
     process.exitCode = 1;
   }
 }
