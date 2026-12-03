@@ -886,11 +886,10 @@ function buildProjectCard() {
   let reviewFilter = "";
   const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
-  // Luồng for the next action of this card (Thêm vào hàng chờ, Chuẩn bị trước, Gắn nhãn kho ảnh: that many runs at once; Quét cập nhật, Cập nhật số review: that many tabs
-  // at once). Remembered per window (projectThreads); edited ONLY here (first value = Threads of Settings).
-  const runThreads = numeric(1, undefined, cfg.threads || 1);
-  runThreads.title = "Runs at the same time for Add to queue, Prepare ahead, Tag image library (several runs at once) and tabs for Scan for updates, Update review counts; 1 or more, no upper limit. Default = Threads in Settings.";
-  const thr = () => Math.max(1, Math.round(Number(runThreads.value)) || 1);
+  // Threads: ONE number for the whole tool, edited only in Settings > Run; every action of this card reads it on the server. Shown here read-only.
+  const runThreads = el("span", "muted small");
+  const setThreads = (n) => { runThreads.replaceChildren(document.createTextNode("Threads: " + n + " (change in "), el("a", "", { text: "Settings", href: PR.url("/setup?sec=run"), target: "_top" }), document.createTextNode(")")); };
+  setThreads(cfg.threads || 1);
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
   const queueCount = numeric(1, 200, 10);
   queueCount.title = "Products to add to the queue (by the selected collection, fewest reviews first), 1-200";
@@ -920,7 +919,7 @@ function buildProjectCard() {
   const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(...[fr, option].filter(Boolean)); c.append(h, b); return c; };
   const queueCard = subCard("Add to queue", [field("Products", queueCount), field("Context images / product", sceneCount)], null, queueBtn);
   const prepCard = subCard("Prepare ahead", [field("Products (0 = all)", prepCount), field("Context images / product", prepScenes)], prepLine, prepBtn);
-  const toolbar2 = rowOf(label("Threads"), runThreads); // same shape as the Danh mục row on the left: label and control on one line
+  const toolbar2 = rowOf(runThreads);
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
   // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
@@ -932,13 +931,12 @@ function buildProjectCard() {
   let savedPick = { category: "" };
   const settingsReady = fetch("/api/run-settings").then((x) => x.json()).then((s) => {
     savedPick = { category: s.lastCategory || "" };
-    runThreads.value = s.projectThreads || s.threads || 1;
+    setThreads(s.threads || 1);
     if (s.queueCount) queueCount.value = s.queueCount; if (s.queueScenes) sceneCount.value = s.queueScenes;
     if (s.prepCount !== undefined) prepCount.value = s.prepCount; if (s.prepScenes) prepScenes.value = s.prepScenes;
     refreshPrepared();
   }).catch(() => {});
-  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ queueCount: queueCount.value, queueScenes: sceneCount.value, prepCount: prepCount.value, prepScenes: prepScenes.value, projectThreads: thr(), lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
-  runThreads.onchange = remember;
+  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ queueCount: queueCount.value, queueScenes: sceneCount.value, prepCount: prepCount.value, prepScenes: prepScenes.value, lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
   queueCount.onchange = remember; prepCount.onchange = remember; prepScenes.onchange = remember;
   sceneCount.onchange = () => { remember(); refreshPrepared(); }; // the footer counts the prepared rows the queue can use with THIS number of scenes
 
@@ -968,7 +966,7 @@ function buildProjectCard() {
     indexBtn.disabled = lightBusy || otherLight || orderActive;
     tip(queueBtn, "Another add-to-queue command is in progress.");
     tip(prepBtn, WHY_LIGHT, run.active || otherActive ? sharing : ""); tip(indexBtn, WHY_LIGHT, run.active || otherActive ? sharing : "");
-    runThreads.enabled = !lightBusy; queueCount.enabled = !lightBusy; sceneCount.enabled = !lightBusy; prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
+    queueCount.enabled = !lightBusy; sceneCount.enabled = !lightBusy; prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
     stop.disabled = !(mainBusy || lightBusy || orderActive); stop.hidden = stop.disabled;
     // each Dừng says what it stops; with two runs at once (main + light) there are two buttons
     const FEAT = { scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library" };
@@ -1127,7 +1125,7 @@ function buildProjectCard() {
   const begin = async (url, body, kind, failText) => {
     const isLight = kind === "queue" || kind === "prep" || kind === "index";
     if (!isLight && run.active) return say("A run is in progress in the main window. Wait for it to finish, then run.", "var(--amber-700)");
-    const r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, threads: thr() }) });
+    const r = await fetch(url, { method: "POST", body: JSON.stringify(body) });
     const answer = await r.json().catch(() => ({}));
     if (!r.ok) return say(answer.error || failText, "var(--destructive)");
     if (answer.finished) { await reloadQueueRows().catch(() => {}); refreshPrepared(); refreshButtons(); return say(answer.message || "Done.", "var(--emerald-700)"); }
@@ -1154,7 +1152,7 @@ function buildProjectCard() {
       return say(`Added ${answer.added} products (no context images). See the list in the main window.`, "var(--emerald-700)");
     }
     queueBtn.disabled = prepBtn.disabled = true; say("Taking from the prepared store…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, threads: thr() }) });
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value }) });
     const a = await r.json().catch(() => ({}));
     if (!r.ok) { refreshButtons(); say(a.error || "Could not add to the queue.", "var(--destructive)"); return; }
     await reloadQueueRows().catch(() => {});

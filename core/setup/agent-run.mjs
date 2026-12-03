@@ -271,8 +271,9 @@ export const AGENT_TASK_KEY = { flow: "agentBackend", scan: "scanAgent", reviews
 export function readThreads(workspaceDir, seedDir = "") {
   try {
     const f = (d) => join(d, "config", "run-settings.json");
-    const n = Number(readSeededJson(f(workspaceDir), seedDir ? f(seedDir) : "", {}).threads);
-    return Number.isInteger(n) && n >= 1 ? n : 1;
+    const st = readSeededJson(f(workspaceDir), seedDir ? f(seedDir) : "", {});
+    for (const k of ["threads", "projectThreads", "scanThreads"]) { const n = Number(st[k]); if (Number.isInteger(n) && n >= 1) return n; }
+    return 1;
   } catch { return 1; }
 }
 export function readAgentSettings(workspaceDir, seedDir = "", mode = "flow") {
@@ -714,7 +715,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     if (!found?.found) return { ok: false, status: 400, error: agy ? "Antigravity CLI (agy) not found: install Antigravity and sign in with Google, or set PR_AGY_CLI to its path." : "Claude CLI not found: install Claude Code, or set PR_CLAUDE_CLI to its path." };
     if (!noBrowser && !npxOk()) return { ok: false, status: 400, error: "npx is not available (it comes with Node.js): the Playwright MCP cannot start." };
     let prompt;
-    try { prompt = buildPrompt({ toolRoot, run: targetRun || runId, options, mode, site, max, project, workspace, agentName: agy ? "Antigravity" : "Claude Code", selfImages: !agyFlow, tabs: Math.min(4, Math.max(1, Math.round(Number(tabs)) || 1)), threads: agyImage ? readThreads(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace")) : 1 }); } catch (e) { return { ok: false, status: 500, error: sanitize(e.message) }; }
+    try { prompt = buildPrompt({ toolRoot, run: targetRun || runId, options, mode, site, max, project, workspace, agentName: agy ? "Antigravity" : "Claude Code", selfImages: !agyFlow, tabs: Math.max(1, Math.round(Number(tabs)) || 1), threads: agyImage ? readThreads(workspace || join(toolRoot, "workspace"), join(toolRoot, "workspace")) : 1 }); } catch (e) { return { ok: false, status: 500, error: sanitize(e.message) }; }
     mkdirSync(tmpDir, { recursive: true }); mkdirSync(runsDir, { recursive: true });
     const cfg = join(tmpDir, `mcp-${runId}-${randomBytes(3).toString("hex")}.json`);
     // Browser engine of this window (Cấu hình, Trình duyệt): Playwright MCP (default, unchanged) or Chrome DevTools MCP. DevTools never uses the

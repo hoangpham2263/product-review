@@ -203,12 +203,10 @@
   amodel.onchange = aeffort.onchange = async () => rAgy.result(await saveRs({ agyModel: amodel.value, agyEffort: aeffort.value }));
 
   // ===== 3. Chạy =====
-  // One place per setting: Start's Threads lives here; numbers chosen per run (Threads, Add to queue, Prepare ahead) live ONLY in the Project card of the main window.
+  // ONE Threads number for the whole tool: Start, Add to queue, Prepare ahead, scans, review counts. Edited only here.
   const rvThreads = number("rv-threads", 1, undefined, "Threads");
-  const rThreads = row("Threads", "Links processed at the same time when you click Start (1 or more, no upper limit; Google Flow and browser-driven engines always run one at a time). Unset: Codex 2, agent 1.", rvThreads);
-  const perRun = Object.assign(el("a", "", "Open the Project card"), { href: (window.PR ? PR.url("/") : "/"), target: "_top" });
-  const rPerRun = row("Per-run numbers", "Threads, products and context photos for Add to queue, Prepare ahead and Scan for updates are set in the Project card of the main window, where they are used.", perRun);
-  rowsRun.append(rThreads, rPerRun);
+  const rThreads = row("Threads", "Runs at the same time everywhere: Start, Add to queue, Prepare ahead, scans and review counts (1 or more). Google Flow and browser-driven engines always run one at a time.", rvThreads);
+  rowsRun.append(rThreads); rThreads.querySelector(".lab").append(el("small", "mean", "Runs at the same time everywhere: Start, Add to queue, Prepare ahead, scans and review counts (1 or more). Google Flow and browser-driven engines always run one at a time."));
   rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, undefined, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
 
   // ===== load =====
