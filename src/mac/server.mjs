@@ -980,6 +980,7 @@ async function handle(req, res) {
       if (!["auto", "codex", "claude", "antigravity", "muse"].includes(s2.reviewAi)) s2.reviewAi = s2.imageBackend === "agent" ? "auto" : ["codex", "antigravity", "claude", "muse"].includes(s2.textBackend) ? s2.textBackend : "auto"; // who writes the reviews: auto = the image agent (agent runs) / Codex
       if (s2.textBackend && !["codex", "antigravity", "claude", "muse"].includes(s2.textBackend)) s2.textBackend = "codex";
       if (!s2.museKey) { if (s2.textBackend === "muse") s2.textBackend = "codex"; if (s2.reviewAi === "muse") s2.reviewAi = "auto"; }
+      if (!["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(s2.promptModule)) s2.promptModule = "auto";
       delete s2.runMode;
       if (!isClaudeModel(s2.claudeModel)) s2.claudeModel = CLAUDE_DEFAULT_MODEL;
       s2.claudeModelGroups = CLAUDE_MODEL_GROUPS;
@@ -1012,6 +1013,7 @@ async function handle(req, res) {
         delete cur.projectThreads; delete cur.scanThreads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend) || (given.textBackend === "muse" && museKeyFound())) cur.textBackend = given.textBackend;
         if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi) || (given.reviewAi === "muse" && museKeyFound())) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
+        if (typeof given.promptModule === "string") { if (given.promptModule === "auto" || !given.promptModule) delete cur.promptModule; else if (["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(given.promptModule)) cur.promptModule = given.promptModule; } // Prompt type of this session (src/domain/image-prompt.ps1 reads it)
         if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
         if (typeof given.claudeModel === "string") { if (!given.claudeModel) delete cur.claudeModel; else if (isClaudeModel(given.claudeModel)) cur.claudeModel = given.claudeModel; }
         if (typeof given.claudeEffort === "string") { if (!given.claudeEffort) delete cur.claudeEffort; else if (CLAUDE_EFFORTS.includes(given.claudeEffort)) cur.claudeEffort = given.claudeEffort; }
