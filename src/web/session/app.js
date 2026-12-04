@@ -196,7 +196,7 @@ const run = { active: false, since: 0, total: 0, done: 0, index: 0, stages: new 
 // What the next run uses, read from the server (run-settings.json + flow-browser); edited in Cấu hình.
 const TEXT_NAMES = { auto: "Auto", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude", muse: "Muse" };
 const IMAGE_NAMES = { codex: "Codex", agent: "Claude (Flow)", "agent-agy": "Antigravity", "agent-agy-flow": "Antigravity (Flow)", muse: "Muse (experimental)" };
-const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "" };
+const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "", queueCount: 40, queueScenes: 2 };
 async function loadCfg() {
   try {
     const saved = await (await fetch("/api/run-settings")).json();
@@ -208,6 +208,9 @@ async function loadCfg() {
     // the server answers the effective Luồng (saved, else 1); the Codex run keeps its old default 2 until a value is saved (codexThreads)
     cfg.threads = Number.isInteger(Number(saved.threads)) && saved.threads >= 1 ? Number(saved.threads) : 1;
     if (cfg.image === "codex" && Number.isInteger(Number(saved.codexThreads))) cfg.threads = Number(saved.codexThreads);
+    cfg.queueCount = Number.isInteger(Number(saved.queueCount)) && saved.queueCount >= 1 ? Number(saved.queueCount) : 40;
+    cfg.queueScenes = Number.isInteger(Number(saved.queueScenes)) && saved.queueScenes >= 1 && saved.queueScenes <= 4 ? Number(saved.queueScenes) : 2;
+    if (ui.nextRun) ui.nextRun.textContent = `Next run: ${cfg.queueCount} products · ${cfg.queueScenes} photos each (change in Settings)`;
     cfg.account = String(saved.flowAccount || "").toLowerCase();
   } catch {}
   try {
@@ -263,8 +266,6 @@ function buildMain() {
   const cardRun = el("div", "card"); ui.cardRun = cardRun;
   const runHead = el("header"); runHead.append(el("h2", "", { text: "Run" }));
   const runBody = el("section", "pad");
-  ui.runCount = numeric(1, 200, 10); ui.runCount.title = "Products to run: the products of the project with the fewest reviews come first, 1-200";
-  ui.runScenes = numeric(1, 4, 1); ui.runScenes.title = "Photos per product (review photos drawn from the project's library), 1-4";
   ui.btnRun = button("Run", true);
   // Chạy tiếp: continues the last stopped / unfinished Flow run (Claude or Antigravity) with its own items, context and sign wording.
   ui.btnResume = button("Resume");
@@ -273,7 +274,8 @@ function buildMain() {
   ui.btnStop.disabled = true;
   ui.lblStatus = label("", "muted grow-10");
   // Bắt đầu / Chạy tiếp / Dừng sit in the sticky page header, always within reach; the status line stays in the Chạy card.
-  const runKeys = el("div", "runkeys"); runKeys.append(label("Products", "muted"), ui.runCount, label("Photos", "muted"), ui.runScenes, ui.btnRun, ui.btnResume, ui.btnStop); actions.prepend(runKeys);
+  const runKeys = el("div", "runkeys"); ui.nextRun = label("", "muted small nextrun");
+  runKeys.append(ui.btnRun, ui.btnResume, ui.btnStop, ui.nextRun); actions.prepend(runKeys);
   const row1 = rowOf(ui.lblStatus);
   // In the order they are used: review the results, open them, then support. Cấu hình is in the header.
   ui.btnReview = button("Review & export"); ui.btnClearLog = button("Clear messages");
@@ -656,7 +658,6 @@ function buildProjectCard() {
   const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
-  const queueCount = ui.runCount, sceneCount = ui.runScenes; // the header's Run fields: Products to run, Photos per product
   // retry the products skipped earlier because no scene fitted (their skipped row is replaced); off by default, remembered per session
   const prepCount = numeric(0, 500, 50);
   prepCount.title = "Products the AI prepares this time, 0 = all remaining products (by collection, fewest reviews first)";
@@ -691,13 +692,11 @@ function buildProjectCard() {
     savedPick = { category: s.lastCategory || "" };
     if (ui.statThreads) ui.statThreads.firstChild.nodeValue = String(s.threadsSaved ? s.threads : cfg.threads || 1);
     scenePick = s.scenePick === "ai" ? "ai" : "random";
-    if (s.queueCount) queueCount.value = s.queueCount; if (s.queueScenes) sceneCount.value = s.queueScenes;
     if (s.prepCount !== undefined) prepCount.value = s.prepCount; if (s.prepScenes) prepScenes.value = s.prepScenes;
     refreshPrepared();
   }).catch(() => {});
-  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ queueCount: queueCount.value, queueScenes: sceneCount.value, prepCount: prepCount.value, prepScenes: prepScenes.value, lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
-  queueCount.onchange = remember; prepCount.onchange = remember; prepScenes.onchange = remember;
-  sceneCount.onchange = () => { remember(); refreshPrepared(); }; // the footer counts the prepared rows the queue can use with THIS number of scenes
+  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ prepCount: prepCount.value, prepScenes: prepScenes.value, lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
+  prepCount.onchange = remember; prepScenes.onchange = remember;
 
   // Two kinds of run can go at once: the main runner (scan / review count / the Flow run of Bắt đầu) and the LIGHT runner (queue, prep: no browser).
   let current = "", data = null, timer = null, runningMain = "", runningLight = "", startedAt = 0, lightStarted = 0, ticks = 0, otherActive = false, otherLight = false, prepText = "", fastNote = "", orderActive = false, orderWasActive = false;
@@ -723,7 +722,7 @@ function buildProjectCard() {
     prepBtn.disabled = lightBusy || otherLight || !has || !data.rows.length;
     indexBtn.disabled = lightBusy || otherLight || orderActive;
     tip(prepBtn, WHY_LIGHT, run.active || otherActive ? sharing : ""); tip(indexBtn, WHY_LIGHT, run.active || otherActive ? sharing : "");
-    queueCount.enabled = !lightBusy; sceneCount.enabled = !lightBusy; prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
+    prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
     stop.disabled = !(mainBusy || lightBusy || orderActive); stop.hidden = stop.disabled;
     // each Dừng says what it stops; with two runs at once (main + light) there are two buttons
     const FEAT = { scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library" };
@@ -758,7 +757,7 @@ function buildProjectCard() {
   // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for the selected project and the category filter.
   const refreshPrepared = async () => {
     if (!current) { prepText = ""; return; }
-    const q = new URLSearchParams({ project: current, category: catBox.value, scenes: String(sceneCount.value) });
+    const q = new URLSearchParams({ project: current, category: catBox.value, scenes: String(cfg.queueScenes) });
     const r = await fetch("/api/project/prepared?" + q).then((x) => x.json()).catch(() => null);
     prepText = r && !r.error ? `${r.ready_usable} ready · ${r.to_prepare} not prepared` : "";
     inQueue = r && !r.error ? r.in_queue : 0; paintStats();
@@ -901,7 +900,7 @@ function buildProjectCard() {
     if (!data) return messageBox("Open a project first (Open project), then click Run.", "Run");
     if (!data.rows.length) return messageBox("This project has no products yet. Use Scan website to collect them.", "Run");
     ui.btnRun.disabled = prepBtn.disabled = true; say("Picking products and photos…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, random: scenePick !== "ai" }) });
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: cfg.queueCount, scenes: cfg.queueScenes, random: scenePick !== "ai" }) });
     const a = await r.json().catch(() => ({}));
     refreshButtons(); updateActionAvailability();
     if (!r.ok) return say(a.error || "Could not pick the products.", "var(--destructive)");

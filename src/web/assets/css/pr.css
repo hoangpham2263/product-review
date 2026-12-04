@@ -451,3 +451,5 @@ table.table .warn { color: var(--amber-700); }
 }
 .rv-hint.rv-link { cursor: pointer; text-decoration: underline; }
 .rv-export .btn { height: 2.25rem; }
+.nextrun { flex-basis: 100%; }
+@media (min-width: 64rem) { .nextrun { flex-basis: auto; margin-left: 0.5rem; } }

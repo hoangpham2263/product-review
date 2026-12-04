@@ -938,6 +938,7 @@ async function handle(req, res) {
       if (!["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(s2.promptModule)) s2.promptModule = "auto";
       s2.scenePick = s2.scenePick === "ai" ? "ai" : "random";
       s2.signDesign = s2.signDesign === "same" ? "same" : "similar";
+      s2.queueCount = Number.isInteger(s2.queueCount) && s2.queueCount >= 1 ? s2.queueCount : 40; s2.queueScenes = Number.isInteger(s2.queueScenes) && s2.queueScenes >= 1 && s2.queueScenes <= 4 ? s2.queueScenes : 2;
       delete s2.runMode;
       if (!isClaudeModel(s2.claudeModel)) s2.claudeModel = CLAUDE_DEFAULT_MODEL;
       s2.claudeModelGroups = CLAUDE_MODEL_GROUPS;
@@ -986,7 +987,7 @@ async function handle(req, res) {
         if (typeof given.flowAccount === "string") { const v = given.flowAccount.trim(); if (!v) delete cur.flowAccount; else if (v.length <= 120 && /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(v)) cur.flowAccount = v; }
         // the two separate pairs of the Dự án popup: Thêm vào hàng chờ (count 1-200, scenes 1-4) and Chuẩn bị trước (count 0-500, 0 = all; scenes 1-4)
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
-        for (const [k, lo, hi] of [["queueCount", 1, 200], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
+        for (const [k, lo, hi] of [["queueCount", 1, 1000000], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
         // what the person picked in the Dự án / Quét web popups, per window: the project, its category, the scan link / max / project
         if (typeof given.lastProject === "string" && (given.lastProject === "" || /^[a-z0-9][a-z0-9-]{1,60}$/.test(given.lastProject))) cur.lastProject = given.lastProject;
         if (typeof given.lastCategory === "string" && given.lastCategory.length <= 120) cur.lastCategory = given.lastCategory.replace(/[\r\n]+/g, " ");
@@ -1104,7 +1105,7 @@ async function handle(req, res) {
     if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     if (queueOrder && queueOrder.active) return send(res, 409, { error: "An Add to queue command is still running (" + orderLine() + "). Wait for it to finish or click Stop." });
-    const count = Math.min(200, Math.max(1, Math.round(Number(given.count)) || 10));
+    const count = Math.max(1, Math.round(Number(given.count)) || 40);
     const scenes = Math.min(4, Math.max(1, Math.round(Number(given.scenes)) || 2));
     const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
     const filters = projectArgs({ ...given, category });

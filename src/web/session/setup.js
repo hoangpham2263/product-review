@@ -209,13 +209,18 @@
   const rPrompt = row("Prompt type", "Auto picks the prompt type from the product. Set it when every product of this project is the same kind (e.g. Sign for neon).", select("rv-prompt"));
   const rvPrompt = rPrompt.controls[0];
   rvPrompt.onchange = async () => { rPrompt.result(await saveRs({ promptModule: rvPrompt.value })); rs.promptModule = rvPrompt.value; };
+  const rvCount = number("rv-qcount", 1, undefined, "Products per run"), rvScenes = number("rv-qscenes", 1, 4, "Photos per product");
+  const rCount = row("Products per run", "How many products one click on Run takes: the products of the project with the fewest reviews come first (1 or more).", rvCount);
+  const rScenes = row("Photos per product", "Review photos drawn for each product from the project's library (1 to 4).", rvScenes);
+  rvCount.onchange = () => { const n = clamp(rvCount.value, 1, undefined, 40); rvCount.value = n; saveRs({ queueCount: n }).then((x) => rCount.result(x)); };
+  rvScenes.onchange = () => { const n = clamp(rvScenes.value, 1, 4, 2); rvScenes.value = n; saveRs({ queueScenes: n }).then((x) => rScenes.result(x)); };
   const rPick = row("Scene picking", "Random: the photos of each product are drawn from the project's library by code, no AI, in seconds. AI picks: an AI looks at candidate photos (queue prompt) and chooses.", select("rv-pick"));
   const rvPick = rPick.controls[0];
   rvPick.onchange = async () => { rPick.result(await saveRs({ scenePick: rvPick.value })); rs.scenePick = rvPick.value; };
   const rSign = row("Sign design", "Similar: neon and lit signs are designed anew in the style of the listing (new text, font and logo). Same as listing: the artwork stays and only the text changes.", select("rv-sign"));
   const rvSign = rSign.controls[0];
   rvSign.onchange = async () => { rSign.result(await saveRs({ signDesign: rvSign.value })); rs.signDesign = rvSign.value; };
-  rowsRun.append(rThreads, rPick, rPrompt, rSign); rThreads.querySelector(".lab").append(el("small", "mean", "Runs at the same time everywhere: Start, Add to queue, Prepare ahead, scans and review counts (1 or more). Google Flow and browser-driven engines always run one at a time."));
+  rowsRun.append(rThreads, rCount, rScenes, rPick, rPrompt, rSign); rThreads.querySelector(".lab").append(el("small", "mean", "Runs at the same time everywhere: Start, Add to queue, Prepare ahead, scans and review counts (1 or more). Google Flow and browser-driven engines always run one at a time."));
   rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, undefined, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
 
   // ===== load =====
@@ -235,6 +240,7 @@
     fill(rvPrompt, ["auto", "worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"], ["Auto", "Worn", "Surface", "Furniture", "Wall-mounted", "Sign (lit)"], r.promptModule || "auto");
     fill(rvPick, ["random", "ai"], ["Random (no AI)", "AI picks (queue prompt)"], r.scenePick === "ai" ? "ai" : "random");
     fill(rvSign, ["similar", "same"], ["Similar (new text, font, logo)", "Same as listing (only the text changes)"], r.signDesign === "same" ? "same" : "similar");
+    rvCount.value = r.queueCount; rvScenes.value = r.queueScenes;
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
     cgroups = r.claudeModelGroups || []; fillClaude(r.claudeModel || DEFAULT_CM);
     fill(ceffort, CE, CE.map(effLabel), r.claudeEffort || "");
