@@ -585,11 +585,15 @@ function orderStatus() {
 function orderLine() {
   if (!queueOrder) return "";
   const added = orderAdded(), o2 = queueOrder, rest = Math.max(0, o2.total - added);
-  return "Queue: added " + added + "/" + o2.total + (o2.state === "claude" ? " (" + rest + " " + queueAiName() + " still being picked)" : "");
+  return "Choosing photos (AI) " + added + "/" + o2.total + (o2.state === "claude" ? " · " + queueAiName() + " looks at the photos (it can see images; Muse cannot)" : "");
 }
 function finishOrder(state, message = "") {
   if (!queueOrder) return;
-  queueOrder.state = state; queueOrder.active = false; queueOrder.message = message || (state === "done" ? "Everything has been added." : "");
+  const o3 = queueOrder, got = orderAdded(), secs = Math.round((Date.now() - (o3.t0 || Date.now())) / 1000);
+  o3.state = state; o3.active = false;
+  const skipped = Math.max(0, o3.total - got);
+  const timing = got ? " Picking took " + secs + " s (" + (secs / got).toFixed(1) + " s per product, " + queueAiName() + ")." : "";
+  o3.message = message || (state === "done" ? "Photos chosen for " + got + " products." + timing : state === "cancelled" ? "Photo picking stopped: " + got + " products already have photos and stay in the list (Resume runs them)." : (skipped ? "No fitting scene photo for " + skipped + " product(s): skipped (not replaced by random photos)." : "") + timing);
   if (queueOrderTimer) { clearInterval(queueOrderTimer); queueOrderTimer = null; }
 }
 async function startOrderClaude(need) {
@@ -615,7 +619,7 @@ async function orderTick() {
   try {
     if (orderAdded() >= o2.total) return finishOrder("done");
     if (o2.state === "claude" && !light.isActive()) {
-      return finishOrder(orderAdded() >= o2.total ? "done" : "stopped", orderAdded() >= o2.total ? "" : "Run " + queueAiName() + " ended with " + (o2.total - orderAdded()) + " products still missing.");
+      return finishOrder(orderAdded() >= o2.total ? "done" : "stopped");
     }
   } finally { o2.busy = false; }
 }
@@ -667,7 +671,7 @@ function progressOf(st) {
     }
     if (st.mode === "queue" && queueOrder && queueOrder.project === st.project) {
       const done = orderAdded();
-      return { nums: { done, total: queueOrder.total }, done, total: queueOrder.total, label: "Queue: added " + done + "/" + queueOrder.total + shards + " · " + t + eta(st, done, queueOrder.total) };
+      return { nums: { done, total: queueOrder.total }, done, total: queueOrder.total, label: "Choosing photos (AI) " + done + "/" + queueOrder.total + shards + " · " + t + eta(st, done, queueOrder.total) };
     }
   } catch {}
   return null;
@@ -905,7 +909,7 @@ async function handle(req, res) {
       if (s2.textBackend && !["codex", "antigravity", "claude", "muse"].includes(s2.textBackend)) s2.textBackend = "codex";
       if (!s2.museKey) { if (s2.textBackend === "muse") s2.textBackend = "codex"; if (s2.reviewAi === "muse") s2.reviewAi = "auto"; }
       if (!["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(s2.promptModule)) s2.promptModule = "auto";
-      s2.scenePick = s2.scenePick === "ai" ? "ai" : "random";
+      s2.scenePick = s2.scenePick === "random" ? "random" : "ai"; // AI picks (photos fit the product) is the default
       s2.signDesign = s2.signDesign === "same" ? "same" : "similar";
       s2.queueCount = Number.isInteger(s2.queueCount) && s2.queueCount >= 1 ? s2.queueCount : 40; s2.queueScenes = Number.isInteger(s2.queueScenes) && s2.queueScenes >= 1 && s2.queueScenes <= 4 ? s2.queueScenes : 2;
       delete s2.runMode;
@@ -940,7 +944,7 @@ async function handle(req, res) {
         delete cur.projectThreads; delete cur.scanThreads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend) || (given.textBackend === "muse" && museKeyFound())) cur.textBackend = given.textBackend;
         if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi) || (given.reviewAi === "muse" && museKeyFound())) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
-        if (given.scenePick === "ai") cur.scenePick = "ai"; else if (given.scenePick === "random") delete cur.scenePick; // Scene picking: random (default, no AI) | ai
+        if (given.scenePick === "random") cur.scenePick = "random"; else if (given.scenePick === "ai") delete cur.scenePick; // Scene picking: ai (default, photos fit the product) | random (fast, may not fit)
         if (typeof given.signDesign === "string") { if (given.signDesign === "same") cur.signDesign = "same"; else delete cur.signDesign; } // Sign design: similar (default) | same
         if (typeof given.promptModule === "string") { if (given.promptModule === "auto" || !given.promptModule) delete cur.promptModule; else if (["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(given.promptModule)) cur.promptModule = given.promptModule; } // Prompt type of this session (src/domain/image-prompt.ps1 reads it)
         if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
@@ -1088,7 +1092,7 @@ async function handle(req, res) {
     // AI picks: nothing to do when no product is left; otherwise an order of this session runs the AI on the light runner
     if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, finished: true, message: "No products left to run: all are already queued or used." });
     if (light.isActive()) return send(res, 409, { error: lightBusyText("Another light run is in progress in this window. Wait for it to finish or click Stop.") });
-    queueOrder = { active: true, project: id, threads: savedThreads(), total: count, scenes, category, filters, base, state: "", message: "", claudeNeed: 0 };
+    queueOrder = { active: true, project: id, threads: savedThreads(), total: count, scenes, category, filters, base, state: "", message: "", claudeNeed: 0, t0: Date.now() };
     const r = await startOrderClaude(count);
     if (!r.ok) { queueOrder.active = false; return send(res, r.status || 500, { error: r.error }); }
     queueOrderTimer = queueOrderTimer || setInterval(() => { orderTick().catch(() => {}); }, 3000);

@@ -234,16 +234,34 @@ function Get-LibraryPhotos([string]$LibraryGroup) {
     Import-QueueLibs
     $catalogPath = Join-Path $LibraryDir 'catalog.json'
     if (-not (Test-Path -LiteralPath $catalogPath)) { Update-SourceCatalog $LibraryDir }
-    # the 5 MB catalog is parsed once per command, not once per library group
-    if (-not $script:CatalogByFile) {
-        $script:CatalogByFile = @{}
-        if (Test-Path -LiteralPath $catalogPath) {
-            $catalog = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($photo in @($catalog.photos)) { $script:CatalogByFile[([string]$photo.file).Normalize([Text.NormalizationForm]::FormC)] = $photo }
-        }
-    }
-    $byFile = $script:CatalogByFile
+    # The 5 MB catalog takes ~9 s to parse: its slice of THIS group is cached as a small tab-separated file (workspace/cache/catalog-<group>.tsv), rebuilt only
+    # when catalog.json is newer. Without a cache the catalog is parsed once per command.
     $prefix = $LibraryGroup.Normalize([Text.NormalizationForm]::FormC)
+    $sha1 = [Security.Cryptography.SHA1]::Create()
+    $cacheKey = ([BitConverter]::ToString($sha1.ComputeHash([Text.Encoding]::UTF8.GetBytes($prefix))).Replace('-', '').ToLowerInvariant()).Substring(0, 16)
+    $cacheFile = Join-Path (Join-Path $ProjectRoot 'workspace/cache') "catalog-$cacheKey.tsv"
+    $byFile = @{}
+    if ((Test-Path -LiteralPath $cacheFile) -and (Test-Path -LiteralPath $catalogPath) -and (Get-Item -LiteralPath $cacheFile).LastWriteTimeUtc -ge (Get-Item -LiteralPath $catalogPath).LastWriteTimeUtc) {
+        foreach ($line in [IO.File]::ReadAllLines($cacheFile, [Text.Encoding]::UTF8)) {
+            $c = $line -split "`t"
+            if ($c.Count -ge 4) { $byFile[$c[0]] = [pscustomobject]@{ file = $c[0]; category = $c[1]; source_kind = $c[2]; sha256 = $c[3] } }
+        }
+    } else {
+        if (-not $script:CatalogByFile) {
+            $script:CatalogByFile = @{}
+            if (Test-Path -LiteralPath $catalogPath) {
+                $catalog = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                foreach ($photo in @($catalog.photos)) { $script:CatalogByFile[([string]$photo.file).Normalize([Text.NormalizationForm]::FormC)] = $photo }
+            }
+        }
+        $rows = New-Object Collections.Generic.List[string]
+        foreach ($key in $script:CatalogByFile.Keys) {
+            if (-not $key.StartsWith($prefix + '/')) { continue }
+            $ph = $script:CatalogByFile[$key]; $byFile[$key] = $ph
+            $rows.Add((@($key, [string]$ph.category, $(if ($ph.PSObject.Properties['source_kind']) { [string]$ph.source_kind } else { '' }), [string]$ph.sha256) -join "`t"))
+        }
+        try { New-Item -ItemType Directory -Force -Path (Split-Path $cacheFile -Parent) | Out-Null; [IO.File]::WriteAllLines($cacheFile, [string[]]$rows.ToArray(), [Text.UTF8Encoding]::new($false)) } catch { }
+    }
     return @(Get-SourceGroupFiles $LibraryDir $LibraryGroup | ForEach-Object {
             $info = $byFile["$prefix/$($_.name)"]
             [pscustomobject]@{ name = $_.name; md5 = $_.md5; category = $(if ($info) { [string]$info.category } else { '' }); kind = $(if ($info -and $info.PSObject.Properties['source_kind']) { [string]$info.source_kind } else { '' }); sha256 = $(if ($info) { [string]$info.sha256 } else { '' }); local = $_.local }
@@ -414,7 +432,7 @@ function Get-LibraryPhotosCached([string]$LibraryGroup) {
     if (-not $script:LibraryByGroup.ContainsKey($k)) { $script:LibraryByGroup[$k] = @(Get-LibraryPhotos $k) }
     return $script:LibraryByGroup[$k]
 }
-# One photo of a group by name through a table built once per command (a PowerShell Where-Object over 4500 photos per lookup is what made queue-from-prepared take minutes).
+# One photo of a group by name through a table built once per command (a PowerShell Where-Object over 4500 photos per lookup is what made scene picking take minutes).
 $script:LibraryNameIndex = @{}
 function Get-LibraryPhotoByName([string]$LibraryGroup, [string]$Name) {
     $k = $LibraryGroup.Normalize([Text.NormalizationForm]::FormC)
@@ -798,9 +816,11 @@ switch ($Command) {
             # max 60). Numbered contact sheets (20 per sheet). Claude looks at the sheet and picks the scenes that fit; nothing is claimed until it records them.
             if (-not $Group) { Fail-Scan 'Pass -Group "<library group>" (CLI scenes lists them).' 'BAD_GROUP' }
             $take = if ($Limit -gt 0) { [Math]::Min(60, $Limit) } else { 16 }
+            $swCand = [Diagnostics.Stopwatch]::StartNew()
             $drawNo = [Math]::Max(1, [Math]::Min(3, [int]$Draw))
             $sessionTag = if ($env:PR_SESSION) { $env:PR_SESSION } else { 'default' }
-            $seedText = $(if ($Seed) { [string]$Seed } else { [string]$Project + '|' + $sessionTag }) + '|' + $drawNo
+            # A fresh seed per call (time + window) unless -Seed is given: the shuffle of the WHOLE unused pool differs every run, so every library photo has the same chance over time.
+            $seedText = $(if ($Seed) { [string]$Seed } else { [string]$Project + '|' + $sessionTag + '|' + [DateTime]::UtcNow.Ticks }) + '|' + $drawNo
             $g = $Group.Normalize([Text.NormalizationForm]::FormC)
             $pool = Get-ScenePool $g $Category $seedText ''
             if (-not $pool.photos) { Fail-Scan "The library group $g has no photos: pick a group from 'scenes'." 'NO_SCENES' }
@@ -814,11 +834,12 @@ switch ($Command) {
                 $chosen += [pscustomobject]@{ item = $item; file = $c.file }
             }
             Save-PHashCache
+            $sampleMs = $swCand.ElapsedMilliseconds; $swCand.Restart()
             $i = 0
             $items = @($chosen | ForEach-Object { $i++; [pscustomobject]@{ number = $i; name = $_.item.photo.name; path = $_.file; c = $_.item } })
             $sheets = @()
             if ($items.Count) { $sheets = @(New-ContactSheets $items $(if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'candidates' }) $Cols 20) }
-            Write-ScanJson ([ordered]@{ group = $g; draw = $drawNo; max_draws = 3; photos_in_group = $pool.photos; free = $pool.free; count = $items.Count; sheets = $sheets; candidates = @($items | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
+            Write-ScanJson ([ordered]@{ group = $g; draw = $drawNo; max_draws = 3; photos_in_group = $pool.photos; free = $pool.free; count = $items.Count; sheets = $sheets; candidates = @($items | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) ; timing_ms = [ordered]@{ sample = $sampleMs; sheets = $swCand.ElapsedMilliseconds; thumbs_cached = $script:ThumbStats.cached; thumbs_built = $script:ThumbStats.built } })
         }
         'scene-apply' {
             # Batch: -File picks.json = [ {"url": "...", "group": "Áo", "scenes": ["a.jpg","b.jpg"]}, {"url": "...", "skip": true, "reason": "..."} ]; -Mode queue
@@ -864,7 +885,7 @@ switch ($Command) {
             $S = [Math]::Min(4, [Math]::Max(1, $(if ($SceneCount -gt 0) { $SceneCount } else { 2 })))
             $trace = $env:PR_SCAN_TRACE -eq '1'; $watch = [Diagnostics.Stopwatch]::StartNew()
             $mark = { param($what) if ($trace) { [Console]::Error.WriteLine(('[trace] {0,7:N1}s {1}' -f $watch.Elapsed.TotalSeconds, $what)) } }
-            $seedText = if ($Seed) { [string]$Seed } else { [string]$ProjectId }
+            $seedText = if ($Seed) { [string]$Seed } else { [string]$ProjectId + '|' + [DateTime]::UtcNow.Ticks } # fresh per run
             $strip = { param($t) (([string]$t).ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', '' -replace [char]0x111, 'd') }
             $groupNames = @(@((Get-SourceManifest).groups) | Where-Object { $_.enabled -ne $false } | ForEach-Object { [string]$_.name })
             $kinds = @(

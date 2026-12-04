@@ -7,7 +7,7 @@ function Get-SessionWorkspaceDir([string]$ProjectRoot) {
     return Join-Path ([IO.Path]::GetFullPath($ProjectRoot)) 'workspace'
 }
 # One short-lived OS mutex per session workspace guards every write of the run queue (urls.txt, references.json): the app, queue-add,
-# queue-from-prepared and the running batch (Remove-FromQueue) can write at the same time without losing an entry. The batch's own
+# queue-add and the running batch (Remove-FromQueue) can write at the same time without losing an entry. The batch's own
 # urls.txt.lock (held for a whole run) is a different thing and is not touched.
 function Use-QueueMutex([string]$WorkspaceDir, [scriptblock]$Body, [int]$TimeoutSec = 30) {
     $md5 = [Security.Cryptography.MD5]::Create()

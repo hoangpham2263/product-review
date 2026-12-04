@@ -1,10 +1,20 @@
-# Contact sheet: up to 24 photos tiled into ONE png (about 300 px per tile) with a big number on each tile, plus a legend number -> name.
+﻿# Contact sheet: up to 24 photos tiled into ONE png (about 300 px per tile) with a big number on each tile, plus a legend number -> name.
 # Claude Reads one sheet instead of opening 12-20 files one by one (scene index, scene candidates, product groups). It only draws pictures;
 # it never judges or picks anything.
 Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
 . (Join-Path $PSScriptRoot '../../core/setup/atomic-file.ps1')
 
 $script:ContactSheetMax = 24
+# Persistent thumbnail cache (one JPG per photo and tile size, keyed by path + size + write time): built once, reused by every later sheet, so a sheet is
+# assembled from small files in milliseconds. workspace/cache/thumbs (shared, safe to delete).
+$script:ThumbDir = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'workspace/cache/thumbs'
+$script:ThumbStats = @{ cached = 0; built = 0 }
+function Get-ThumbFile([string]$Path, [int]$Tile) {
+    $info = Get-Item -LiteralPath $Path -ErrorAction Stop
+    $sha = [Security.Cryptography.SHA1]::Create()
+    $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($info.FullName.ToLowerInvariant() + '|' + $info.Length + '|' + $info.LastWriteTimeUtc.Ticks))).Replace('-', '').ToLowerInvariant()
+    return (Join-Path $script:ThumbDir ("$key-$Tile.jpg"))
+}
 # $Items: objects with number (int), name (legend text) and path (a JPG / PNG on disk). Writes $Out (png) and $Out + '.json' (the legend).
 # Returns { sheet, legend = [{ n, name }], missing = [names that could not be drawn] }.
 function New-ContactSheet([object[]]$Items, [string]$Out, [int]$Cols = 4, [int]$Tile = 300) {
@@ -38,7 +48,24 @@ function New-ContactSheet([object[]]$Items, [string]$Out, [int]$Cols = 4, [int]$
             $g.FillRectangle([System.Drawing.Brushes]::Gainsboro, $x, $y, $Tile, $Tile)
             $img = $null
             try {
-                $img = [System.Drawing.Image]::FromFile([string]$item.path)
+                $thumb = Get-ThumbFile ([string]$item.path) $Tile
+                if (Test-Path -LiteralPath $thumb) { $img = [System.Drawing.Image]::FromFile($thumb); $script:ThumbStats.cached++ }
+                else {
+                    $big = [System.Drawing.Image]::FromFile([string]$item.path)
+                    try {
+                        $k = [math]::Min(1.0, [math]::Min($Tile / $big.Width, $Tile / $big.Height))
+                        $tw = [math]::Max(1, [int]($big.Width * $k)); $th = [math]::Max(1, [int]($big.Height * $k))
+                        $small = New-Object System.Drawing.Bitmap $tw, $th
+                        $sg = [System.Drawing.Graphics]::FromImage($small)
+                        try { $sg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; $sg.DrawImage($big, 0, 0, $tw, $th) } finally { $sg.Dispose() }
+                        New-Item -ItemType Directory -Force -Path $script:ThumbDir | Out-Null
+                        $tmpThumb = "$thumb.$PID.tmp"
+                        $small.Save($tmpThumb, [System.Drawing.Imaging.ImageFormat]::Jpeg); $small.Dispose()
+                        Move-Item -LiteralPath $tmpThumb -Destination $thumb -Force
+                        $script:ThumbStats.built++
+                    } finally { $big.Dispose() }
+                    $img = [System.Drawing.Image]::FromFile($thumb)
+                }
                 # fit the whole photo in the tile (no crop: a wall or a corner of the room must stay visible)
                 $scale = [math]::Min($Tile / $img.Width, $Tile / $img.Height)
                 $w = [int]($img.Width * $scale); $h = [int]($img.Height * $scale)
