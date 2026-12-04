@@ -58,24 +58,3 @@ export function openTerminal(program) {
   execFile("osascript", ["-e", `tell application "Terminal" to do script "${quoted.replace(/["\\]/g, "\\$&")}"`, "-e", 'tell application "Terminal" to activate']);
 }
 
-// The system file dialog: real paths, opened at folder. filter is "images" or "table" (CSV or ZIP / RAR / 7Z).
-export function chooseFiles({ folder = "", table = false }, done) {
-  const lines = (err, stdout) => done(err ? [] : String(stdout).split(/\r?\n/).map((p) => p.trim()).filter(Boolean));
-  if (onWindows) {
-    const filter = table ? "Import table|*.csv;*.zip;*.rar;*.7z" : "Images|*.png;*.jpg;*.jpeg";
-    const script = `Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.OpenFileDialog; $d.Multiselect=$true; $d.Title=${quote(table ? "Choose import table" : "Choose images")}; $d.Filter=${quote(filter)}; `
-      + `if(${quote(folder)} -and (Test-Path -LiteralPath ${quote(folder)})){$d.InitialDirectory=${quote(folder)}}; `
-      + `$owner=New-Object Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false;Opacity=0}; $owner.Show(); `
-      + `if($d.ShowDialog($owner) -eq 'OK'){$d.FileNames}; $owner.Dispose()`;
-    return execFile(PWSH, ["-STA", ...psCommand(script)], { windowsHide: true }, lines);
-  }
-  const at = folder && existsSync(folder) ? ` default location (POSIX file ${JSON.stringify(folder)})` : "";
-  const what = table ? `"Choose import table" of type {"csv", "zip", "rar", "7z"}` : `"Choose images" of type {"public.png", "public.jpeg"}`;
-  const script = `set picked to choose file with prompt ${what} with multiple selections allowed${at}
-set out to ""
-repeat with f in picked
-set out to out & POSIX path of f & linefeed
-end repeat
-return out`;
-  execFile("osascript", ["-e", script], lines);
-}

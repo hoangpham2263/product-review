@@ -16,7 +16,7 @@ import { readBrowserEngine, BROWSER_ENGINES, isDevtoolsConnect, effectiveFlowBro
 import { readFlowBrowser, saveFlowBrowser, localChromeProfiles, tokenProfiles, saveExtensionToken, followFlowAccount } from "../../core/setup/flow-browser.mjs";
 import { currentSession, sessionLabel, sessionWorkspace, sharedWorkspace, registerSession, updateSession, unregisterSession, listSessions, lockHolder, releaseLocks, peekGroup, sessionTitle, profileLabelOf, projectBusyBy, claimProjectFocus, readSeededJson, updateJsonLocked, SESSION_RE } from "../../core/setup/session.mjs";
 import { createFlowLogin, profileDirOf, profileGoogleAccounts, findChrome, flowOpenUrl, WINDOW_ARGS } from "../../core/setup/flow-login.mjs";
-import { PWSH, toolEnv, psFile, psCommand, killTree, chooseFiles } from "../../core/platform.mjs";
+import { PWSH, toolEnv, psFile, psCommand, killTree } from "../../core/platform.mjs";
 import { shellOrigin, shellBase, shellRunning, startHeadlessSession, openShellWithSession, focusInShell } from "../../core/tabs/shell-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,7 +30,6 @@ let PORT = BASE_PORT;
 const sharedWs = sharedWorkspace(root);
 const workspace = sessionWorkspace(root, session);
 const logs = join(workspace, "logs");
-const uploads = join(workspace, "temp", "mac-uploads");
 const configApi = createConfigApi({ hubRoot: root, pwsh: PWSH, env: toolEnv });
 // Agent mode: Claude Code drives Google Flow and writes the reviews (core/setup/agent-run.mjs, docs/agent-prompt.md).
 const agentRunner = createAgentRunner({ toolRoot: root, workspace, profileDir: profileDirOf(workspace), getBrowser: () => readFlowBrowser(workspace, sharedWs), session, kind: "main" });
@@ -99,7 +98,7 @@ function linkStates() {
 const textLines = (f) => { try { return readFileSync(f, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith("#")); } catch { return []; } };
 // The links the ACTIVE image run of this session (Bắt đầu / Chạy tiếp) works on. The run keeps its own copy (its folder's urls.input.txt, else agent-items.json);
 // until it has written one, every link queued when it started (Codex: the queue read at start; agent: the queue now, as its prepare reads it). While a run goes ONLY
-// these links stay locked (the window's rows, queueSave / draftSave / import / review guards below); every other link of the queue can be added, edited or removed.
+// these links stay locked (the window's rows, queueSave / review guards below); every other link of the queue can be added, edited or removed.
 // flow = the run drives Google Flow (flow-pace reads this session's Chrome profile and browser engine on every prompt).
 function activeRunLinks() {
   let dir = "", start = null, kind = "", flow = false;
@@ -115,15 +114,13 @@ function activeRunLinks() {
   return { active: true, run: dir ? basename(dir) : "", kind, flow, links: [...new Set(links)] };
 }
 const FLOW_LIVE_WHY = "Running — the current run reads this choice on every Flow submit (pacing per Chrome profile): stop the run or wait for it to finish, then change it.";
-const RUN_LINK_WHY = "The current run is using this product: wait for the run to finish or click Stop, then edit.";
 // Guards of the window's queue / review calls (POST /api/rpc) while a run goes: only the part that touches the active run is refused or kept; the rest goes through.
 // Returns { error } (409), or { args, warning } to forward.
 function guardRpc(cmd, args) {
-  if (!["queueSave", "draftSave", "reviewDecide", "reviewExportAll"].includes(cmd)) return { args };
+  if (!["queueSave", "reviewDecide", "reviewExportAll"].includes(cmd)) return { args };
   const act = activeRunLinks();
   if (!act.active) return { args };
   const mine = new Set(act.links.map(normLink));
-  if (cmd === "draftSave") return mine.has(normLink(args && args.url)) ? { error: RUN_LINK_WHY } : { args };
   if (cmd === "queueSave") {
     // A link of the active run that is still queued is never removed mid-run: it is kept (appended back) and the window is told; every other change is saved.
     const inFile = textLines(join(workspace, "urls.txt"));
@@ -552,18 +549,6 @@ async function syncState() {
   return { running: !!sync.proc, status };
 }
 
-// ----- Nhập hàng loạt in the background (src/import-batch.ps1, as on Windows); the dialog polls its status file -----
-const imports = { proc: null, statusFile: join(logs, "import-status-mac.json"), inputFile: join(logs, "import-input-mac.csv") };
-async function startImport(text, folder) {
-  if (imports.proc) return false;
-  await rm(imports.statusFile, { force: true });
-  await writeFile(imports.inputFile, text, "utf8");
-  const out = openSync(logFile("mac-import.log"), "a");
-  imports.proc = spawn(PWSH, psFile(join(root, "src", "import-batch.ps1"), ["-File", imports.inputFile, "-Folder", folder, "-StatusFile", imports.statusFile]), { cwd: root, env: toolEnv, windowsHide: true, stdio: ["ignore", out, out] });
-  imports.proc.on("exit", () => { imports.proc = null; rm(imports.inputFile, { force: true }).catch(() => {}); });
-  return true;
-}
-
 // ----- HTTP -----
 const allowedFile = (p) => {
   const full = resolve(p);
@@ -921,19 +906,6 @@ async function handle(req, res) {
     try { return send(res, 200, { result: await rpc(cmd, g.args), ...(g.warning ? { warning: g.warning } : {}) }); }
     catch (e) { return send(res, 400, { error: e.message }); }
   }
-  if (path === "/api/upload" && req.method === "POST") {
-    // Pasted, dropped or picked images become local files the PowerShell code can snapshot.
-    const name = (url.searchParams.get("name") || "image.png").replace(/[^\w.-]/g, "_");
-    const ext = extname(name).toLowerCase();
-    if (![".png", ".jpg", ".jpeg"].includes(ext) && !([".zip", ".rar", ".7z"].includes(ext) && url.searchParams.get("import"))) return send(res, 400, { error: "Choose a PNG or JPEG image." });
-    // import=<id>: an image of a dropped import folder, kept by its own name in <uploads>/import-<id>/images.
-    const id = (url.searchParams.get("import") || "").replace(/[^\w]/g, "");
-    const dir = id ? join(uploads, `import-${id}`, "images") : uploads;
-    await mkdir(dir, { recursive: true });
-    const file = join(dir, id ? basename(url.searchParams.get("name") || "") : `${randomUUID().replace(/-/g, "")}${ext}`);
-    await writeFile(file, await body(req));
-    return send(res, 200, { path: file, folder: id ? dirname(dir) : "" });
-  }
   if (path === "/api/sync" && req.method === "POST") {
     const { groups = [] } = JSON.parse((await body(req)).toString("utf8") || "{}");
     const names = groups.map(String).filter((g) => /^[\p{L}\p{N}][\p{L}\p{N} -]{0,59}$/u.test(g));
@@ -941,23 +913,6 @@ async function handle(req, res) {
     return (await startSync(names)) ? send(res, 200, { ok: true }) : send(res, 409, { error: "A download to this computer is already running." });
   }
   if (path === "/api/sync" && req.method === "GET") return send(res, 200, await syncState());
-  if (path === "/api/import" && req.method === "POST") {
-    const { text = "", folder = "" } = JSON.parse((await body(req)).toString("utf8") || "{}");
-    // During a run a table may attach images to any link except the ones the active run works on.
-    const act = activeRunLinks();
-    if (act.active) {
-      const mine = new Set(act.links.map(normLink));
-      const parsed = await rpc("importParse", { text: String(text), folder: String(folder) }).catch(() => null);
-      const hit = (parsed ? (Array.isArray(parsed.links) ? parsed.links : parsed.links ? [parsed.links] : []) : []).filter((u) => mine.has(normLink(u)));
-      if (hit.length) return send(res, 409, { error: `${hit.length} links in the table are used by the current run (${hit.slice(0, 2).join(", ")}${hit.length > 2 ? ", …" : ""}). Remove those lines and import again, or wait for the run to finish.` });
-    }
-    return (await startImport(String(text), String(folder))) ? send(res, 200, { ok: true }) : send(res, 409, { error: "An import is already in progress." });
-  }
-  if (path === "/api/import" && req.method === "GET") {
-    const status = await readFile(imports.statusFile, "utf8").then(JSON.parse).catch(() => null);
-    return send(res, 200, { running: !!imports.proc, status });
-  }
-  if (path === "/api/import" && req.method === "DELETE") { try { imports.proc?.kill("SIGKILL"); } catch {} return send(res, 200, { ok: true }); }
   if (path === "/api/run" && req.method === "POST") {
     try { await startRun(JSON.parse((await body(req)).toString("utf8") || "{}")); return send(res, 200, { ok: true }); }
     catch (e) { return send(res, 400, { error: e.message }); }
@@ -981,6 +936,7 @@ async function handle(req, res) {
       if (s2.textBackend && !["codex", "antigravity", "claude", "muse"].includes(s2.textBackend)) s2.textBackend = "codex";
       if (!s2.museKey) { if (s2.textBackend === "muse") s2.textBackend = "codex"; if (s2.reviewAi === "muse") s2.reviewAi = "auto"; }
       if (!["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(s2.promptModule)) s2.promptModule = "auto";
+      s2.scenePick = s2.scenePick === "ai" ? "ai" : "random";
       s2.signDesign = s2.signDesign === "same" ? "same" : "similar";
       delete s2.runMode;
       if (!isClaudeModel(s2.claudeModel)) s2.claudeModel = CLAUDE_DEFAULT_MODEL;
@@ -1014,6 +970,7 @@ async function handle(req, res) {
         delete cur.projectThreads; delete cur.scanThreads;
         if (["codex", "antigravity", "claude"].includes(given.textBackend) || (given.textBackend === "muse" && museKeyFound())) cur.textBackend = given.textBackend;
         if (["auto", "codex", "claude", "antigravity"].includes(given.reviewAi) || (given.reviewAi === "muse" && museKeyFound())) { cur.reviewAi = given.reviewAi; if (given.reviewAi !== "auto") cur.textBackend = given.reviewAi; }
+        if (given.scenePick === "ai") cur.scenePick = "ai"; else if (given.scenePick === "random") delete cur.scenePick; // Scene picking: random (default, no AI) | ai
         if (typeof given.signDesign === "string") { if (given.signDesign === "same") cur.signDesign = "same"; else delete cur.signDesign; } // Sign design: similar (default) | same
         if (typeof given.promptModule === "string") { if (given.promptModule === "auto" || !given.promptModule) delete cur.promptModule; else if (["worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"].includes(given.promptModule)) cur.promptModule = given.promptModule; } // Prompt type of this session (src/domain/image-prompt.ps1 reads it)
         if (["codex", "agent"].includes(given.imageBackend) || (given.imageBackend === "muse" && museKeyFound())) cur.imageBackend = given.imageBackend;
@@ -1162,7 +1119,8 @@ async function handle(req, res) {
       const ra = await runScan(["scene-auto", "-Mode", "queue", "-Project", id, "-Limit", String(need), "-SceneCount", String(scenes), ...filters], 900000);
       if (!ra.ok) return send(res, 500, { error: ra.error || "Could not pick at random.", from_prepared: got });
       const n = Number(ra.done) || 0, left = Number(ra.left_out) || 0;
-      return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: "Added " + n + " randomly picked products" + (left ? ", " + left + " products without a fitting image" : "") + ". See the list in the main window.", added: n });
+      const skipped = (Array.isArray(ra.reasons) ? ra.reasons : []).map((x) => "No scene photo left in the library for " + String(x.url || "").replace(/^.*[/]/, "") + (x.reason ? " (" + x.reason + ")" : "")).slice(0, 8);
+      return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: "Picked photos for " + n + " products" + (left ? "; skipped " + left + ":\n" + skipped.join("\n") : "") + ".", added: n });
     }
     // 2. nothing left that Claude could queue: say so instead of starting it
     if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: got ? "Only " + got + " products left to add: all added (the other products are already used or already in the queue)." : "No products left to add to the queue (already used or already in the queue)." });
@@ -1260,21 +1218,6 @@ async function handle(req, res) {
     if (!light.isActive()) return send(res, hadOrder ? 200 : 409, hadOrder ? { ok: true } : { error: "No prepare / add-to-queue run is in progress." });
     const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
-  // Scenes box = 0: no Claude run. The N products with the fewest reviews (category filter) go into the queue with only their link and
-  // project photo (src/scan.ps1 queue-direct, the same writer as queue-add).
-  if (path === "/api/project/queue/direct" && req.method === "POST") {
-    const given = JSON.parse((await body(req)).toString("utf8") || "{}");
-    const id = String(given.project || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
-    { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
-    const count = Math.min(200, Math.max(1, Math.round(Number(given.count)) || 10));
-    const args = ["queue-direct", "-Project", id, "-Limit", String(count), ...(String(given.category || "").trim() ? ["-Collection", String(given.category).trim()] : [])];
-    return execFile(PWSH, psFile(join(root, "src", "scan.ps1"), args), { cwd: root, env: toolEnv, timeout: 120000, windowsHide: true, encoding: "utf8" }, (err, out) => {
-      let r = null; try { r = JSON.parse(String(out || "").trim().split(String.fromCharCode(10)).pop()); } catch { /* below */ }
-      if (r?.ok) return send(res, 200, { ok: true, added: r.added });
-      send(res, 500, { error: r?.error || (err && err.message) || "Could not add to the queue." });
-    });
-  }
   if (path === "/api/project/queue/status" && req.method === "GET") return send(res, 200, { ...withProgress(light.status()), light: true });
   // Own Chrome sign-in for Claude (Flow): status (short headless check), open (normal Chrome window for the person to sign in).
   // Which browser Claude (Flow) drives: everyday Chrome (a profile chosen from this machine) or the tool's own Chrome.
@@ -1305,13 +1248,6 @@ async function handle(req, res) {
   if (path === "/api/agent/stop" && req.method === "POST") { disarmReviewsLoop(); const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error }); }
   // Cấu hình (core/setup/config-api.mjs).
   if (await configApi(req, res, path)) return;
-  if (path === "/api/choose-images" && req.method === "POST") {
-    // The system file dialog: opens the app's own folder and returns real paths (no copy through the browser).
-    // table: a CSV or ZIP / RAR / 7Z archive for Nhập hàng loạt instead of images.
-    const { folder = "", table = false } = JSON.parse((await body(req)).toString("utf8") || "{}");
-    chooseFiles({ folder, table }, (paths) => send(res, 200, { paths }));
-    return;
-  }
   if (path === "/api/reload" && req.method === "POST") {
     // Tải lại: a fresh server on the files as they are now; the page reloads once it answers again. Not mid-run.
     if (run.proc || agent.isActive()) return send(res, 409, { error: "A run is in progress. Stop it or wait for it to finish, then reload." });
@@ -1537,7 +1473,7 @@ function listen(attempt = 0) {
 // Run end: the queue map (references.json) keeps only the links still in urls.txt. ONE place for every run type (Codex, Claude / Antigravity agent runs, light runs,
 // stopped or failed ones): the moment nothing runs any more, and once at start-up (a previous server may have ended mid-run). Under the queue mutex (rpc pruneMap).
 // A resumable run is not affected: its prepared items live in its own run folder (agent-items.json, refs/) and a continuation only takes links still in urls.txt.
-const anyRunBusy = () => !!(run.proc || agent.isActive() || light.isActive() || (queueOrder && queueOrder.active) || sync.proc || imports.proc);
+const anyRunBusy = () => !!(run.proc || agent.isActive() || light.isActive() || (queueOrder && queueOrder.active) || sync.proc);
 let mapWasBusy = true;
 function pruneIdleMap() {
   if (anyRunBusy()) { mapWasBusy = true; return; }

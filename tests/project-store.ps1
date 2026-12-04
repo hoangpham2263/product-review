@@ -2,7 +2,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'src/bootstrap.ps1')
-. (Join-Path $root 'src/application/batch-import.ps1')
 function Assert($Value, [string]$Message) { if (-not $Value) { throw $Message } }
 # Dự án: one project folder per web (project.json, menu.json, products.csv, images/); a project is found again by its site, `used` and the
 # review numbers survive, a link that finishes is marked used in every project table, and Nhập hàng loạt reads the table (used = T skipped).
@@ -34,8 +33,5 @@ try {
     $summary = Get-ProjectSummary $opened.Dir
     Assert ($summary.products -eq 2 -and $summary.with_reviews -eq 1) 'The summary counts products and checked links.'
     Assert (@(Get-ProjectList $projects).Count -eq 1) 'The project list has the project.'
-    # Nhập hàng loạt: review columns accepted; a `used` column of an older table is ignored (no skipping)
-    $parsed = ConvertFrom-ProductBatch ([IO.File]::ReadAllText($csv)) $opened.Dir
-    Assert (-not @($parsed.Errors).Count -and @($parsed.Rows).Count -eq 2) 'The import reads the project table: both rows to run, no unknown column.'
     'project-store OK'
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }

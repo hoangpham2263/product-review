@@ -206,7 +206,7 @@ $QueueUrlsPath = Join-Path (Get-SessionWorkspaceDir $ProjectRoot) 'urls.txt'
 $LibraryDir = if ($env:PR_LIBRARY_DIR) { [IO.Path]::GetFullPath($env:PR_LIBRARY_DIR) } else { Join-Path $ProjectRoot 'workspace/source-photos' }
 # Dot-sourcing inside a function defines the functions only in that function's scope (they vanish when it returns), so the libraries are
 # loaded here, at script level, for the queue commands. Import-QueueLibs stays as a no-op for the existing callers.
-if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-direct', 'queue-todo', 'prep-todo', 'prep-add', 'prep-status', 'queue-from-prepared', 'scene-index-status', 'scene-index-todo', 'scene-index-add', 'scene-candidates', 'scene-apply', 'scene-auto', 'prep-add-many', 'queue-add-many', 'contact-sheet')) {
+if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-todo', 'prep-todo', 'prep-add', 'prep-status', 'queue-from-prepared', 'scene-index-status', 'scene-index-todo', 'scene-index-add', 'scene-candidates', 'scene-apply', 'scene-auto', 'prep-add-many', 'queue-add-many', 'contact-sheet')) {
     . (Join-Path $PSScriptRoot 'application/image-feedback.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/source-catalog.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/source-sync.ps1')
@@ -311,7 +311,7 @@ function Find-UsedScenes([string]$Hash, [string]$ExceptUrl = '') {
 }
 
 # Writes the queue entry (references.json) and the urls.txt line of one product: its project photo plus $Picked scenes (may be none). Same code for
-# queue-add (Claude's scenes) and queue-direct (no scenes). Never called for a link already queued.
+# queue-add (Claude's scenes). Never called for a link already queued.
 function Add-QueueEntry([string]$Dir, $Row, $Picked) {
     $productFile = Join-Path (Join-Path $Dir 'images') $Row.product_image
     $productSha = Get-FileHashText $productFile 'SHA256'
@@ -757,62 +757,6 @@ switch ($Command) {
             # -Grouped: the same products by kind (collection / title type word), each group with a product sheet when -Sheet (one Read per group).
             if ($Grouped -and -not $TopUp) { $answer['groups'] = @(Get-ProductGroups $todoRows $dir ([bool]$Sheet)) }
             Write-ScanJson $answer
-        }
-        'queue-direct' {
-            # No Claude, no scenes: the first -Limit products, fewest reviews first (same filters as queue-todo: -Collection, not queued yet) go into
-            # the queue with only the link and the project product photo.
-            Import-QueueLibs
-            $dir = Get-ScanDir $ProjectId
-            $queued = Get-QueuedKeys
-            $directRows = @(Get-ProjectCandidates $dir | Where-Object { -not $queued.Contains((Get-ScanUrlKey $_.product_url)) })
-            if ($Limit -gt 0) { $directRows = @($directRows | Select-Object -First $Limit) }
-            $addedUrls = @()
-            foreach ($directRow in $directRows) { [void](Add-QueueEntry $dir $directRow @()); $addedUrls += $directRow.product_url }
-            Write-ScanJson ([ordered]@{ project = $ProjectId; added = $addedUrls.Count; urls = $addedUrls })
-        }
-        'scenes' {
-            # No -Group: the library groups. With -Group: its photos (name, category, local path when already on disk); -Category and -Limit narrow it.
-            Import-QueueLibs
-            if (-not $Group) {
-                $groups = @(@((Get-SourceManifest).groups) | Where-Object { $_.enabled -ne $false } | ForEach-Object { [ordered]@{ group = [string]$_.name; photos = @($_.files).Count } })
-                Write-ScanJson ([ordered]@{ groups = $groups })
-            } else {
-                $all = @(Get-LibraryPhotos $Group)
-                $photos = @($all | Where-Object { -not $Category -or $_.category -eq $Category })
-                $categories = @($photos | Group-Object category | ForEach-Object { [ordered]@{ category = $_.Name; photos = $_.Count } })
-                # -Prefetch downloads the photos of the selection that are not on disk yet, so every one can be hashed (dup_of / used_count).
-                if ($Prefetch) { foreach ($missing in @($photos | Where-Object { -not $_.local })) { try { $missing.local = Get-LibraryPhotoFile $Group $missing } catch { } } }
-                # Hash of every photo on disk (cached); dup_of = the first photo of the library that looks the same (so Claude can skip the copies).
-                foreach ($photo in $all) { $photo | Add-Member NoteProperty phash (Get-LibraryPhotoHash $Group $photo) -Force }
-                $firstOf = @{}
-                $withHash = @($all | Where-Object { $_.phash })
-                for ($i = 0; $i -lt $withHash.Count; $i++) {
-                    $firstOf[$withHash[$i].name] = ''
-                    for ($j = 0; $j -lt $i; $j++) { if ((Get-PHashDistance $withHash[$i].phash $withHash[$j].phash) -le $SceneSameDistance) { $firstOf[$withHash[$i].name] = $withHash[$j].name; break } }
-                }
-                foreach ($photo in $photos) {
-                    $usedBy = @(if ($photo.phash) { Find-UsedScenes $photo.phash })
-                    $photo | Add-Member NoteProperty used_count (@($usedBy | ForEach-Object { if ($_.url) { Get-ScanUrlKey $_.url } else { $_.where } } | Sort-Object -Unique).Count) -Force
-                    $photo | Add-Member NoteProperty dup_of $(if ($firstOf.ContainsKey($photo.name)) { [string]$firstOf[$photo.name] } else { '' }) -Force
-                }
-                Save-PHashCache
-                # Unused first, copies last, then a stable shuffle (md5 order, not the alphabetical one) so the first ones are not always taken.
-                $photos = @($photos | Sort-Object @{ Expression = { [bool]$_.dup_of } }, @{ Expression = { $_.used_count } }, @{ Expression = { [string]$_.md5 } })
-                if ($Limit -gt 0) { $photos = @($photos | Select-Object -First $Limit) }
-                Write-ScanJson ([ordered]@{ group = $Group; categories = $categories; count = $photos.Count; hashed = @($photos | Where-Object { $_.phash }).Count; photos = @($photos | ForEach-Object { [ordered]@{ name = $_.name; category = $_.category; kind = $_.kind; local = $_.local; checked = [bool]$_.phash; used_count = $_.used_count; dup_of = $_.dup_of } }) })
-            }
-        }
-        'scene-get' {
-            # Makes sure one library photo is on this machine (downloads it when missing, md5 checked) and prints its path, so Claude can look at it.
-            Import-QueueLibs
-            if (-not $Group -or -not $SceneNames) { Fail-Scan 'Pass -Group <group> and -SceneNames <photo name> (the name from the scenes list).' 'BAD_SCENE' }
-            $photo = @(Get-LibraryPhotos $Group | Where-Object { $_.name -eq $SceneNames.Trim() })
-            if (-not $photo.Count) { Fail-Scan "No photo '$SceneNames' in group $Group." 'UNKNOWN_SCENE' }
-            $sceneFile = Get-LibraryPhotoFile $Group $photo[0]
-            $sceneHash = Get-PHash $sceneFile ("lib:$Group/$($photo[0].name):$($photo[0].md5)")
-            $usedBy = @(Find-UsedScenes $sceneHash)
-            Save-PHashCache
-            Write-ScanJson ([ordered]@{ group = $Group; name = $SceneNames.Trim(); category = $photo[0].category; file = $sceneFile; used_count = $usedBy.Count; used_in = @($usedBy | ForEach-Object { $_.where } | Sort-Object -Unique) })
         }
         'queue-add' {
             # One product into the run queue: its link into urls.txt, its project photo as the product image and 1-4 DIFFERENT library photos
@@ -1261,7 +1205,7 @@ switch ($Command) {
             $sheets = @(New-ContactSheets $list $(if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'sheet' }) $Cols 20)
             Write-ScanJson ([ordered]@{ count = $list.Count; sheets = $sheets; legend = @($list | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
         }
-        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-direct | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
+        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
     }
 } catch {
     Fail-Scan $_.Exception.Message 'TOOL_ERROR'

@@ -13,7 +13,6 @@ $workspace = Initialize-ProjectWorkspace $root
 . (Join-Path $srcDir 'application/agent-lessons.ps1')
 . (Join-Path $srcDir 'application/image-feedback.ps1')
 . (Join-Path $srcDir 'application/manual-references.ps1')
-. (Join-Path $srcDir 'application/batch-import.ps1')
 . (Join-Path $srcDir 'application/scan-store.ps1')
 . (Join-Path $srcDir 'infrastructure/csv.ps1')
 . (Join-Path $srcDir 'application/batch-review.ps1')
@@ -46,11 +45,6 @@ function Get-EntryInfo([string]$MapFile, [string]$Url) {
             sign_text = [string](@($_.scenes | Where-Object { $_.PSObject.Properties['sign_text'] -and $_.sign_text } | ForEach-Object { $_.sign_text } | Select-Object -First 1)[0]) } } })
     [pscustomobject]@{ url = $Url; products = $products; scenes = @($products | ForEach-Object { @($_.scenes) }) }
 }
-function Assert-DraftRoot([string]$Path) {
-    $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-    if (-not $Path -or -not [IO.Path]::GetFullPath($Path).StartsWith($temp) -or (Split-Path $Path -Leaf) -notmatch '^product-reference-[0-9a-f]{32}$') { throw 'Invalid draft.' }
-}
-
 function Invoke-Rpc([string]$Cmd, $A) {
     switch ($Cmd) {
         'state' {
@@ -62,86 +56,10 @@ function Invoke-Rpc([string]$Cmd, $A) {
                 version = $version; output = $workspace.Output; exports = $workspace.Exports; codex = [bool](Get-Command codex -ErrorAction SilentlyContinue)
             }
         }
-        'rows' { return @(@($A.urls) | ForEach-Object { Get-EntryInfo $mapPath ([string]$_) }) }
-        'groups' { return @(if ($A.local) { Get-SourcePhotoGroups $libraryRoot } else { Get-SourceGroupChoices $root }) }
-        'sourceFiles' { return (Get-SourcePickerFiles $libraryRoot ([string]$A.group)) }
         'quotaSummary' { . (Join-Path $srcDir '../core/setup/quota.ps1'); return (Get-QuotaSummary) }
         'aiModels' { return [pscustomobject]@{ settings = (Get-AiSettings $root); models = @(Get-AiModels $root) } }
         'aiSummary' { return (Get-AiModelSummary $root) }
         'aiSettingsSet' { Set-AiSettings $root ([string]$A.model) ([string]$A.effort); return $true }
-        'sourceDefault' { return (Get-DefaultSourceGroup $root) }
-        'sourceDefaultSet' { Set-DefaultSourceGroup $root ([string]$A.group); return $true }
-        'sourceIndexedFiles' { return @(Get-SourceIndexedFiles $libraryRoot ([string]$A.group)) }
-        'sourcePick' { return @(Save-SourceGroupFiles $libraryRoot ([string]$A.group) @($A.files)) }
-        'sourceLocalFiles' { return @(Get-LocalSourceFiles $libraryRoot ([string]$A.group)) }
-        'reviewFolder' {
-            # "+ Máy" opens this app's own library: the group used last, else workspace/source-photos.
-            $group = if ($A.group) { Join-Path $libraryRoot ([string]$A.group).Normalize([Text.NormalizationForm]::FormC) } else { '' }
-            return $(if ($group -and (Test-Path -LiteralPath $group)) { $group } else { $libraryRoot })
-        }
-        'sourceDir' { return (Get-SourcePhotoDirectory $libraryRoot ([string]$A.group)) }
-        'draftOpen' {
-            $temp = Join-Path ([IO.Path]::GetTempPath()) ('product-reference-' + [Guid]::NewGuid().ToString('N'))
-            $draftMap = Join-Path $temp 'workspace/reference-inputs/references.json'
-            New-Item -ItemType Directory -Path (Split-Path $draftMap -Parent) -Force | Out-Null
-            Write-FeedbackJson $draftMap (Read-ManualReferenceMap $mapPath)
-            return $temp
-        }
-        # Nút Dán fallback: Windows reads the clipboard itself (the browser's navigator.clipboard.read often sees no image).
-        # A copied picture (screenshot, "Copy image") is saved as PNG; copied image FILES (Explorer) are returned as they are.
-        'clipboardImages' {
-            $dir = Join-Path $workspace.Root 'temp/mac-uploads'
-            New-Item -ItemType Directory -Path $dir -Force | Out-Null
-            $out = Join-Path $dir ('clipboard-' + [Guid]::NewGuid().ToString('N') + '.png')
-            # Clipboard needs an STA thread: a short separate Windows PowerShell -STA process does the read.
-            $script = @'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$ext = '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'
-if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
-    [Windows.Forms.Clipboard]::GetFileDropList() | Where-Object { $ext -contains [IO.Path]::GetExtension($_).ToLowerInvariant() }
-} elseif ([Windows.Forms.Clipboard]::ContainsImage()) {
-    $img = [Windows.Forms.Clipboard]::GetImage(); $img.Save($args[0], [Drawing.Imaging.ImageFormat]::Png); $img.Dispose(); $args[0]
-}
-'@
-            $tmp = Join-Path $dir ('clip-' + [Guid]::NewGuid().ToString('N') + '.ps1')
-            [IO.File]::WriteAllText($tmp, $script, [Text.UTF8Encoding]::new($true))
-            try { $paths = @(& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $tmp $out 2>$null | ForEach-Object { [string]$_ } | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) }
-            finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
-            return ,$paths
-        }
-        'draftInfo' { Assert-DraftRoot $A.root; return (Get-EntryInfo (Join-Path $A.root 'workspace/reference-inputs/references.json') ([string]$A.url)) }
-        'draftAttach' {
-            Assert-DraftRoot $A.root
-            $url = [string]$A.url
-            if ($A.role -eq 'Product' -and -not $url) { $url = 'https://local.invalid/products/manual-' + [Guid]::NewGuid().ToString('N') }
-            if (-not (Test-HttpUrl $url)) { throw 'Paste a valid link before adding images.' }
-            $productIndex = if ($null -ne $A.productIndex) { [int]$A.productIndex } else { -1 }
-            foreach ($path in @($A.paths)) { [void](Save-ManualReference $A.root $url ([string]$path) $(if ($A.role -eq 'Product') { 'Product' } else { 'Scene' }) $productIndex) }
-            return $url
-        }
-        'draftRemoveScene' { Assert-DraftRoot $A.root; Remove-ManualScene (Join-Path $A.root 'workspace/reference-inputs/references.json') ([string]$A.url) ([int]$A.index) ([int]$A.productIndex); return $true }
-        'draftSignText' { Assert-DraftRoot $A.root; Set-ManualSignText (Join-Path $A.root 'workspace/reference-inputs/references.json') ([string]$A.url) ([int]$A.productIndex) ([string]$A.text); return $true }
-        'draftClearProduct' { Assert-DraftRoot $A.root; Clear-ManualProductImage (Join-Path $A.root 'workspace/reference-inputs/references.json') ([string]$A.url) ([int]$A.productIndex); return $true }
-        'draftRemoveProduct' { Assert-DraftRoot $A.root; Remove-ManualProduct (Join-Path $A.root 'workspace/reference-inputs/references.json') ([string]$A.url) ([int]$A.productIndex); return $true }
-        'draftSave' {
-            # Same rules as Save-ProductQueueDraft in the Windows window.
-            Assert-DraftRoot $A.root
-            $url = ([string]$A.url).Trim()
-            if (-not (Test-HttpUrl $url)) { throw 'The product link is not valid.' }
-            if ($url -in @($A.others)) { throw 'This link is already in the list.' }
-            $entry = @((Read-ManualReferenceMap (Join-Path $A.root 'workspace/reference-inputs/references.json')).entries | Where-Object product_url -eq $url)
-            # Under the queue mutex, like queueSave: Thêm vào hàng chờ (queue-add) may write references.json meanwhile, also while a run goes.
-            [void](Use-QueueMutex $workspace.Root {
-                $map = Read-ManualReferenceMap $mapPath; $map.entries = @($map.entries | Where-Object product_url -ne $url)
-                New-Item -ItemType Directory -Path (Split-Path $mapPath -Parent) -Force | Out-Null
-                Write-FeedbackJson $mapPath $map
-                if ($entry.Count) { Copy-ManualEntry $root $url $entry[0] }
-                $true
-            })
-            Remove-Item -LiteralPath $A.root -Recurse -Force -ErrorAction SilentlyContinue
-            return (Get-EntryInfo $mapPath $url)
-        }
-        'draftDiscard' { Assert-DraftRoot $A.root; Remove-Item -LiteralPath $A.root -Recurse -Force -ErrorAction SilentlyContinue; return $true }
         'queueSave' {
             # Same rules as Save-ProductQueueEditor in the Windows window.
             $all = @(@($A.urls) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
@@ -182,18 +100,6 @@ if ([Windows.Forms.Clipboard]::ContainsFileDropList()) {
             return @($finalUrls).Count
         }
         'pruneMap' { [void](Use-QueueMutex $workspace.Root { Remove-ManualEntriesExcept $mapPath @(if (Test-Path $workspace.Queue) { Get-Content $workspace.Queue -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } }); $true }); return $true }
-        # Nhập hàng loạt: problems by line, the links, and whether any row brings images (then src/import-batch.ps1 runs).
-        'importParse' {
-            $parsed = ConvertFrom-ProductBatch ([string]$A.text) ([string]$A.folder)
-            return @{ errors = @($parsed.Errors); links = @($parsed.Rows | ForEach-Object Url | Select-Object -Unique); images = [bool]@($parsed.Rows | Where-Object { $_.Product -or @($_.Reviews).Count }).Count }
-        }
-        'importArchive' { $folder = Expand-ProductBatchArchive ([string]$A.path) (Split-Path -Parent ([string]$A.path)); $csv = Get-ChildItem -LiteralPath $folder -Filter *.csv -File | Sort-Object { $_.Name -ne 'products.csv' } | Select-Object -First 1; return @{ folder = $folder; text = [IO.File]::ReadAllText($csv.FullName) } }
-        'importFile' { return [IO.File]::ReadAllText([string]$A.path) }
-        'parseLinks' {
-            $urls = @(([string]$A.text) -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') } | Select-Object -Unique)
-            foreach ($url in $urls) { if (-not (Test-HttpUrl $url)) { throw "Invalid link: $url" } }
-            return $urls
-        }
         'pending' { return (Get-PendingReviewCount ([string]$A.batch)) }
         'reviewBatches' {
             if (-not (Test-Path -LiteralPath $workspace.Output)) { return @() }
