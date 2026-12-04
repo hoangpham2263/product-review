@@ -1,5 +1,5 @@
 // Opens Product Review as a web app, the same way on macOS and Windows (start-app.cmd / start-app.command call this):
-// 1. the session (default without arguments, or "<session>" "<project>") is started WITHOUT a window (core/launch-session.mjs);
+// 1. a named session ("<session>" "<project>") is started WITHOUT a window (core/launch-session.mjs); without arguments NO session is started (shell only);
 // 2. the entry (core/tabs/shell-web.mjs, ONE fixed port from core/tabs/shell-port.mjs, no fallback) is started detached when it is not running
 //    (it survives this process and the terminal), or reused;
 // 3. the default browser opens the entry page: http://product-review.local/ when the shared local-domains name answers, else http://<this machine's IP>:<port>/ (LAN on by default; login always required), or 127.0.0.1 with --local.
@@ -52,7 +52,8 @@ const portFree = (p) => new Promise((ok) => {
   s.listen(p, "0.0.0.0", () => s.close(() => ok(true)));
 });
 
-try { await ensureSession(root, { session, project }); } catch (e) { fail(e.message); }
+// No arguments = the shell only: no blank default session is created; the user picks a project (Open project) and THAT starts its session.
+if (session || project) { try { await ensureSession(root, { session, project }); } catch (e) { fail(e.message); } }
 
 let shell = await getShell();
 if (shell && shell.ui !== "web") fail(`An old Product Review tab window is running on port ${port}. Close it, then reopen (stop-app).`);
