@@ -676,7 +676,7 @@ function buildProjectCard() {
   const settingsReady = fetch("/api/run-settings").then((x) => x.json()).then((s) => {
     savedPick = { category: s.lastCategory || "" };
     if (ui.statThreads) ui.statThreads.firstChild.nodeValue = String(s.threadsSaved ? s.threads : cfg.threads || 1);
-    scenePick = s.scenePick === "ai" ? "ai" : "random";
+    scenePick = s.scenePick === "random" ? "random" : "ai";
     refreshQueued();
   }).catch(() => {});
   const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
@@ -787,6 +787,9 @@ function buildProjectCard() {
     const [st, lt, od] = await Promise.all([fetch("/api/agent/status").then((x) => x.json()).catch(() => null), fetch("/api/light/status").then((x) => x.json()).catch(() => null), fetch("/api/project/queue/order").then((x) => x.json()).catch(() => null)]);
     if (!st || !lt) return;
     orderActive = !!(od && od.active);
+    // the photo-choosing phase of Run: visible in the progress area, and the header Stop works on it
+    if (ui.picking !== orderActive) { ui.picking = orderActive; updateActionAvailability(); }
+    if (od && od.active && !run.active) { ui.lblProgress.textContent = od.line; setBar(od.added || 0, od.total || 1, !od.added); }
     await refreshRunLine();
     const lightNow = lt.active && lt.mode === "queue";
     const mainNow = st.active && (st.mode === "scan" || st.mode === "reviews");
@@ -837,7 +840,7 @@ function buildProjectCard() {
     } else if (st.active && !mainNow) say("Another AI run (image generation) is in progress. Scan and Update review counts wait for it; Run still works.", "var(--amber-700)");
     // Thêm vào hàng chờ order: its live line wins over the run text; when it ends, the main list is reloaded and the result shown once
     if (od && od.active) { say(od.line + (runningLight ? "\n" + (lt.last_text || "") : ""), "var(--primary)"); orderWasActive = true; }
-    else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshQueued(); if (autoStart) { autoStart = false; if (od.state === "done" || od.added > 0) startNow(); } say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
+    else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshQueued(); if (autoStart) { autoStart = false; if (od.state !== "cancelled" && (od.state === "done" || od.added > 0)) startNow(); } say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
     refreshButtons();
     if (!st.active && !lt.active && !runningMain && !runningLight && !orderActive && timer) { clearInterval(timer); timer = null; }
   };
@@ -858,20 +861,21 @@ function buildProjectCard() {
   reviewsBtn.onclick = () => { if (data) begin("/api/project/reviews/run", { project: current }, "reviews", "Could not start updating review counts."); };
   // Run N products: the N products with the fewest reviews get their photos (random draw by default, or the AI picks: Settings > Run), then the run starts at once.
   // The photos are picked by code (random) or by an order of this window (AI picks), and the run starts when the list is ready.
-  let autoStart = false, scenePick = "random";
+  let autoStart = false, scenePick = "ai";
   const startNow = () => { if (state.rows.some((r) => r.url.trim())) startBatch(); else say("No product could be queued: nothing was added.", "var(--amber-700)"); };
+  ui.cancelPick = async () => { autoStart = false; say("Stopping photo choosing…", "var(--primary)"); await fetch("/api/project/queue/stop", { method: "POST" }).catch(() => {}); };
   ui.runProducts = async () => {
     if (!data) return messageBox("Open a project first (Open project), then click Run.", "Run");
     if (!data.rows.length) return messageBox("This project has no products yet. Use Scan website to collect them.", "Run");
     ui.btnRun.disabled = true; say("Picking products and photos…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: ui.runCount.value, scenes: ui.runScenes.value, random: scenePick !== "ai" }) });
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: ui.runCount.value, scenes: ui.runScenes.value, random: scenePick === "random" }) });
     const a = await r.json().catch(() => ({}));
     refreshButtons(); updateActionAvailability();
     if (!r.ok) return say(a.error || "Could not pick the products.", "var(--destructive)");
     await reloadQueueRows().catch(() => {});
     refreshQueued();
     if (a.finished || (a.needs_claude || 0) <= 0) { if (a.message) say(a.message, "var(--emerald-700)"); return startNow(); }
-    autoStart = true; orderActive = true; orderWasActive = true; ticks = 0; refreshButtons(); say((a.order && a.order.line) || "The AI is picking photos…", "var(--primary)"); watch();
+    autoStart = true; orderActive = true; orderWasActive = true; ui.picking = true; updateActionAvailability(); ticks = 0; refreshButtons(); say((a.order && a.order.line) || "The AI is picking photos…", "var(--primary)"); watch();
   };
   const stopMainRun = () => fetch(runningMain === "reviews" ? "/api/project/reviews/stop" : "/api/scan/stop", { method: "POST" }).catch(() => {});
   // Dừng stops the queue order when there is one, else the queue order when there is one, else the main run; the second button stops the main run when both run
@@ -913,7 +917,7 @@ function updateActionAvailability() {
   setBtn(ui.btnReview, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
   // Claude (Flow) cannot start until its own Chrome is signed in to Google Flow.
   if (usesFlow(cfg.image) && !flowExtensionMode() && flowLogin.state !== "logged_in") setBtn(ui.btnRun, true, "Not logged in to Google Flow: open Settings to log in.");
-  ui.btnStop.disabled = !run.active;
+  ui.btnStop.disabled = !(run.active || ui.picking);
   // Chạy tiếp: for a Flow run only when Tạo ảnh is a Flow engine; for a stopped / failed / interrupted Codex or Muse run (kind queue) always: it starts the run again on the unfinished links.
   if (ui.btnResume) { ui.btnResume.disabled = busy || !ui.resumeRun || ui.btnRun.disabled || (ui.resumeKind !== "queue" && !isFlow(cfg.image)); if (ui.btnResume._t0 === undefined) ui.btnResume._t0 = ui.btnResume.title || ""; ui.btnResume.title = busy ? (runBusy ? RUN_WHY : MODAL_WHY) : ui.btnResume._t0; }
   ui.flow.style.pointerEvents = modal ? "none" : "";
@@ -1280,7 +1284,7 @@ function wire() {
   ui.btnRun.onclick = () => ui.runProducts();
   ui.btnResume.onclick = () => resumeRun();
   refreshResumable();
-  ui.btnStop.onclick = async () => { if (run.active && run.agent) { run.stopped = true; await fetch("/api/agent/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } else if (run.active) { run.stopped = true; await fetch("/api/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } };
+  ui.btnStop.onclick = async () => { if (!run.active && ui.picking) { ui.cancelPick(); } else if (run.active && run.agent) { run.stopped = true; await fetch("/api/agent/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } else if (run.active) { run.stopped = true; await fetch("/api/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } };
   addEventListener("beforeunload", (e) => { if (run.active) { e.preventDefault(); e.returnValue = ""; } });
 }
 

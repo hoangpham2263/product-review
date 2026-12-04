@@ -67,7 +67,7 @@ function Get-ManualScenes($Entry) {
 }
 
 function Save-ManualMapEntry([string]$MapPath,$Map,$Entry) {
-    # The map is re-read INSIDE the queue mutex and the entry merged into that fresh copy, so two writers (the app, queue-from-prepared, queue-add)
+    # The map is re-read INSIDE the queue mutex and the entry merged into that fresh copy, so two writers (the app, queue-add)
     # never overwrite each other's entry. (-Map is only the fallback when the file cannot be read.)
     $ws = Split-Path (Split-Path ([IO.Path]::GetFullPath($MapPath)) -Parent) -Parent
     [void](Use-QueueMutex $ws {

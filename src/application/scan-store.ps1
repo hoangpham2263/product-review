@@ -46,7 +46,7 @@ function Get-ScanUrlKey([string]$Url) {
 }
 
 # ---- project files ----
-# Several sessions can work on the same project folder (scan, review count, prep, queue-from-prepared, a finished link marking its row used): every
+# Several sessions can work on the same project folder (scan, review count, queue-add, a finished link marking its row used): every
 # change of products.csv / reviews.json / menu.json / project.json is a read-modify-write under ONE lock per project (Use-ProjectLock), re-reading the file
 # inside the lock and changing only the touched rows, and every write goes through a temp file + rename (Write-FileAtomic).
 . (Join-Path $PSScriptRoot '../../core/setup/atomic-file.ps1')

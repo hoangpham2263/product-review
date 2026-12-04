@@ -23,7 +23,7 @@ function Read-UrlQueue([string]$Path) {
 
 # Remove the first occurrence of a finished URL (and blank lines) from the queue file.
 function Remove-FromQueue([string]$Path, [string]$Url) {
-    # Read and rewrite under the queue mutex: a link appended meanwhile (queue-from-prepared, queue-add) is never lost.
+    # Read and rewrite under the queue mutex: a link appended meanwhile (queue-add) is never lost.
     [void](Use-QueueMutex (Split-Path ([IO.Path]::GetFullPath($Path)) -Parent) {
         $removed = $false
         $remaining = @(foreach ($entry in @(Get-Content -LiteralPath $Path -Encoding UTF8)) {

@@ -209,7 +209,7 @@
   const rPrompt = row("Prompt type", "Auto picks the prompt type from the product. Set it when every product of this project is the same kind (e.g. Sign for neon).", select("rv-prompt"));
   const rvPrompt = rPrompt.controls[0];
   rvPrompt.onchange = async () => { rPrompt.result(await saveRs({ promptModule: rvPrompt.value })); rs.promptModule = rvPrompt.value; };
-  const rPick = row("Scene picking", "Random: the photos of each product are drawn from the project's library by code, no AI, in seconds. AI picks: an AI looks at candidate photos (queue prompt) and chooses.", select("rv-pick"));
+  const rPick = row("Scene picking", "AI picks (default): an AI that can see images (Claude or Antigravity, never Muse) looks at candidate photos of the project's library and chooses the ones that fit each product; products with no fitting photo are skipped. Random: drawn by code in seconds, may not fit.", select("rv-pick"));
   const rvPick = rPick.controls[0];
   rvPick.onchange = async () => { rPick.result(await saveRs({ scenePick: rvPick.value })); rs.scenePick = rvPick.value; };
   const rSign = row("Sign design", "Similar: neon and lit signs are designed anew in the style of the listing (new text, font and logo). Same as listing: the artwork stays and only the text changes.", select("rv-sign"));
@@ -233,7 +233,7 @@
     rvImage.title = r.museKey ? "" : "Muse (experimental): key missing, add workspace/secrets/muse-router.json to enable it";
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     fill(rvPrompt, ["auto", "worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"], ["Auto", "Worn", "Surface", "Furniture", "Wall-mounted", "Sign (lit)"], r.promptModule || "auto");
-    fill(rvPick, ["random", "ai"], ["Random (no AI)", "AI picks (queue prompt)"], r.scenePick === "ai" ? "ai" : "random");
+    fill(rvPick, ["ai", "random"], ["AI picks (photos fit the product)", "Random (fast, may not fit)"], r.scenePick === "random" ? "random" : "ai");
     fill(rvSign, ["similar", "same"], ["Similar (new text, font, logo)", "Same as listing (only the text changes)"], r.signDesign === "same" ? "same" : "similar");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
     cgroups = r.claudeModelGroups || []; fillClaude(r.claudeModel || DEFAULT_CM);

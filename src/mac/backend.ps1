@@ -80,7 +80,7 @@ function Invoke-Rpc([string]$Cmd, $A) {
                     }
                 }
             }
-            # Under the queue mutex, from a FRESH read: queue-add / queue-from-prepared / the running batch change urls.txt and references.json meanwhile. A.base = the links this page last
+            # Under the queue mutex, from a FRESH read: queue-add / the running batch change urls.txt and references.json meanwhile. A.base = the links this page last
             # synced with the file: a link in the file that is not in base was added elsewhere (kept); a link in base that left the file was removed elsewhere (a finished link: not written back).
             $finalUrls = Use-QueueMutex $workspace.Root {
                 $inFile = @(if (Test-Path -LiteralPath $workspace.Queue) { Get-Content -LiteralPath $workspace.Queue -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
