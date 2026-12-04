@@ -114,15 +114,6 @@ function checkbox(text) {
 const field = (text, control, cls = "") => { const f = el("div", "field " + cls); f.append(label(text, "muted"), control); return f; };
 const rowOf = (...kids) => { const r = el("div", "row"); r.append(...kids); return r; };
 const gridOf = (cls, ...kids) => { const r = el("div", cls); r.append(...kids); return r; };
-// Pick image files from disk; each one is uploaded so PowerShell gets a real file path.
-async function upload(file) {
-  const r = await fetch(`/api/upload?name=${encodeURIComponent(file.name || "clipboard.png")}`, { method: "POST", body: file });
-  const body = await r.json();
-  if (!r.ok) throw new Error(body.error);
-  return body.path;
-}
-const imageFiles = (items) => [...items].filter((f) => /^image\/(png|jpeg)$/.test(f.type));
-
 // Errors in this window are logged on the Mac side (workspace/logs/app-errors.log).
 const reportError = (message, stack) => fetch("/api/client-error", { method: "POST", body: JSON.stringify({ message: String(message || ""), stack: String(stack || "") }) }).catch(() => {});
 addEventListener("error", (e) => reportError(e.message, e.error?.stack || `${e.filename}:${e.lineno}:${e.colno}`));
@@ -178,35 +169,6 @@ addEventListener("keydown", (e) => {
   const top = stack.at(-1);
   if (e.key === "Escape" && top) { e.preventDefault(); (top.cancel || top.close)(); }
 });
-// Large dialog for content to inspect, compare or pick from (images, scenes, the image library): the shared PRPanel (openPreviewPanel) of ui.js, registered in the same stack as openWindow
-// (so the action locks, Esc and paste work the same). view.media = the big column, view.body = the details column, view.bar = the sticky actions.
-function openLargeWindow(title, opts = {}) {
-  const h = PRPanel({ title, ...opts });
-  const view = { h, media: h.media, body: h.content, bar: h.actions, win: h.root, closed: false, onClose: null, cancel: null, close: () => h.close() };
-  h.cancel = () => (view.cancel || view.close)();
-  h.onClose = () => { view.closed = true; stack.splice(stack.indexOf(view), 1); updateActionAvailability(); view.onClose?.(); };
-  stack.push(view);
-  updateActionAvailability();
-  return view;
-}
-// Menu shown under a button: [{ text, disabled, onClick }]; a click elsewhere closes it.
-function dropMenu(anchor, items) {
-  const menu = el("div", "menu");
-  const done = () => { menu.remove(); removeEventListener("mousedown", outside, true); removeEventListener("keydown", escape, true); };
-  const outside = (e) => { if (!menu.contains(e.target)) done(); };
-  const escape = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); done(); } };
-  for (const item of items) {
-    const row = el("div", item.disabled ? "off" : "", { text: item.text });
-    if (!item.disabled) row.onclick = () => { done(); item.onClick(); };
-    menu.append(row);
-  }
-  document.body.append(menu);
-  const r = anchor.getBoundingClientRect();
-  menu.style.top = Math.min(r.bottom + 4, Math.max(0, innerHeight - menu.offsetHeight - 8)) + "px";
-  menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px";
-  addEventListener("mousedown", outside, true);
-  addEventListener("keydown", escape, true);
-}
 // MessageBox.Show: resolves "OK", "Yes" or "No".
 function messageBox(text, title = "", buttons = ["OK"], labels = {}) {
   return new Promise((resolve) => {
@@ -291,13 +253,7 @@ function buildMain() {
 
   // Link sản phẩm & ảnh (full width). Every setting lives in Cấu hình; this window only holds what is needed to RUN.
   const cardList = el("div", "card");
-  const listHead = el("header"); listHead.append(el("h2", "", { text: "Product links & images" }));
-  const listActions = el("div", "card-actions");
-  ui.btnAdd = accent(small(button("Add products"))); ui.btnAdd.insertAdjacentHTML("afterbegin", ico("plus"));
-  ui.btnBulk = small(button("Bulk import"));
-  ui.btnClear = small(button("Clear all"));
-  listActions.append(ui.btnAdd, ui.btnBulk, ui.btnClear);
-  listHead.append(listActions);
+  const listHead = el("header"); listHead.append(el("h2", "", { text: "Products in this run" }));
   ui.flow = el("div", "qlist");
   const listBody = el("section", "flush"); listBody.append(ui.flow);
   cardList.append(listHead, listBody);
@@ -307,7 +263,9 @@ function buildMain() {
   const cardRun = el("div", "card"); ui.cardRun = cardRun;
   const runHead = el("header"); runHead.append(el("h2", "", { text: "Run" }));
   const runBody = el("section", "pad");
-  ui.btnRun = button("Start", true);
+  ui.runCount = numeric(1, 200, 10); ui.runCount.title = "Products to run: the products of the project with the fewest reviews come first, 1-200";
+  ui.runScenes = numeric(1, 4, 1); ui.runScenes.title = "Photos per product (review photos drawn from the project's library), 1-4";
+  ui.btnRun = button("Run", true);
   // Chạy tiếp: continues the last stopped / unfinished Flow run (Claude or Antigravity) with its own items, context and sign wording.
   ui.btnResume = button("Resume");
   ui.btnResume.disabled = true;
@@ -315,7 +273,7 @@ function buildMain() {
   ui.btnStop.disabled = true;
   ui.lblStatus = label("", "muted grow-10");
   // Bắt đầu / Chạy tiếp / Dừng sit in the sticky page header, always within reach; the status line stays in the Chạy card.
-  const runKeys = el("div", "runkeys"); runKeys.append(ui.btnRun, ui.btnResume, ui.btnStop); actions.prepend(runKeys);
+  const runKeys = el("div", "runkeys"); runKeys.append(label("Products", "muted"), ui.runCount, label("Photos", "muted"), ui.runScenes, ui.btnRun, ui.btnResume, ui.btnStop); actions.prepend(runKeys);
   const row1 = rowOf(ui.lblStatus);
   // In the order they are used: review the results, open them, then support. Cấu hình is in the header.
   ui.btnReview = button("Review & export"); ui.btnClearLog = button("Clear messages");
@@ -347,7 +305,7 @@ function buildMain() {
   setTimeout(refreshRunLine, 500);
   ui.bar = el("div", "progress");
   ui.bar.append(el("span"));
-  ui.lblProgress = label("Add products and their images to start.");
+  ui.lblProgress = label("Choose how many products to run, then click Run.");
   // the log shows only meaningful events (coloured status words / icons); the raw lines, nothing lost, are behind "Details"
   ui.logView = el("div", "logview");
   ui.txtLog = el("textarea", "text lograw", { readOnly: true });
@@ -466,8 +424,6 @@ setInterval(refreshLinkStates, 4000);
 // While a run goes ONLY the rows of the links it works on are locked (GET /api/run/active-links: the run's own copy of its links); every other row can be
 // opened, edited or removed. keys = null while a run goes and the list is not known yet: every row waits until it is.
 const runLinks = { keys: null, sig: "", run: "" };
-const ROW_WHY = "Running — this product is used by the current run: wait for it to finish or click Stop to edit / remove it.";
-const rowLocked = (row) => run.active && (!runLinks.keys || runLinks.keys.has(normLink(row.url)));
 async function refreshRunLinks() {
   if (!run.active) return;
   const res = await fetch("/api/run/active-links").catch(() => null);
@@ -484,7 +440,7 @@ async function refreshRunLinks() {
 setInterval(() => { if (run.active && !document.hidden) refreshRunLinks(); }, 3000);
 function renderRows() {
   statusOf = new WeakMap();
-  if (!state.rows.length) { ui.flow.innerHTML = window.PRKit.empty("layers", "No products yet. Click + Add products or Bulk import."); return; }
+  if (!state.rows.length) { ui.flow.innerHTML = window.PRKit.empty("layers", "No products to run yet. Choose a number of products and click Run."); return; }
   ui.flow.replaceChildren(...state.rows.map((row, i) => {
     const card = el("div", "qrow");
     const st = row.stage ? { text: row.stage.text, color: row.stage.color } : rowStatus(row);
@@ -495,32 +451,10 @@ function renderRows() {
     status.title = st.hint || "";
     tone(status, st.color);
     statusOf.set(row, status);
-    const open = small(button("View / edit")); open.insertAdjacentHTML("afterbegin", ico("pencil"));
-    const remove = el("button", "btn", { type: "button" }); remove.dataset.variant = "outline"; remove.dataset.size = "icon-sm"; remove.setAttribute("aria-label", "Remove product"); remove.innerHTML = ico("x");
-    remove.title = "Remove product";
     // Shown short ("shop.com › product-name"); the full link on hover.
     const url = el("div", "qurl nowrap", { text: shortUrl(row.url) }); markify(url);
     url.title = row.url.trim();
-    const act = el("div", "qact"); act.append(open, remove);
-    card.append(label("#" + (i + 1), "muted qn"), url, status, pic, act);
-    // A link the running run works on keeps its row closed (its images and its place in the queue belong to that run); every other row stays usable.
-    if (rowLocked(row)) { open.disabled = remove.disabled = true; open.title = remove.title = card.title = ROW_WHY; }
-    card.onclick = (e) => { if (!rowLocked(row) && !remove.contains(e.target)) showProductDialog(row); };
-    remove.onclick = (e) => { e.stopPropagation(); if (rowLocked(row)) return; state.rows.splice(state.rows.indexOf(row), 1); renderRows(); updateStatus(); persist(); };
-    // Drop images straight onto the row thumbnail.
-    pic.addEventListener("dragover", (e) => e.preventDefault());
-    pic.addEventListener("drop", async (e) => {
-      e.preventDefault(); e.stopPropagation();
-      if (rowLocked(row)) return messageBox(ROW_WHY, "Running");
-      try {
-        const files = imageFiles(e.dataTransfer.files);
-        if (!files.length) return;
-        const root = await api("draftOpen");
-        await api("draftAttach", { root, url: row.url.trim(), paths: await Promise.all(files.map(upload)) });
-        row.info = normInfo(await api("draftSave", { root, url: row.url.trim(), others: [], group: state.group }));
-        renderRows();
-      } catch (err) { row.stage = { text: err.message, color: "var(--destructive)" }; renderRows(); row.stage = null; }
-    });
+    card.append(label("#" + (i + 1), "muted qn"), url, status, pic);
     return card;
   }));
 }
@@ -588,7 +522,6 @@ async function loadState() {
 }
 
 // The list saves itself on every change; Bắt đầu checks that every link is ready.
-function persist() { saveQueue(false).catch(() => {}); }
 async function saveQueue(requireReady = false) {
   // base = the links of the last sync with urls.txt: the server keeps links added meanwhile (Thêm vào hàng chờ) and does not write back links the run finished.
   const urls = state.rows.map((r) => r.url);
@@ -615,171 +548,6 @@ async function updateReviewButton() {
   ui.btnReview.classList.toggle("accent", pending > 0);
 }
 
-// ----- product dialog: one row per product image, its review images beside it -----
-// Small thumbnails only; clicking one opens it large. Each pair becomes one generated image.
-function showImagePreview(path, title) {
-  const view = openLargeWindow(title, { single: true });
-  const photo = el("div", "pp-photo"), p = picture("pp-pic"); // the same picture box as the review preview: as large as the dialog allows
-  p.set(path);
-  photo.append(p); view.media.append(photo);
-}
-
-// Native macOS file dialog opened at a folder; returns the picked files' real paths.
-async function chooseImages(folder, table = false) {
-  const r = await fetch("/api/choose-images", { method: "POST", body: JSON.stringify({ folder, table }) }).then((x) => x.json()).catch(() => ({ paths: [] }));
-  return list(r.paths);
-}
-
-// "Từ kho ảnh": nothing loads until a danh mục is chosen, so the window opens at once. Thêm uses the picked
-// images directly (downloading only those not on this machine yet); Tải về máy brings the chosen danh mục, or
-// every danh mục, over in one go. Either way nothing is fetched twice.
-function showLibraryPicker() {
-  return new Promise((resolve) => {
-    const view = openLargeWindow("Pick review images from the image library", { wide: true });
-    // Photos in the big column; danh mục, Mặc định, Tải về máy and the count in the details column.
-    const groups = combo(); groups.classList.add("grow-12");
-    // Mặc định: the picker opens on this danh mục next time (and loads it at once).
-    const isDefault = checkbox("Default");
-    isDefault.input.disabled = true;
-    const sync = button("Download to this computer");
-    sync.insertAdjacentHTML("beforeend", ico("chevronDown"));
-    const count = label("", "muted grow-14");
-    const note = label("");
-    tone(note, "var(--destructive)");
-    // Background loading shows on a thin bar along the top of the grid: running while the library listing loads,
-    // then filling as the thumbnails arrive.
-    const loadBar = el("div", "progress");
-    loadBar.append(el("span"));
-    loadBar.hidden = true;
-    const grid = el("div", "box flowgrid");
-    const add = button("Add", true), cancel = button("Cancel");
-    add.disabled = true;
-    view.bar.append(add, cancel);
-    view.media.append(grid); view.body.append(field("Review image category", groups), isDefault, sync, count, loadBar, note);
-    let files = [], shown = 0, result = [], all = [], syncing = false, loads = 0, listing = false, summary = "";
-    const picked = new Map();
-    view.onClose = () => resolve(result);
-    view.cancel = () => { if (!syncing) view.close(); };
-    cancel.onclick = view.cancel;
-    const busy = (on) => { syncing = on; sync.disabled = on || !all.length; groups.disabled = on; cancel.disabled = on; add.disabled = on || !picked.size; };
-    // Thumbnails load top to bottom, six at a time, so a big danh mục never loads all at once.
-    const thumbs = { queue: [], active: 0, round: 0, total: 0, done: 0 };
-    const refreshCount = () => {
-      const loading = thumbs.done < thumbs.total, percent = thumbs.total ? Math.round((thumbs.done / thumbs.total) * 100) : 0;
-      loadBar.hidden = !groups.value || !(listing || loading);
-      loadBar.classList.toggle("marquee", listing && !loading);
-      loadBar.firstChild.style.width = listing && !loading ? "" : `${percent}%`;
-      if (syncing) return;
-      if (!groups.value) { count.textContent = "Choose a category to see its images."; add.disabled = true; return; }
-      add.disabled = !picked.size;
-      if (loading) { count.textContent = `${picked.size ? `${picked.size} selected · ` : ""}Loading images ${thumbs.done}/${thumbs.total} (${percent}%)`; return; }
-      if (listing) { count.textContent = files.length ? `${files.length} images on this computer · loading the image library list…` : "Loading the list…"; return; }
-      if (summary) { count.textContent = summary; return; }
-      const local = files.filter((f) => f.local).length;
-      count.textContent = files.length ? `${picked.size} / ${files.length} selected · ${local} images on this computer` : "This category has no images yet.";
-    };
-    const pump = () => {
-      while (thumbs.active < 6 && thumbs.queue.length) {
-        const [img, src] = thumbs.queue.shift();
-        const round = thumbs.round;
-        thumbs.active++;
-        img.onload = img.onerror = () => { if (round === thumbs.round) { thumbs.active--; thumbs.done++; refreshCount(); pump(); } };
-        img.src = src;
-      }
-    };
-    const clearGrid = () => { Object.assign(thumbs, { queue: [], active: 0, total: 0, done: 0 }); thumbs.round++; grid.replaceChildren(); shown = 0; };
-    const showMore = () => {
-      grid.querySelector(".more")?.remove();
-      for (const f of files.slice(shown, shown + 120)) {
-        const tile = el("div", "ptile" + (picked.has(f.name) ? " on" : ""));
-        const img = el("img", "", { decoding: "async" });
-        tile.append(img);
-        thumbs.queue.push([img, f.local ? `/file?path=${encodeURIComponent(f.local)}` : f.url]);
-        tile.onclick = () => {
-          summary = "";
-          if (picked.has(f.name)) { picked.delete(f.name); tile.classList.remove("on"); }
-          else { picked.set(f.name, f); tile.classList.add("on"); }
-          refreshCount();
-        };
-        grid.append(tile);
-      }
-      thumbs.total += Math.min(files.length, shown + 120) - shown;
-      shown = Math.min(files.length, shown + 120);
-      if (shown < files.length) {
-        const more = el("button", "btn more", { text: "Show more", type: "button" });
-        more.onclick = showMore;
-        grid.append(more);
-      }
-      pump(); refreshCount();
-    };
-    // A danh mục shows its local copies at once; the library listing loads in the background and, when it brings
-    // more (or the local copies are out of date), the grid is redrawn from it, keeping what was picked.
-    const load = async () => {
-      const token = ++loads;
-      clearGrid(); picked.clear(); files = []; listing = false; summary = "";
-      tone(note, "var(--destructive)");
-      note.textContent = "";
-      if (!groups.value) return refreshCount();
-      const group = groups.value;
-      listing = true; refreshCount();
-      files = list(await api("sourceIndexedFiles", { group }).catch(() => []));
-      if (token !== loads) return;
-      showMore(); refreshCount();
-      const next = await api("sourceFiles", { group }).catch(() => ({ Files: files, Error: "Could not reach the image library (network). Showing the images on this computer." }));
-      if (token !== loads) return;
-      listing = false;
-      tone(note, "var(--destructive)");
-      note.textContent = next.Error || "";
-      const nextFiles = list(next.Files);
-      if (nextFiles.length !== files.length || nextFiles.some((f) => !f.local)) {
-        const keep = new Set(picked.keys());
-        picked.clear();
-        for (const f of nextFiles) if (keep.has(f.name)) picked.set(f.name, f);
-        clearGrid(); files = nextFiles; showMore();
-      }
-      refreshCount();
-    };
-    // Tải về máy runs in the background of the main window (progress in its header); this window stays usable.
-    const runSync = async (names) => {
-      if (!names.length) return;
-      tone(note, "var(--muted-foreground)");
-      note.textContent = (await startSync(names)) ? "Downloading in the background, see the top bar for progress. You can keep working." : "A download to this computer is already running, wait for it to finish and click again.";
-    };
-    sync.onclick = () => dropMenu(sync, [
-      { text: "Selected category", disabled: !groups.value, onClick: () => runSync([groups.value]) },
-      { text: `All categories (${all.length})`, onClick: () => runSync(all) },
-    ]);
-    let defaultGroup = "";
-    const showDefault = () => { isDefault.input.disabled = !groups.value; isDefault.input.checked = !!groups.value && groups.value === defaultGroup; };
-    groups.onchange = () => { showDefault(); load(); };
-    isDefault.input.onchange = () => {
-      defaultGroup = isDefault.input.checked ? groups.value : "";
-      api("sourceDefaultSet", { group: defaultGroup }).catch(() => {});
-    };
-    add.onclick = async () => {
-      const chosen = [...picked.values()];
-      const missing = chosen.filter((f) => !f.local);
-      busy(true); count.textContent = missing.length ? `Downloading ${missing.length} selected images…` : "Adding…";
-      try {
-        const fetched = missing.length ? list(await api("sourcePick", { group: groups.value, files: missing.map(({ name, md5, url }) => ({ name, md5, url })) })) : [];
-        result = [...chosen.filter((f) => f.local).map((f) => f.local), ...fetched];
-        state.group = groups.value;
-        busy(false);
-        view.close();
-      } catch { count.textContent = "Could not download the selected images. Check your network and try again."; busy(false); }
-    };
-    Promise.all([api("groups", { local: false }), api("sourceDefault").catch(() => "")]).then(([g, saved]) => {
-      all = list(g);
-      defaultGroup = saved || "";
-      groups.setItems(["", ...all], ["Choose a category…", ...all.map(catName)]);
-      groups.value = all.includes(defaultGroup) ? defaultGroup : "";
-      showDefault();
-      load();
-      if (!all.length) { count.textContent = "No category is enabled."; sync.disabled = true; }
-    }).catch(() => { count.textContent = "Could not load the category list."; });
-  });
-}
-
 // ----- Quét web: Claude opens a shop website, reads its menu and takes the products with their main image into the web's PROJECT
 // (workspace/projects/<id>/products.csv, docs/scan-prompt.md, /api/scan/*): a web already scanned only gets its new products;
 // "Import to list" opens Nhập hàng loạt on that table -----
@@ -792,16 +560,15 @@ function showScanDialog() {
   log.readOnly = true; log.wrap = "off"; log.rows = 10;
   const status = label("", "pre");
   const openDir = button("Open folder");
-  const toImport = button("Import to list");
   const start = button("Start scan", true);
   const stop = button("Stop");
   const close = button("Close");
   const form = gridOf("scan-form", field("Website home page link", siteBox), field("Or pick an existing project", projectBox));
   const foot = el("footer", "dlg-foot"); start.style.order = "2"; stop.style.order = "2"; close.style.order = "2";
   const gap = el("span"); gap.style.flex = "1 1 auto"; gap.style.order = "1";
-  foot.append(openDir, toImport, gap, start, stop, close);
+  foot.append(openDir, gap, start, stop, close);
   view.body.append(hint, form, log, status); view.setFoot(foot);
-  openDir.hidden = toImport.hidden = true; stop.disabled = true;
+  openDir.hidden = true; stop.disabled = true;
   let timer = null, scan = null, startedAt = 0;
   const say = (text, color = "") => { tone(status, color); status.textContent = text; };
   // Quét web uses the main runner (one run per window, the server refuses it during Bắt đầu): the button says so instead of failing on click.
@@ -835,7 +602,7 @@ function showScanDialog() {
     if (st.active) { setBusy(true); say(`Scanning… ${since(startedAt)} · ${rows} products saved\n${st.last_text || ""}`.trim(), "var(--primary)"); return; }
     clearInterval(timer); timer = null; setBusy(false);
     const ok = st.status === "done";
-    if (rows) { openDir.hidden = toImport.hidden = false; }
+    if (rows) { openDir.hidden = false; }
     const merge = scan && scan.added !== undefined ? ` (${scan.added} new, ${scan.already_known} already known)` : "";
     say(ok ? `Scan finished: ${rows} products in the project${merge}.\n${scan?.csv || ""}` : `Scan stopped${st.error ? ": " + st.error : ""}. The project has ${rows} products${merge}.${scan?.csv ? "\n" + scan.csv : ""}`, ok ? "var(--emerald-700)" : "var(--destructive)");
   };
@@ -844,7 +611,7 @@ function showScanDialog() {
     if (run.active) return say("A run is in progress in the main window. Wait for it to finish, then scan.", "var(--amber-700)");
     const site = siteBox.value.trim();
     if (!site) return say("Paste the home page link of the website to scan.", "var(--destructive)");
-    openDir.hidden = toImport.hidden = true; log.value = ""; scan = null; startedAt = Date.now();
+    openDir.hidden = true; log.value = ""; scan = null; startedAt = Date.now();
     const r = await fetch("/api/scan/run", { method: "POST", body: JSON.stringify({ site }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) return say(body.error || "Could not start the scan.", "var(--destructive)");
@@ -853,7 +620,6 @@ function showScanDialog() {
   // Quét web dialog: Dừng stops this scan (the Dự án card has its own Dừng buttons for the light and main runs)
   stop.onclick = async () => { stop.disabled = true; say("Stopping…", "var(--primary)"); await fetch("/api/scan/stop", { method: "POST" }).catch(() => {}); };
   openDir.onclick = () => scan?.dir && api("openPath", { path: scan.dir });
-  toImport.onclick = () => { if (!scan?.csv) return; view.close(); showBulkDialog({ csv: scan.csv }); };
   // Closing the dialog leaves a running scan running; opening it again picks it up.
   view.onClose = () => { if (timer) { clearInterval(timer); timer = null; } };
   view.cancel = close.onclick = () => view.close();
@@ -890,12 +656,7 @@ function buildProjectCard() {
   const reviewLine = el("div", "statline revstats");
   const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
   // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
-  const queueCount = numeric(1, 200, 10);
-  queueCount.title = "Products to add to the queue (by the selected collection, fewest reviews first), 1-200";
-  const sceneCount = numeric(1, 4, 2);
-  sceneCount.title = "Different context images per product when adding to the queue, 1-4. Taken first from the prepared store (rows with at least this many images), the AI picks the rest.";
-  const queueBtn = button("Add to queue");
-  queueBtn.title = "Products with the fewest reviews first (review count not checked = 0).";
+  const queueCount = ui.runCount, sceneCount = ui.runScenes; // the header's Run fields: Products to run, Photos per product
   // retry the products skipped earlier because no scene fitted (their skipped row is replaced); off by default, remembered per session
   const prepCount = numeric(0, 500, 50);
   prepCount.title = "Products the AI prepares this time, 0 = all remaining products (by collection, fewest reviews first)";
@@ -916,12 +677,11 @@ function buildProjectCard() {
   // two equal cards: fields in ONE row, the option switch, the action at the card footer
   // Compact action card: title and its button on one line, the fields and the option below; no footer band.
   const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(...[fr, option].filter(Boolean)); c.append(h, b); return c; };
-  const queueCard = subCard("Add to queue", [field("Products", queueCount), field("Context images / product", sceneCount)], null, queueBtn);
   const prepCard = subCard("Prepare ahead", [field("Products (0 = all)", prepCount), field("Context images / product", prepScenes)], prepLine, prepBtn);
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
   // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
-  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", gridOf("cardgrid", queueCard, prepCard))));
+  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", gridOf("cardgrid", prepCard))));
   foot.append(status, rowOf(indexLine, indexBtn));
   body.append(projectLine, content); card.append(cardHead, body, foot);
   // each pair is remembered separately (this session's run-settings); the buttons read only their own boxes
@@ -930,6 +690,7 @@ function buildProjectCard() {
   const settingsReady = fetch("/api/run-settings").then((x) => x.json()).then((s) => {
     savedPick = { category: s.lastCategory || "" };
     if (ui.statThreads) ui.statThreads.firstChild.nodeValue = String(s.threadsSaved ? s.threads : cfg.threads || 1);
+    scenePick = s.scenePick === "ai" ? "ai" : "random";
     if (s.queueCount) queueCount.value = s.queueCount; if (s.queueScenes) sceneCount.value = s.queueScenes;
     if (s.prepCount !== undefined) prepCount.value = s.prepCount; if (s.prepScenes) prepScenes.value = s.prepScenes;
     refreshPrepared();
@@ -954,15 +715,13 @@ function buildProjectCard() {
     tip(scanBtn, WHY_MAIN); tip(reviewsBtn, WHY_MAIN);
     // One run look: the card gets the sliding bar, the button of the running action spins and says "Đang …"
     card.classList.toggle("is-running", mainBusy || lightBusy || orderActive);
-    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Scanning for updates…"], [reviewsBtn, runningMain === "reviews", "Updating review counts…"], [queueBtn, runningLight === "queue" || orderActive, "Adding to the queue…"], [prepBtn, runningLight === "prep", "Preparing ahead…"], [indexBtn, runningLight === "index", "Tagging…"]]) {
+    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Scanning for updates…"], [reviewsBtn, runningMain === "reviews", "Updating review counts…"], [prepBtn, runningLight === "prep", "Preparing ahead…"], [indexBtn, runningLight === "index", "Tagging…"]]) {
       if (b._idle === undefined) b._idle = b.textContent;
       b.classList.toggle("is-running", on); b.textContent = on ? busyText : b._idle;
     }
     // queue / prep need no browser: only another LIGHT run blocks them, never the main Bắt đầu run
-    queueBtn.disabled = orderActive || (lightBusy && runningLight === "queue") || !has || !data.rows.length;
     prepBtn.disabled = lightBusy || otherLight || !has || !data.rows.length;
     indexBtn.disabled = lightBusy || otherLight || orderActive;
-    tip(queueBtn, "Another add-to-queue command is in progress.");
     tip(prepBtn, WHY_LIGHT, run.active || otherActive ? sharing : ""); tip(indexBtn, WHY_LIGHT, run.active || otherActive ? sharing : "");
     queueCount.enabled = !lightBusy; sceneCount.enabled = !lightBusy; prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
     stop.disabled = !(mainBusy || lightBusy || orderActive); stop.hidden = stop.disabled;
@@ -1115,7 +874,7 @@ function buildProjectCard() {
     } else if (st.active && !mainNow) say("Another AI run (image generation) is in progress. Scan and Update review counts wait for it; Prepare ahead and Add to queue still work.", "var(--amber-700)");
     // Thêm vào hàng chờ order: its live line wins over the run text; when it ends, the main list is reloaded and the result shown once
     if (od && od.active) { say(od.line + (runningLight ? "\n" + (lt.last_text || "") : ""), "var(--primary)"); orderWasActive = true; }
-    else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshPrepared(); say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
+    else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshPrepared(); if (autoStart) { autoStart = false; if (od.state === "done" || od.added > 0) startNow(); } say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
     refreshButtons();
     if (!st.active && !lt.active && !runningMain && !runningLight && !orderActive && timer) { clearInterval(timer); timer = null; }
   };
@@ -1134,32 +893,22 @@ function buildProjectCard() {
 
   scanBtn.onclick = () => { if (data) begin("/api/scan/run", { site: data.project.site }, "scan", "Could not start the scan."); };
   reviewsBtn.onclick = () => { if (data) begin("/api/project/reviews/run", { project: current }, "reviews", "Could not start updating review counts."); };
-  // Thêm vào hàng chờ: first the READY products of the prepared store go into the queue instantly (no agent); Claude only picks scenes for the shortfall.
-  // It never starts image creation and writes no review text.
-  queueBtn.onclick = async () => {
-    if (!data) return;
-    if (sceneCount.value === 0) {
-      // No scenes wanted: add the first N products of the table (same filters) straight into the queue, no Claude run. The queue writes are mutex-guarded,
-      // so this is safe while Bắt đầu runs.
-      queueBtn.disabled = true; say("Adding to the queue…", "var(--primary)");
-      const r = await fetch("/api/project/queue/direct", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value }) });
-      const answer = await r.json().catch(() => ({}));
-      refreshButtons();
-      if (!r.ok) return say(answer.error || "Could not add to the queue.", "var(--destructive)");
-      await reloadQueueRows().catch(() => {});
-      return say(`Added ${answer.added} products (no context images). See the list in the main window.`, "var(--emerald-700)");
-    }
-    queueBtn.disabled = prepBtn.disabled = true; say("Taking from the prepared store…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value }) });
+  // Run N products: the N products with the fewest reviews get their photos (random draw by default, or the AI picks: Settings > Run), then the run starts at once.
+  // The prepared store is used first, instantly; the rest is picked by code (random) or by an order of this window (AI), and the run starts when the list is ready.
+  let autoStart = false, scenePick = "random";
+  const startNow = () => { if (state.rows.some((r) => r.url.trim())) startBatch(); else say("No product could be queued: nothing was added.", "var(--amber-700)"); };
+  ui.runProducts = async () => {
+    if (!data) return messageBox("Open a project first (Open project), then click Run.", "Run");
+    if (!data.rows.length) return messageBox("This project has no products yet. Use Scan website to collect them.", "Run");
+    ui.btnRun.disabled = prepBtn.disabled = true; say("Picking products and photos…", "var(--primary)");
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: queueCount.value, scenes: sceneCount.value, random: scenePick !== "ai" }) });
     const a = await r.json().catch(() => ({}));
-    if (!r.ok) { refreshButtons(); say(a.error || "Could not add to the queue.", "var(--destructive)"); return; }
+    refreshButtons(); updateActionAvailability();
+    if (!r.ok) return say(a.error || "Could not pick the products.", "var(--destructive)");
     await reloadQueueRows().catch(() => {});
-    const got = a.from_prepared || 0, need = a.needs_claude || 0, dropNote = (a.dropped || []).length ? ` (${a.dropped.length} prepared rows are no longer valid and went back to "not prepared")` : "";
-    fastNote = `Took ${got} from the prepared store, ${need} still need ${taskAi("queueAgent")} to pick${dropNote}.`;
     refreshPrepared();
-    if (need <= 0 || a.finished) { refreshButtons(); say(a.message ? (got ? `Took ${got} products from the prepared store${dropNote}. ` : "") + a.message : `Took ${got} products from the prepared store, no need for ${taskAi("queueAgent")}${dropNote}. See the list in the main window.`, got ? "var(--emerald-700)" : "var(--amber-700)"); return; }
-    // the rest is an order of this window: it fills from the stock while Chuẩn bị trước runs, then Claude picks the remainder by itself
-    orderActive = true; orderWasActive = true; ticks = 0; refreshButtons(); say((a.order && a.order.line) || fastNote, "var(--primary)"); watch();
+    if (a.finished || (a.needs_claude || 0) <= 0) { if (a.message) say(a.message, "var(--emerald-700)"); return startNow(); }
+    autoStart = true; orderActive = true; orderWasActive = true; ticks = 0; refreshButtons(); say((a.order && a.order.line) || "The AI is picking photos…", "var(--primary)"); watch();
   };
   // Chuẩn bị trước: Claude picks the scenes of the not-yet-prepared products and stores them (prepared.csv); the queue is not touched.
   prepBtn.onclick = () => { if (data) begin("/api/project/prep/run", { project: current, category: catBox.value, limit: prepCount.value, scenes: prepScenes.value }, "prep", "Could not start preparing."); };
@@ -1180,297 +929,6 @@ function buildProjectCard() {
   // read once the session is known (loadState); a scan or review update already running is picked up by watch()
   const load = () => settingsReady.then(() => choose(sessionState.project || "")).then(() => watch());
   return { card, load };
-}
-
-async function showProductDialog(target = null) {
-  let root;
-  try { root = await api("draftOpen"); } catch (e) { return appendLog(e.message); }
-  const view = openLargeWindow("Original product images & review images", { wide: true });
-  let saved = false;
-  view.onClose = () => { document.removeEventListener("paste", onPaste); if (!saved) api("draftDiscard", { root }).catch(() => {}); };
-  const urlBox = el("input", "text", { value: target ? target.url : "" });
-  const rowsBox = el("div", "box");
-  const status = label("");
-  const save = button("Save product", true);
-  const cancel = button("Cancel");
-  const headRow = rowOf(label("Original image", "muted"), label("Review images for that original image", "muted")); headRow.style.gap = "1.5rem";
-  view.bar.append(save, cancel);
-  view.media.append(headRow, rowsBox); view.body.append(field("Product link", urlBox), status);
-  view.cancel = view.close;
-  cancel.onclick = view.close;
-  const fail = (e) => { status.textContent = e.message; tone(status, "var(--destructive)"); };
-
-
-  // Paste and drop go to the row last used; -1 means "a new product image".
-  let products = [], active = -1;
-  const attach = async (files, productIndex, asProduct = false) => {
-    files = imageFiles(files);
-    if (!files.length) return;
-    try { await attachPaths(await Promise.all(files.map(upload)), productIndex, asProduct); } catch (e) { fail(e); }
-  };
-  // asProduct: the picture becomes the product image of row productIndex (replacing it; the row's review images stay).
-  const attachPaths = async (paths, productIndex, asProduct = false) => {
-    try {
-      if (!paths.length) return;
-      const role = productIndex < 0 || asProduct ? "Product" : "Scene";
-      const url = await api("draftAttach", { root, url: urlBox.value.trim(), paths, role, productIndex });
-      if (url !== urlBox.value.trim()) urlBox.value = url;
-      if (role === "Product" && !asProduct) active = Number.MAX_SAFE_INTEGER;
-      await refresh();
-    } catch (e) { fail(e); }
-  };
-  const thumb = (path, ok, onRemove, title) => {
-    const t = picture();
-    Object.assign(t.style, { position: "relative", width: "56px", height: "56px", flex: "none", border: "1px solid var(--border)", background: "var(--muted)", cursor: "pointer" });
-    t.set(ok ? path : "");
-    t.title = title;
-    t.onclick = () => ok && showImagePreview(path, title);
-    t.onRemove(onRemove);
-    return t;
-  };
-  const addTile = (text, onPick) => {
-    const tile = el("button", "btn", { type: "button" });
-    const word = text.replace(/^[+] */, "");
-    if (text.startsWith("+")) tile.insertAdjacentHTML("afterbegin", ico("plus"));
-    if (word) tile.append(word); else tile.setAttribute("aria-label", "Add image");
-    Object.assign(tile.style, { position: "static", width: "56px", height: "56px", flex: "none", flexDirection: "column", gap: "0.25rem", fontSize: "var(--fs-s)", color: "var(--muted-foreground)", borderStyle: "dashed", padding: "0", whiteSpace: "normal" });
-    tile.onclick = onPick;
-    return tile;
-  };
-  const refresh = async () => {
-    const url = urlBox.value.trim();
-    try {
-      const info = await api("draftInfo", { root, url });
-      products = list(info.products).map((p) => ({ ...p, scenes: list(p.scenes) }));
-    } catch { products = []; }
-    if (active >= products.length) active = products.length - 1;
-    const rows = products.map((p, i) => {
-      // Product image, arrow, then its reviews; many reviews wrap onto more lines so the add tiles stay visible.
-      const row = el("div", "", { style: { display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "6px", padding: "6px", borderBottom: "1px solid var(--border)" } });
-      if (i === active) row.style.background = "var(--accent)";
-      // X on the product image clears ONLY that image (its review images stay); the empty slot then offers + / Dán to put a new one in.
-      const product = p.file
-        ? thumb(p.file, p.ok, async () => { await api("draftClearProduct", { root, url, productIndex: i }).catch(fail); refresh(); }, `Original image #${i + 1}`)
-        : el("div", "", { style: { position: "static", display: "flex", gap: "6px", flex: "none" } });
-      if (!p.file) {
-        product.title = "Add an original image to this row (review images stay as they are)";
-        product.append(addTile("+", async () => { active = i; attachPaths(await chooseImages(""), i, true); }), addTile("Paste", () => { active = i; pasteButton(i, true); }));
-      }
-      const arrow = el("div", "label muted", { style: { position: "static", width: "16px", height: "56px", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" } }); arrow.innerHTML = ico("arrowRight", "ic");
-      product.style.flex = "none";
-      const reviews = el("div", "", { style: { display: "flex", flexWrap: "wrap", gap: "6px", flex: "1", minWidth: "0" } });
-      row.append(product, arrow, reviews);
-      reviews.append(...p.scenes.map((s, k) => thumb(s.file, s.ok, async () => {
-        await api("draftRemoveScene", { root, url, productIndex: i, index: k }).catch(fail); refresh();
-      }, `Review image ${k + 1} · original image #${i + 1}`)), addTile("+ Computer", async () => { active = i; attachPaths(await chooseImages(await api("reviewFolder", { group: state.group }).catch(() => "")), i); }),
-        addTile("+ Library", async () => { active = i; attachPaths(await showLibraryPicker(), i); }),
-        addTile("Paste", () => { active = i; pasteButton(i); }));
-      // The row under the pointer receives pasted images.
-      const select = () => { if (active !== i) { active = i; for (const [n, r] of [...rowsBox.children].entries()) r.style.background = n === i ? "var(--accent)" : ""; } };
-      row.addEventListener("click", select);
-      row.addEventListener("mouseenter", select);
-      row.addEventListener("dragover", (e) => e.preventDefault());
-      row.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); active = i; attach(e.dataTransfer.files, i); });
-      return row;
-    });
-    const addRow = el("div", "", { style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px" } });
-    addRow.append(addTile("+", async () => attachPaths(await chooseImages(""), -1)), addTile("Paste", () => pasteButton(-1)), el("div", "label muted", { text: "Add original image", style: { position: "static" } }));
-    addRow.addEventListener("mouseenter", () => { active = -1; for (const r of rowsBox.children) r.style.background = ""; });
-    addRow.addEventListener("dragover", (e) => e.preventDefault());
-    addRow.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); attach(e.dataTransfer.files, -1); });
-    rowsBox.replaceChildren(...rows, addRow);
-    const reviews = products.reduce((n, p) => n + p.scenes.length, 0);
-    const missing = products.filter((p) => !p.scenes.length).length;
-    if (!url) { status.textContent = "No link yet"; tone(status, "var(--muted-foreground)"); }
-    else if (!products.length) { status.textContent = "● No images yet"; tone(status, "var(--amber-700)"); }
-    else if (missing) { status.textContent = `● ${missing} original images without review images`; tone(status, "var(--amber-700)"); }
-    else { status.textContent = `● ${products.length} original images · ${reviews} review images → ${reviews} result images`; tone(status, "var(--emerald-700)"); }
-  };
-  // Clipboard: an image goes to the active row (or becomes a product image when none); text in the link box stays text.
-  // Nút Dán: images from the clipboard (the browser asks once for clipboard access).
-  const pasteButton = async (productIndex, asProduct = false) => {
-    const files = [];
-    try {
-      for (const item of await navigator.clipboard.read()) {
-        const type = item.types.find((t) => /^image\/(png|jpeg)$/.test(t));
-        if (type) files.push(new File([await item.getType(type)], type === "image/png" ? "clipboard.png" : "clipboard.jpg", { type }));
-      }
-    } catch {}
-    if (files.length) return attach(files, productIndex, asProduct);
-    // WebView2 often sees no image: let Windows read the clipboard (picture or copied image files).
-    const paths = list(await api("clipboardImages").catch(() => []));
-    if (!paths.length) return fail(new Error("The clipboard has no image (copy an image or image file, then click Paste again)."));
-    attachPaths(paths, productIndex, asProduct);
-  };
-  // Cmd/Ctrl+V anywhere while this popup is on top, even before anything in it has focus.
-  const onPaste = (e) => {
-    if (stack.at(-1) !== view) return;
-    const files = imageFiles(e.clipboardData?.files || []);
-    if (!files.length) return;
-    e.preventDefault();
-    attach(files, products.length && active >= 0 ? Math.min(active, products.length - 1) : -1);
-  };
-  document.addEventListener("paste", onPaste);
-  rowsBox.addEventListener("dragover", (e) => e.preventDefault());
-  rowsBox.addEventListener("drop", (e) => { e.preventDefault(); attach(e.dataTransfer.files, -1); });
-  urlBox.oninput = () => { active = -1; refresh(); };
-  save.onclick = async () => {
-    try {
-      const url = urlBox.value.trim();
-      const others = state.rows.filter((r) => r !== target).map((r) => r.url.trim());
-      const entry = normInfo(await api("draftSave", { root, url, others, group: state.group }));
-      saved = true;
-      if (target) Object.assign(target, { url, info: entry });
-      else state.rows.push({ url, info: entry });
-      view.close();
-      renderRows();
-      updateStatus();
-      persist();
-      if (!target) ui.flow.scrollTop = ui.flow.scrollHeight;
-    } catch (e) { fail(e); }
-  };
-  await refresh();
-  urlBox.focus();
-}
-
-// ----- Nhập hàng loạt (Show-ProductQueueBulkDialog): plain links join the list at once; a table (products.csv with images/)
-// runs src/import-batch.ps1 in the background, which downloads and attaches the images -----
-async function addLinks(urls) {
-  const added = [];
-  for (const url of urls) {
-    const known = state.rows.find((r) => r.url.trim() === url);
-    if (known) { added.push(known); continue; }
-    const empty = state.rows.find((r) => !r.url.trim());
-    if (empty) { empty.url = url; added.push(empty); } else { const row = { url, info: null }; state.rows.push(row); added.push(row); }
-  }
-  const infos = list(await api("rows", { urls: added.map((r) => r.url) }));
-  added.forEach((r, i) => { r.info = normInfo(infos[i]); });
-  renderRows();
-  persist();
-  updateStatus();
-}
-function showBulkDialog(preset = null) {
-  const view = openWindow("Bulk import", 760, 480);
-  const hint = label("Paste links (one per line), or drop the product-import folder or its archive (or click Choose file… and pick products.csv) so the app attaches the images.");
-  hint.style.whiteSpace = "normal";
-  const pick = button("Choose file…");
-  const text = el("textarea", "text mono");
-  text.wrap = "off";
-  const bar = el("div", "progress marquee");
-  bar.append(el("span"));
-  bar.hidden = true;
-  const status = label("");
-  status.style.whiteSpace = "pre-line";
-  const save = button("Import", true);
-  const cancel = button("Cancel");
-  text.rows = 14;
-  const foot = el("footer", "dlg-foot"); foot.append(save, cancel);
-  view.body.append(hint, rowOf(pick), text, bar, status); view.setFoot(foot);
-  let timer = null, folder = "";
-  const fail = (message) => { tone(status, "var(--destructive)"); status.textContent = message; };
-  const busy = (on) => { text.readOnly = on; save.disabled = on; pick.disabled = on; bar.hidden = !on; };
-  pick.onclick = async () => {
-    try {
-      const [path] = await chooseImages("", true);
-      if (!path) return;
-      if (/\.(zip|rar|7z)$/i.test(path)) {
-        const r = await api("importArchive", { path });
-        text.value = r.text; folder = r.folder;
-      } else {
-        text.value = await api("importFile", { path });
-        folder = path.slice(0, path.lastIndexOf("/"));
-      }
-      tone(status, ""); status.textContent = "";
-    } catch (err) { fail(err.message); }
-  };
-  // Kéo thả the product-import folder: products.csv is read here, the images/ files are copied for the import.
-  const entries = (dir) => new Promise((done) => { const all = [], r = dir.createReader(); const next = () => r.readEntries((b) => b.length ? (all.push(...b), next()) : done(all)); next(); });
-  const fileOf = (entry) => new Promise((done, failed) => entry.file(done, failed));
-  view.body.addEventListener("dragover", (e) => { e.preventDefault(); view.body.classList.add("dropping"); });
-  view.body.addEventListener("dragleave", (e) => { if (!view.body.contains(e.relatedTarget)) view.body.classList.remove("dropping"); });
-  view.body.addEventListener("drop", async (e) => {
-    e.preventDefault(); view.body.classList.remove("dropping");
-    if (save.disabled) return;
-    const dropped = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.());
-    const zip = dropped.find((x) => x?.isFile && /\.(zip|rar|7z)$/i.test(x.name));
-    if (zip) {
-      // A packed product-import folder (.zip like the sample, .rar, .7z): unpacked by the app, then read like the folder.
-      try {
-        tone(status, ""); status.textContent = "Extracting…";
-        const up = await fetch(`/api/upload?import=${Date.now().toString(36)}&name=${encodeURIComponent(zip.name)}`, { method: "POST", body: await fileOf(zip) }).then((x) => x.json());
-        if (!up.path) throw new Error(up.error || "Did not receive the archive.");
-        const r = await api("importArchive", { path: up.path });
-        text.value = r.text; folder = r.folder;
-        status.textContent = `Received ${zip.name}. Click Import.`;
-      } catch (err) { fail(err.message); }
-      return;
-    }
-    const root = dropped.find((x) => x?.isDirectory);
-    if (!root) return fail("Drop the folder (with products.csv and images/) or its archive (.zip, .rar, .7z) here.");
-    try {
-      const top = await entries(root);
-      const csv = top.find((x) => x.isFile && /\.csv$/i.test(x.name));
-      if (!csv) throw new Error("The folder has no products.csv.");
-      const images = top.find((x) => x.isDirectory && x.name === "images");
-      const files = images ? (await entries(images)).filter((x) => x.isFile && /\.(jpe?g|png)$/i.test(x.name)) : [];
-      if (!files.length) throw new Error("The images/ folder has no JPG/PNG images.");
-      const id = Date.now().toString(36);
-      tone(status, ""); folder = "";
-      for (let i = 0; i < files.length; i++) {
-        status.textContent = `Copying image ${i + 1}/${files.length}…`;
-        const r = await fetch(`/api/upload?import=${id}&name=${encodeURIComponent(files[i].name)}`, { method: "POST", body: await fileOf(files[i]) }).then((x) => x.json());
-        folder = r.folder;
-      }
-      text.value = await (await fileOf(csv)).text();
-      status.textContent = `Received ${root.name}: ${files.length} images. Click Import.`;
-    } catch (err) { fail(err.message); }
-  });
-  const finish = async (s) => {
-    clearInterval(timer); timer = null; busy(false); cancel.textContent = "Close";
-    if (!s) return fail("Could not import. Try again.");
-    if (s.errors?.length) return fail(s.errors.slice(0, 3).join("\n"));
-    await addLinks(list(s.links));
-    const summary = `Imported ${list(s.links).length} links, ${s.products} original images, ${s.reviews} review images.`;
-    const failed = list(s.failed);
-    if (!failed.length) { view.close(); return; }
-    fail(`${summary} ${failed.length} images failed:\n` + failed.slice(0, 2).map((f) => `Line ${f.line}: ${f.reason}`).join("; "));
-    text.value = ["# Images that could not be imported (fix and import these lines again):", ...failed.map((f) => `# Line ${f.line}: ${f.image} - ${f.reason}`)].join("\n");
-  };
-  save.onclick = async () => {
-    tone(status, ""); status.textContent = "";
-    try {
-      if (!text.value.trim()) throw new Error("Paste links or the import table first.");
-      const parsed = await api("importParse", { text: text.value, folder });
-      if (list(parsed.errors).length) throw new Error(list(parsed.errors).slice(0, 3).join("\n"));
-      if (!parsed.images) { await addLinks(list(parsed.links)); view.close(); return; }
-      const r = await fetch("/api/import", { method: "POST", body: JSON.stringify({ text: text.value, folder }) });
-      if (!r.ok) throw new Error((await r.json()).error);
-      busy(true);
-      bar.classList.add("marquee");
-      status.textContent = "Attaching images…";
-      timer = setInterval(async () => {
-        const { running, status: s } = await (await fetch("/api/import")).json();
-        if (s?.total) { bar.classList.remove("marquee"); bar.firstChild.style.width = `${Math.round((100 * s.done) / s.total)}%`; status.textContent = `Attaching images ${s.done}/${s.total}…` + skipNote; }
-        if (!running && timer) finish(s);
-      }, 600);
-    } catch (e) { fail(e.message); }
-  };
-  // Hủy while importing stops it; images already attached stay on their links.
-  view.cancel = cancel.onclick = async () => {
-    if (timer) { await fetch("/api/import", { method: "DELETE" }); clearInterval(timer); timer = null; }
-    view.close();
-  };
-  // Opened from Quét web: the scan's products.csv is loaded, its images/ folder sits next to it.
-  if (preset?.csv) {
-    (async () => {
-      try {
-        text.value = await api("importFile", { path: preset.csv });
-        folder = preset.csv.slice(0, preset.csv.lastIndexOf("/"));
-        tone(status, ""); status.textContent = "Scan table loaded. Click Import.";
-      } catch (err) { fail(err.message); }
-    })();
-  }
-  text.focus();
 }
 
 // ----- Duyệt kết quả: its own page (review.html + review.js); the shell's session navigation switches back to Tổng quan -----
@@ -1494,8 +952,7 @@ function updateActionAvailability() {
   setBtn(ui.btnClearLog, modal, MODAL_WHY);
   // runLinks.legacy: the server still runs older code without the run guards (until Tải lại when idle): these stay closed during a run as before.
   const legacy = runBusy && runLinks.legacy, LEGACY_WHY = "Running — the app is on an old version: click Reload when no run is active to use this button during a run.";
-  for (const b of [ui.btnAdd, ui.btnBulk, ui.btnClear, ui.btnReview]) setBtn(b, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
-  if (!modal && !legacy && runBusy) ui.btnClear.title = "Running: only links not used by the current run are cleared (the run's links are kept).";
+  setBtn(ui.btnReview, modal || legacy, legacy && !modal ? LEGACY_WHY : MODAL_WHY);
   // Claude (Flow) cannot start until its own Chrome is signed in to Google Flow.
   if (usesFlow(cfg.image) && !flowExtensionMode() && flowLogin.state !== "logged_in") setBtn(ui.btnRun, true, "Not logged in to Google Flow: open Settings to log in.");
   ui.btnStop.disabled = !run.active;
@@ -1554,7 +1011,6 @@ function claudeLabel(id) {
 }
 // The Agent (Cấu hình, mục Agent) that drives the browser for Tạo ảnh (Flow) and the other agent runs: Claude or Antigravity.
 // The AI of a task as chosen in Cấu hình (scanAgent / reviewsAgent / queueAgent) and of a run (status.agent): never a hard-coded Claude.
-const taskAi = (key) => (modelInfo.claude[key] === "antigravity" ? "Antigravity" : "Claude");
 const runAi = (st) => (st?.label_ai === "antigravity-flow" ? "Antigravity (Flow)" : st?.agent === "antigravity" ? "Antigravity" : st?.agent === "claude" ? "Claude" : agentName());
 const agentName = () => (modelInfo.claude.agentBackend === "antigravity" ? "Antigravity" : "Claude");
 function agyLabel(id) {
@@ -1852,19 +1308,6 @@ setInterval(() => { if (run.active && !run.stopped && !run.agent) { run.anim = (
 
 // ---------- wiring ----------
 function wire() {
-  ui.btnAdd.onclick = () => showProductDialog();
-  ui.btnBulk.onclick = showBulkDialog;
-  // Xóa tất cả: during a run only the links the run does not work on go; its own links stay (the server keeps them too) and the question says so.
-  ui.btnClear.onclick = async () => {
-    const keep = state.rows.filter(rowLocked);
-    if (keep.length) {
-      const drop = state.rows.length - keep.length;
-      if (!drop) return messageBox(`All ${keep.length} links in the list are used by the current run: wait for it to finish or click Stop, then clear.`, "Clear all");
-      const answer = await messageBox(`Clear ${drop} links not used by the current run?\n\n${keep.length} links used by the current run are kept (you can clear them once the run finishes or is stopped).`, "Clear all", ["Yes", "No"], { Yes: "Clear", No: "Cancel" });
-      if (answer !== "Yes") return;
-    }
-    state.rows = state.rows.filter(rowLocked); renderRows(); updateStatus(); persist();
-  };
   // Xóa thông báo works during a run too: a Claude / Antigravity run's log mirrors its last lines, so the lines cleared now stay hidden and only newer ones come back.
   ui.btnClearLog.onclick = () => {
     const shown = ui.txtLog.value.split("\n").filter(Boolean);
@@ -1876,7 +1319,7 @@ function wire() {
   // Duyệt & xuất file stays open during a run: only the run still going is closed in it (and on the server).
   ui.btnReview.onclick = () => showReviewPage();
 
-  ui.btnRun.onclick = () => startBatch();
+  ui.btnRun.onclick = () => ui.runProducts();
   ui.btnResume.onclick = () => resumeRun();
   refreshResumable();
   ui.btnStop.onclick = async () => { if (run.active && run.agent) { run.stopped = true; await fetch("/api/agent/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } else if (run.active) { run.stopped = true; await fetch("/api/stop", { method: "POST" }); setStatus("Stopping...", "var(--primary)"); } };
@@ -1884,7 +1327,6 @@ function wire() {
 }
 
 const syncView = { timer: 0, hide: 0 };
-// Starts Tải về máy for these danh mục; false when one is already running.
 // Tải về máy line: the icon lives in its own slot so the spinner keeps turning while the text changes.
 function syncSay(text, iconName) {
   const l = ui.syncLabel;
@@ -1892,17 +1334,6 @@ function syncSay(text, iconName) {
   const name = iconName || "";
   if (l._icName !== name) { l._icName = name; l._ic.innerHTML = name ? ico(name, "ic ic-lead" + (name === "loaderCircle" ? " ic-spin" : "")) : ""; }
   l._tx.textContent = text;
-}
-async function startSync(names) {
-  const r = await fetch("/api/sync", { method: "POST", body: JSON.stringify({ groups: names }) }).catch(() => null);
-  if (!r || !r.ok) return false;
-  setActionBusy("sync", true);
-  clearTimeout(syncView.hide);
-  Object.assign(ui.syncLabel.style, { color: "" });
-  syncSay("Downloading to this computer…", "loaderCircle"); ui.syncLabel.hidden = false;
-  ui.syncBar.firstChild.style.width = "0%"; ui.syncBar.hidden = false;
-  pollSync();
-  return true;
 }
 async function pollSync() {
   clearTimeout(syncView.timer);

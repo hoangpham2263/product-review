@@ -82,70 +82,6 @@ function Save-ManualMapEntry([string]$MapPath,$Map,$Entry) {
 }
 
 # Removes one review image. ProductIndex picks the product image; -1 counts across the whole link.
-function Remove-ManualScene([string]$MapPath,[string]$Url,[int]$Index,[int]$ProductIndex=-1) {
-    $map=Read-ManualReferenceMap $MapPath
-    foreach($entry in @($map.entries|Where-Object product_url -eq $Url)){
-        $products=@(Get-ManualProducts $entry)
-        $n=0
-        for($p=0;$p -lt $products.Count;$p++){
-            $kept=@()
-            for($i=0;$i -lt @($products[$p].scenes).Count;$i++){
-                $hit=if($ProductIndex -ge 0){$p -eq $ProductIndex -and $i -eq $Index}else{$n -eq $Index}
-                if(-not $hit){$kept+=$products[$p].scenes[$i]}
-                $n++
-            }
-            $products[$p].scenes=$kept
-        }
-        Set-ManualProducts $entry $products
-        Save-ManualMapEntry $MapPath $map $entry
-        return
-    }
-}
-
-# Clears only the product image of row ProductIndex; its review images stay (the row waits for a new product image).
-function Clear-ManualProductImage([string]$MapPath,[string]$Url,[int]$ProductIndex) {
-    $map=Read-ManualReferenceMap $MapPath
-    foreach($entry in @($map.entries|Where-Object product_url -eq $Url)){
-        $products=@(Get-ManualProducts $entry)
-        if($ProductIndex -lt 0 -or $ProductIndex -ge $products.Count){return}
-        $products[$ProductIndex]=[pscustomobject]@{file='';sha256='';scenes=@($products[$ProductIndex].scenes)}
-        Set-ManualProducts $entry $products
-        Save-ManualMapEntry $MapPath $map $entry
-    }
-}
-
-# Removes a product image together with its review images.
-function Remove-ManualProduct([string]$MapPath,[string]$Url,[int]$ProductIndex) {
-    $map=Read-ManualReferenceMap $MapPath
-    foreach($entry in @($map.entries|Where-Object product_url -eq $Url)){
-        $products=@(Get-ManualProducts $entry)
-        Set-ManualProducts $entry @(for($p=0;$p -lt $products.Count;$p++){if($p -ne $ProductIndex){$products[$p]}})
-        Save-ManualMapEntry $MapPath $map $entry
-    }
-}
-
-# Sets (or clears, when $Text is empty) the sign wording of a made-to-order lettered product: every review image of product
-# ProductIndex (-1: every product of the link) gets sign_text, " | " = line break. Every image path reads it, so the sample
-# lettering of the product photo is replaced (AGENTS.md section 4). Empty = a product without customer lettering.
-function Set-ManualSignText([string]$MapPath,[string]$Url,[int]$ProductIndex,[string]$Text) {
-    $Text=([string]$Text -replace '\s*[\r\n]+\s*',' | ').Trim()
-    $map=Read-ManualReferenceMap $MapPath
-    foreach($entry in @($map.entries|Where-Object product_url -eq $Url)){
-        $products=@(Get-ManualProducts $entry)
-        for($p=0;$p -lt $products.Count;$p++){
-            if($ProductIndex -ge 0 -and $p -ne $ProductIndex){continue}
-            foreach($scene in @($products[$p].scenes)){
-                if($Text){$scene|Add-Member NoteProperty sign_text $Text -Force}
-                elseif($scene.PSObject.Properties['sign_text']){$scene.PSObject.Properties.Remove('sign_text')}
-            }
-        }
-        Set-ManualProducts $entry $products
-        Save-ManualMapEntry $MapPath $map $entry
-        return
-    }
-}
-
-# Product adds a product image; Scene adds a review image to product ProductIndex (-1: the last one).
 function Save-ManualReference([string]$ProjectRoot,[string]$Url,[string]$ImagePath,[ValidateSet('Scene','Product')][string]$Role='Scene',[int]$ProductIndex=-1) {
     $uri=$null
     if(-not [Uri]::TryCreate($Url,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -notin @('http','https')){throw 'Invalid product URL.'}
@@ -190,24 +126,6 @@ function Save-ManualReference([string]$ProjectRoot,[string]$Url,[string]$ImagePa
 }
 
 # Copies a link's product and review images (from a draft map) into the project's map, in order.
-function Copy-ManualEntry([string]$ProjectRoot,[string]$Url,$Entry) {
-    $mapPath=Join-Path (Get-SessionWorkspaceDir $ProjectRoot) 'reference-inputs/references.json'
-    foreach($product in @(Get-ManualProducts $Entry)){
-        $target=-1
-        if($product.file){
-            [void](Save-ManualReference $ProjectRoot $Url $product.file Product)
-            $saved=@(Get-ManualProducts @((Read-ManualReferenceMap $mapPath).entries|Where-Object product_url -eq $Url)[0])
-            for($i=0;$i -lt $saved.Count;$i++){if($saved[$i].sha256 -eq $product.sha256){$target=$i}}
-        }
-        foreach($scene in @($product.scenes)){[void](Save-ManualReference $ProjectRoot $Url $scene.file Scene $target)}
-        # Saving the images does not carry the sign wording over: copy it from the draft's first review image.
-        $sign=@($product.scenes|Where-Object{$_.PSObject.Properties['sign_text'] -and $_.sign_text}|Select-Object -First 1)
-        if($sign.Count){Set-ManualSignText $mapPath $Url $target ([string]$sign[0].sign_text)}
-    }
-}
-
-# After a run the queue keeps only unfinished links; drop the images of every link no longer queued
-# so the list starts clean.
 function Remove-ManualEntriesExcept([string]$MapPath,[string[]]$Urls) {
     if(-not (Test-Path -LiteralPath $MapPath)){return}
     $map=Read-ManualReferenceMap $MapPath

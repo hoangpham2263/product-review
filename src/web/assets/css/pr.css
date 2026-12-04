@@ -115,15 +115,13 @@ textarea.lograw { width: 100%; resize: vertical; font-family: ui-monospace, Menl
 
 /* queue list: one row per product, a real grid */
 .qlist { display: grid; gap: 0.5rem; max-height: min(60vh, 34rem); overflow: auto; padding: 0.25rem; }
-.qrow { display: grid; gap: 0.5rem 0.75rem; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "n url pic" "status status actions"; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); cursor: pointer; }
-.qrow:hover { border-color: var(--primary); }
+.qrow { display: grid; gap: 0.5rem 0.75rem; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "n url pic" "status status status"; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); cursor: pointer; }
 .qrow .qn { grid-area: n; color: var(--muted-foreground); font-size: var(--fs-s); }
 .qrow .qurl { grid-area: url; font-size: var(--fs); min-width: 0; }
 .qrow .qpic { grid-area: pic; }
 .qrow .qstatus { grid-area: status; font-size: var(--fs); min-width: 0; overflow-wrap: anywhere; }
-.qrow .qact { grid-area: actions; display: flex; gap: 0.5rem; justify-content: flex-end; }
 @media (min-width: 48rem) {
-  .qrow { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(10rem, 16rem) auto auto; grid-template-areas: "n url status pic actions"; }
+  .qrow { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(10rem, 16rem) auto; grid-template-areas: "n url status pic"; }
 }
 
 /* drop-down menu */
