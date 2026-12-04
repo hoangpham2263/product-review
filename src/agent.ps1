@@ -444,6 +444,7 @@ function Get-CondensedFlowPrompt($Context, [string]$SignText = '', [bool]$SafeAr
     } else {
         'Edit image 1 (the base photo) into ONE photorealistic photo: keep its exact room or surroundings, camera, perspective, lighting and all unrelated objects unchanged, and place only the product from image 2 (replacing the old item, if any) at true relative scale.'
     }
+    $signStyle = ((Get-ImagePromptModule $Context) -eq 'sign-lit') -and ((Get-SignDesignSetting) -eq 'similar')
     $style = 'Photo style: a quick casual snapshot taken with a phone camera, an everyday angle, available light only, natural color, a slight touch of image noise. Do not over-smooth or retouch; no studio lighting, no strong background blur, nothing that feels like an advertisement. Keep the original setting and the product design unchanged.'
     # Saved lessons + button placket sentence (src/application/image-feedback.ps1), the same block every image engine gets; '' = nothing is added.
     $lessonText = (Get-ImageLessonGuidance $Context ([string]$script:Config.ActiveProductUrl)).Prompt
@@ -452,9 +453,9 @@ function Get-CondensedFlowPrompt($Context, [string]$SignText = '', [bool]$SafeAr
         $signRule = Get-SignWordingRule $SignText 2 'the product text, the key details and the no-text rule'
         return (@(
                 $first
-                "Image 2 is the ONLY source for the product's design: $productName. Copy its shape, proportions, colors, pattern, material and every visible detail exactly, EXCEPT the words of the lettering, which SIGN WORDING below replaces; its background and props are not part of the result."
+                $(if ($signStyle) { "Image 2 shows the STYLE FAMILY of this sign ($productName): copy its neon technique (tube thickness and glow), backing and cut-out format, mounting, size class, layout type and colour mood, but DESIGN A NEW ORIGINAL emblem or illustration, new wording and a new font that suit the place in image 1; do not reproduce the listing's artwork or wording; its background and props are not part of the result." } else { "Image 2 is the ONLY source for the product's design: $productName. Copy its shape, proportions, colors, pattern, material and every visible detail exactly, EXCEPT the words of the lettering, which SIGN WORDING below replaces; its background and props are not part of the result." })
                 $signRule
-                "Key details of image 2 (the picture wins if it differs, except the lettering): $details"
+                $(if ($signStyle) { "Details of the listing's example sign (style evidence only, not to be copied): $details" } else { "Key details of image 2 (the picture wins if it differs, except the lettering): $details" })
                 $style
                 'The only text in the image is the SIGN WORDING above; no brand name, logo, label or watermark. Do not add objects, people or props that image 1 does not have. One single frame: no collage, split screen or multiple views.'
                 $(if ($lessonText) { $lessonText })
@@ -471,8 +472,8 @@ function Get-CondensedFlowPrompt($Context, [string]$SignText = '', [bool]$SafeAr
     }
     @(
         $first
-        "Image 2 is the ONLY source for the product's design: $productName. Copy its shape, proportions, colors, pattern, material and every visible detail exactly; its background and props are not part of the result."
-        "Key details of image 2 (the picture wins if it differs): $details"
+        $(if ($signStyle) { "Image 2 shows the STYLE FAMILY of this sign ($productName): copy its neon technique (tube thickness and glow), backing and cut-out format, mounting, size class, layout type and colour mood, but DESIGN A NEW ORIGINAL emblem or illustration, new wording and a new font that suit the place in image 1; do not reproduce the listing's artwork or wording; its background and props are not part of the result." } else { "Image 2 is the ONLY source for the product's design: $productName. Copy its shape, proportions, colors, pattern, material and every visible detail exactly; its background and props are not part of the result." })
+        $(if ($signStyle) { "Details of the listing's example sign (style evidence only, not to be copied): $details" } else { "Key details of image 2 (the picture wins if it differs): $details" })
         $(if ($SafeArt) { 'The figure on the product is a flat printed illustration that belongs to the sign artwork, not a real person: no real person is shown, added or edited; only the product is placed into image 1.' } else { '' })
         'Photo style: a quick casual snapshot taken with a phone camera, an everyday angle, available light only, natural color, a slight touch of image noise. Do not over-smooth or retouch; no studio lighting, no strong background blur, nothing that feels like an advertisement. Keep the original setting and the product design unchanged.'
         $lastRule

@@ -1,0 +1,1 @@
+THE PRODUCT STAYS TRUE TO THE LISTING: copy from image {{PRODUCT_IMAGE}} the tube thickness and glow, the shape type and outline, the backing (clear, black, cut-to-shape), the mounting hardware and the colors family. {{SIGN_CONTENT}}

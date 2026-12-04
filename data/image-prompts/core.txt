@@ -7,7 +7,7 @@ Image 1 is the IMMUTABLE BASE PHOTO, not an inspiration or style reference. What
 
 STEP 2 - PRODUCT (image {{PRODUCT_IMAGE}})
 Image {{PRODUCT_IMAGE}} (the last attached image) is the ACTUAL PRODUCT reference and controls only the product itself. It may be flat, folded, isolated or a cutout; that is design evidence only. Its background, room, walls, floor, rug, windows, furniture and props are NOT part of the result: never return image {{PRODUCT_IMAGE}} or its setting, re-rendered or restyled.
-IMAGE {{PRODUCT_IMAGE}} IS THE ONLY AUTHORITY FOR THE PRODUCT; follow the CORE PRODUCT RULES below.
+{{AUTHORITY}}
 {{TEXT_NOTE}}
 {{CORE_RULES}}
 Match the item's actual type. Do not invent specifications, ports, buttons, screens, wheels, accessories or functionality absent from the actual reference.

@@ -11,6 +11,10 @@ function New-Review([string]$Photo, [string]$ItemId, $Context) {
     if ($script:Config.ActiveScene -and $script:Config.ActiveScene.PSObject.Properties['sign_text'] -and $script:Config.ActiveScene.sign_text) {
         $signNote = [Environment]::NewLine + "The sign in the attached photo reads: $(([string]$script:Config.ActiveScene.sign_text) -replace ' *[|] *', ' / ') (this wording replaces any sample text in the details; it is the real text in the photo). The review may mention it, but only as the wording the sign shows."
     }
+    elseif ((Get-ImagePromptModule $Context) -eq 'sign-lit' -or ($Context.PSObject.Properties['lettered'] -and $Context.lettered -eq $true)) {
+        # No fixed wording: the sign was custom-designed for this photo, so its text, font and emblem may differ from any description.
+        $signNote = [Environment]::NewLine + "The sign in the attached photo was custom-designed for this photo: its wording, font and emblem may differ from the details above, so never compare its wording with any description. Mention what the sign says only if it comes up naturally."
+    }
     # Save the selected writing text so the prompt input remains reviewable.
     ConvertTo-Json -InputObject @($samples) -Depth 5 | Set-Content -LiteralPath (Join-Path $script:Batch.Logs "$ItemId-review-sources.json") -Encoding UTF8
     # One numbered rule set lives in data/writing-style.json; this prompt adds the product, the photo and the sample.
