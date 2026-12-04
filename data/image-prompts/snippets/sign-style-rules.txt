@@ -1,0 +1,8 @@
+STYLE FAMILY RULES (image {{PRODUCT_IMAGE}} is the style reference of a sign that is designed anew; these replace the exact-artwork rules for this sign):
+1. SOURCE: image {{PRODUCT_IMAGE}} shows the kind of sign: neon lighting look, tube thickness and glow, backing and cut-out format, mounting and size class. The text note only names things; its artwork and wording are an example, not something to copy.
+2. COLOR: the new design stays inside the colour mood family of image {{PRODUCT_IMAGE}} (warm, cool, multicolour, single colour); individual hues may shift plausibly. Image 1's room must not tint the sign itself.
+3. SHAPE: the sign keeps the same format as image {{PRODUCT_IMAGE}} (outline type, backing, number of lit parts of a similar order); the emblem and lettering inside it are new.
+4. SURFACE: same materials and finish as image {{PRODUCT_IMAGE}}: lit tubes or LED strip, backing material, mounting hardware; add no scratches, stains or wear.
+5. FIT: place it at true scale with the perspective, shadows and occlusion of image 1; match image 1's exposure and noise locally on the sign.
+6. LIMITS: the new artwork and wording are original: no real brand, trademark, celebrity or copyrighted character. Add no parts, text or logos outside the sign itself.
+7. CHECK before finishing: the result is clearly the same kind of sign as image {{PRODUCT_IMAGE}} (same technique, backing, mounting, layout type) with its own new emblem, wording and font, spelled correctly and legible, glow ON.

@@ -209,7 +209,10 @@
   const rPrompt = row("Prompt type", "Auto picks the prompt type from the product. Set it when every product of this project is the same kind (e.g. Sign for neon).", select("rv-prompt"));
   const rvPrompt = rPrompt.controls[0];
   rvPrompt.onchange = async () => { rPrompt.result(await saveRs({ promptModule: rvPrompt.value })); rs.promptModule = rvPrompt.value; };
-  rowsRun.append(rThreads, rPrompt); rThreads.querySelector(".lab").append(el("small", "mean", "Runs at the same time everywhere: Start, Add to queue, Prepare ahead, scans and review counts (1 or more). Google Flow and browser-driven engines always run one at a time."));
+  const rSign = row("Sign design", "Similar: neon and lit signs are designed anew in the style of the listing (new text, font and logo). Same as listing: the artwork stays and only the text changes.", select("rv-sign"));
+  const rvSign = rSign.controls[0];
+  rvSign.onchange = async () => { rSign.result(await saveRs({ signDesign: rvSign.value })); rs.signDesign = rvSign.value; };
+  rowsRun.append(rThreads, rPrompt, rSign); rThreads.querySelector(".lab").append(el("small", "mean", "Runs at the same time everywhere: Start, Add to queue, Prepare ahead, scans and review counts (1 or more). Google Flow and browser-driven engines always run one at a time."));
   rvThreads.onchange = () => { const n = clamp(rvThreads.value, 1, undefined, 1); rvThreads.value = n; rs.threadsSaved = true; saveRs({ threads: n }).then((x) => rThreads.result(x)); };
 
   // ===== load =====
@@ -227,6 +230,7 @@
     rvImage.title = r.museKey ? "" : "Muse (experimental): key missing, add workspace/secrets/muse-router.json to enable it";
     for (const [box, key] of [[rvScan, "scanAgent"], [rvReviews, "reviewsAgent"], [rvQueue, "queueAgent"]]) fill(box, ["claude", "antigravity"], ["Claude", "Antigravity"], r[key] === "antigravity" ? "antigravity" : "claude");
     fill(rvPrompt, ["auto", "worn", "surface", "furniture-floor", "wall-mounted", "sign-lit"], ["Auto", "Worn", "Surface", "Furniture", "Wall-mounted", "Sign (lit)"], r.promptModule || "auto");
+    fill(rvSign, ["similar", "same"], ["Similar (new text, font, logo)", "Same as listing (only the text changes)"], r.signDesign === "same" ? "same" : "similar");
     rvThreads.value = r.threadsSaved ? r.threads : imageValue(r) === "codex" ? 2 : 1;
     cgroups = r.claudeModelGroups || []; fillClaude(r.claudeModel || DEFAULT_CM);
     fill(ceffort, CE, CE.map(effLabel), r.claudeEffort || "");

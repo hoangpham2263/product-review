@@ -49,6 +49,13 @@ function Get-ImagePromptSnippetNames($Context) {
     return $names
 }
 
+# 'similar' (default): a sign is designed anew inside the style family of the listing; 'same': only the text changes (Settings > Run, signDesign).
+function Get-SignDesignSetting {
+    $ws = if ($env:PR_WORKSPACE) { $env:PR_WORKSPACE } else { Join-Path $PSScriptRoot '../../workspace' }
+    try { if ([string](Get-Content -LiteralPath (Join-Path $ws 'config/run-settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json).signDesign -eq 'same') { return 'same' } } catch { }
+    return 'similar'
+}
+
 # Splits a module file into its BASE and PLACE sections ("## BASE" / "## PLACE").
 function Read-ImagePromptModule([string]$Module) {
     $text = Read-ImagePromptFile "modules/$Module.txt"
@@ -70,6 +77,13 @@ function Build-ImageEditPrompt($Context, [int]$ProductIndex, [string]$CoreRules,
     if ($Module -eq 'sign-lit') {
         $content = if ($SignRule) { $SignRule } else { Expand-ImagePromptText (Read-ImagePromptFile 'snippets/sign-free.txt') $vars }
         $vars.SIGN_CONTENT = ($content -replace '\s*\n\s*', ' ')
+        $similar = (Get-SignDesignSetting) -eq 'similar'
+        $vars.SIGN_FIDELITY = Expand-ImagePromptText (Read-ImagePromptFile $(if ($similar) { 'snippets/sign-fidelity-similar.txt' } else { 'snippets/sign-fidelity-same.txt' })) $vars
+        if ($similar) {
+            $CoreRules = Expand-ImagePromptText (Read-ImagePromptFile 'snippets/sign-style-rules.txt') $vars
+            $TextNote = "Automatic text note on image $ProductIndex (it describes the listing's example sign; its artwork and wording are NOT to be copied): $($Context.details)"
+            $vars.AUTHORITY = "IMAGE $ProductIndex IS THE AUTHORITY FOR THE SIGN'S STYLE FAMILY (not its exact artwork); follow the STYLE FAMILY RULES below."
+        }
         $Brand = Expand-ImagePromptText (Read-ImagePromptFile 'snippets/brand-sign.txt') $vars
     } elseif ($SignRule) {
         $snippets.Add($SignRule)
@@ -83,6 +97,7 @@ function Build-ImageEditPrompt($Context, [int]$ProductIndex, [string]$CoreRules,
     $vars.TEXT_NOTE = $TextNote
     $vars.CORE_RULES = $CoreRules
     $vars.BRAND = $Brand
+    if (-not $vars.ContainsKey('AUTHORITY')) { $vars.AUTHORITY = "IMAGE $ProductIndex IS THE ONLY AUTHORITY FOR THE PRODUCT; follow the CORE PRODUCT RULES below." }
     $vars.PROPS_EXTRA = if ($Module -eq 'worn') { '' } else { ' ' + (Read-ImagePromptFile 'snippets/props-extra.txt') }
     $vars.SNIPPETS = if ($snippets.Count) { ($snippets -join "`n") + "`n" } else { '' }
     $text = Expand-ImagePromptText (Read-ImagePromptFile 'core.txt') $vars
