@@ -22,7 +22,7 @@ param(
     [string]$Site = '', [int]$Max = 20, [string]$Run = '', [string]$Scan = '', [string]$Project = '', [string]$Id = '',
     [string]$Url = '', [string]$Title = '', [string]$Collection = '', [string]$CollectionUrl = '', [string]$ImageUrl = '', [string]$ImageFile = '', [string]$File = '',
     [int]$Count = -1, [string]$Rating = '', [string]$Source = '', [int]$Limit = 0,
-    [string]$Group = '', [string]$Category = '', [string]$SceneNames = '', [int]$SceneCount = 0, [switch]$AllowReuse, [switch]$Prefetch, [switch]$Skip, [string]$Reason = '', [switch]$TopUp, [string]$Shard = '', [string]$OnlyFile = '', [switch]$DryRun, [string]$Fits = '', [string]$Seed = '', [string]$Mode = '', [int]$Draw = 1, [string]$Setting = '', [int]$Cols = 4, [string]$Out = '', [switch]$Grouped, [switch]$Sheet, [string]$Files = '', [string]$Names = '',
+    [string]$Group = '', [int]$BatchSize = 4, [string]$Category = '', [string]$SceneNames = '', [int]$SceneCount = 0, [switch]$AllowReuse, [switch]$Prefetch, [switch]$Skip, [string]$Reason = '', [switch]$TopUp, [string]$Shard = '', [string]$OnlyFile = '', [switch]$DryRun, [string]$Fits = '', [string]$Seed = '', [string]$Mode = '', [int]$Draw = 1, [string]$Setting = '', [int]$Cols = 4, [string]$Out = '', [switch]$Grouped, [switch]$Sheet, [string]$Files = '', [string]$Names = '',
     [Parameter(ValueFromRemainingArguments = $true)]$Rest
 )
 
@@ -206,14 +206,14 @@ $QueueUrlsPath = Join-Path (Get-SessionWorkspaceDir $ProjectRoot) 'urls.txt'
 $LibraryDir = if ($env:PR_LIBRARY_DIR) { [IO.Path]::GetFullPath($env:PR_LIBRARY_DIR) } else { Join-Path $ProjectRoot 'workspace/source-photos' }
 # Dot-sourcing inside a function defines the functions only in that function's scope (they vanish when it returns), so the libraries are
 # loaded here, at script level, for the queue commands. Import-QueueLibs stays as a no-op for the existing callers.
-if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-todo', 'scene-candidates', 'scene-apply', 'scene-auto', 'queue-add-many', 'contact-sheet')) {
+if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-todo', 'scene-candidates', 'scene-batches', 'scene-apply', 'scene-auto', 'queue-add-many', 'contact-sheet')) {
     . (Join-Path $PSScriptRoot 'application/image-feedback.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/source-catalog.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/source-sync.ps1')
     . (Join-Path $PSScriptRoot 'application/manual-references.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/image-phash.ps1')
 }
-if ($Command -in @('queue-todo', 'scene-candidates', 'contact-sheet')) { . (Join-Path $PSScriptRoot 'infrastructure/contact-sheet.ps1') }
+if ($Command -in @('queue-todo', 'scene-candidates', 'scene-batches', 'contact-sheet')) { . (Join-Path $PSScriptRoot 'infrastructure/contact-sheet.ps1') }
 function Import-QueueLibs { }
 # The links really waiting in the queue (urls.txt), as url keys.
 function Get-QueuedKeys {
@@ -578,6 +578,33 @@ function New-SkipRecord($Row, [string]$Why) {
 # ---- Grouped product lists (queue-todo -Grouped): products of one kind together, so Claude decides the type once per group ----
 # The key is the product's collection (category of the shop); rows without one fall back to a type word of the title. Big groups are split in
 # chunks of 20 (one product sheet each). This only GROUPS products: it never chooses a scene.
+# ---- Library group of a product by code (title / collection / link words); used by scene-auto and scene-batches ----
+$script:SceneKinds = @(
+    @{ key = 'the thao'; words = 'jersey fishing running cycling golf sport hiking camping outdoor soccer football baseball basketball' },
+    @{ key = 'mu'; words = 'hat cap beanie bucket snapback visor' },
+    @{ key = 'coc'; words = 'mug cup tumbler bottle flask thermos' },
+    @{ key = 'noi that'; words = 'furniture table chair sofa shelf desk bed stool cabinet' },
+    @{ key = 'trang tri'; words = 'sign neon wall art decor poster canvas pillow blanket frame lamp plaque ornament' },
+    @{ key = 'ao'; words = 'shirt tee tshirt polo hoodie sweatshirt sweater jacket tank crewneck dress top apparel' }
+)
+function Get-SceneStripped([string]$Text) { return ($Text.ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', '' -replace [char]0x111, 'd') }
+function Get-LibraryGroupNames { return @(@((Get-SourceManifest).groups) | Where-Object { $_.enabled -ne $false } | ForEach-Object { [string]$_.name }) }
+function Resolve-SceneGroup($Row, [string]$ForceGroup, $GroupNames) {
+    if ($ForceGroup) { return $ForceGroup.Normalize([Text.NormalizationForm]::FormC) }
+    $text = ' ' + ((Get-SceneStripped ($Row.title + ' ' + $Row.collection + ' ' + ([string]$Row.product_url -replace '^.*/', ''))) -replace '[^a-z0-9]+', ' ') + ' '
+    $best = ''; $bestScore = 0
+    foreach ($k in $script:SceneKinds) {
+        $gname = @($GroupNames | Where-Object { (Get-SceneStripped $_) -like ('*' + $k.key + '*') } | Select-Object -First 1)
+        if (-not $gname.Count) { continue }
+        $score = @($k.words -split ' ' | Where-Object { $text.Contains(' ' + $_ + ' ') -or $text.Contains(' ' + $_ + 's ') }).Count
+        if ($score -gt $bestScore) { $best = [string]$gname[0]; $bestScore = $score }
+    }
+    if ($best) { return $best }
+    foreach ($g in $GroupNames) { foreach ($w in @((Get-SceneStripped $g) -split '[^a-z0-9]+' | Where-Object { $_.Length -ge 3 })) { if ($text.Contains(' ' + $w + ' ')) { return $g } } }
+    return ''
+}
+# Candidate photos per product for the AI pick: S=1 -> 8, S=2 -> 10, S>=3 -> 12 (a uniform random slice of the unused pool, disjoint between products).
+function Get-CandidateCount([int]$S) { return [Math]::Min(12, 6 + 2 * $S) }
 function Get-ProductTypeWord([string]$Title) {
     $t = ([string]$Title).ToLowerInvariant()
     foreach ($w in @('neon', 'sign', 'polo', 'hoodie', 'jersey', 'jacket', 'shirt', 'tee', 'dress', 'hat', 'cap', 'mug', 'tumbler', 'table', 'chair', 'sofa', 'bed', 'lamp', 'pillow', 'blanket', 'poster', 'canvas', 'frame', 'ornament')) { if ($t -match "\b$w") { return $w } }
@@ -886,31 +913,8 @@ switch ($Command) {
             $trace = $env:PR_SCAN_TRACE -eq '1'; $watch = [Diagnostics.Stopwatch]::StartNew()
             $mark = { param($what) if ($trace) { [Console]::Error.WriteLine(('[trace] {0,7:N1}s {1}' -f $watch.Elapsed.TotalSeconds, $what)) } }
             $seedText = if ($Seed) { [string]$Seed } else { [string]$ProjectId + '|' + [DateTime]::UtcNow.Ticks } # fresh per run
-            $strip = { param($t) (([string]$t).ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', '' -replace [char]0x111, 'd') }
-            $groupNames = @(@((Get-SourceManifest).groups) | Where-Object { $_.enabled -ne $false } | ForEach-Object { [string]$_.name })
-            $kinds = @(
-                @{ key = 'the thao'; words = 'jersey fishing running cycling golf sport hiking camping outdoor soccer football baseball basketball' },
-                @{ key = 'mu'; words = 'hat cap beanie bucket snapback visor' },
-                @{ key = 'coc'; words = 'mug cup tumbler bottle flask thermos' },
-                @{ key = 'noi that'; words = 'furniture table chair sofa shelf desk bed stool cabinet' },
-                @{ key = 'trang tri'; words = 'sign neon wall art decor poster canvas pillow blanket frame lamp plaque ornament' },
-                @{ key = 'ao'; words = 'shirt tee tshirt polo hoodie sweatshirt sweater jacket tank crewneck dress top apparel' }
-            )
-            $resolve = {
-                param($row)
-                if ($Group) { return $Group.Normalize([Text.NormalizationForm]::FormC) }
-                $text = ' ' + ((& $strip ($row.title + ' ' + $row.collection + ' ' + ([string]$row.product_url -replace '^.*/', ''))) -replace '[^a-z0-9]+', ' ') + ' '
-                $best = ''; $bestScore = 0
-                foreach ($k in $kinds) {
-                    $gname = @($groupNames | Where-Object { (& $strip $_) -like ('*' + $k.key + '*') } | Select-Object -First 1)
-                    if (-not $gname.Count) { continue }
-                    $score = @($k.words -split ' ' | Where-Object { $text.Contains(' ' + $_ + ' ') -or $text.Contains(' ' + $_ + 's ') }).Count
-                    if ($score -gt $bestScore) { $best = [string]$gname[0]; $bestScore = $score }
-                }
-                if ($best) { return $best }
-                foreach ($g in $groupNames) { foreach ($w in @((& $strip $g) -split '[^a-z0-9]+' | Where-Object { $_.Length -ge 3 })) { if ($text.Contains(' ' + $w + ' ')) { return $g } } }
-                return ''
-            }
+            $groupNames = Get-LibraryGroupNames
+            $resolve = { param($row) Resolve-SceneGroup $row $Group $groupNames }
             $queued = Get-QueuedKeys
             $haveRow = @{}; foreach ($pr in @(Read-PreparedRows $dir)) { $haveRow[(Get-ScanUrlKey $pr.product_url)] = $pr }
             $todo = @(Get-ProjectCandidates $dir | Where-Object {
@@ -949,6 +953,63 @@ switch ($Command) {
             & $mark 'done'
             Write-ScanJson ([ordered]@{ project = $ProjectId; mode = $Mode; dry_run = [bool]$DryRun; scenes = $S; requested = $todo.Count; done = $done.Count; left_out = $left.Count; urls = @($done | ForEach-Object { $_.url }); items = $done; reasons = $left; seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 1) })
         }
+        'scene-batches' {
+            # AI picking, prepared by CODE (no agent work for it): the products to do (queue-todo filters, -Limit N, -OnlyFile shard), their library group (by code, or -Group), a
+            # UNIFORM random sample of the unused photos of the group (fresh seed per call, disjoint slices per product), and for every batch of -BatchSize products
+            # ONE product sheet + numbered candidate sheets built from the thumbnail cache. The agent only LOOKS and writes the picks (queue-add-many). Output: batches[] with
+            # products[] { n, url, title, group, candidates[{ n, name }] } and sheets; timing_ms per phase.
+            Import-QueueLibs
+            $dir = Get-ScanDir $ProjectId
+            $S = [Math]::Min(4, [Math]::Max(1, $(if ($SceneCount -gt 0) { $SceneCount } else { 2 })))
+            $per = Get-CandidateCount $S
+            $sw = [Diagnostics.Stopwatch]::StartNew(); $timing = [ordered]@{}
+            $seedText = if ($Seed) { [string]$Seed } else { [string]$ProjectId + '|' + [DateTime]::UtcNow.Ticks }
+            $groupNames = Get-LibraryGroupNames
+            $queued = Get-QueuedKeys
+            $haveRow = @{}; foreach ($pr in @(Read-PreparedRows $dir)) { $haveRow[(Get-ScanUrlKey $pr.product_url)] = $pr }
+            $todo = @(Get-ProjectCandidates $dir | Where-Object { $k = Get-ScanUrlKey $_.product_url; -not $queued.Contains($k) -and (-not $haveRow.ContainsKey($k) -or $haveRow[$k].status -ne 'ready') })
+            $todo = @(Select-OnlyFile $todo { param($r) $r.product_url })
+            $todo = @(Sort-FewestReviews $todo)
+            if ($Limit -gt 0) { $todo = @($todo | Select-Object -First $Limit) }
+            [void](Get-UsedScenes)
+            $pools = @{}; $cursor = @{}; $left = @(); $ready = @()
+            foreach ($row in $todo) {
+                $g = Resolve-SceneGroup $row $Group $groupNames
+                if (-not $g -or -not (@($groupNames) -contains $g)) { $left += [ordered]@{ url = $row.product_url; reason = 'No fitting scene photo: no library group fits this product' }; continue }
+                if (-not $pools.ContainsKey($g)) { $pools[$g] = Get-ScenePool $g '' $seedText ''; $cursor[$g] = 0 }
+                $items = $pools[$g].items; $mine = @(); $hashes = @()
+                while ($mine.Count -lt $per -and $cursor[$g] -lt $items.Count) {
+                    $item = $items[$cursor[$g]]; $cursor[$g] = $cursor[$g] + 1
+                    $c = Get-SceneCandidate $item $row.product_url $hashes
+                    if (-not $c) { continue }
+                    $hashes += $c.hash; $mine += [pscustomobject]@{ item = $item; file = $c.file }
+                    $script:UsedScenesCache = @($script:UsedScenesCache) + @([pscustomobject]@{ hash = $c.hash; url = [string]$row.product_url; where = 'this sample' })
+                }
+                if ($mine.Count -lt $S) { $left += [ordered]@{ url = $row.product_url; reason = "No fitting scene photo: not enough unused photos in $g" }; continue }
+                $ready += [pscustomobject]@{ row = $row; group = $g; cands = $mine }
+            }
+            Save-PHashCache
+            $timing.sample = $sw.ElapsedMilliseconds; $sw.Restart()
+            $outDir = if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'batches' }
+            $batches = @(); $bi = 0; $size = [Math]::Max(1, $BatchSize)
+            for ($start = 0; $start -lt $ready.Count; $start += $size) {
+                $chunk = @($ready[$start..([Math]::Min($ready.Count, $start + $size) - 1)])
+                $bi++; $pn = 0; $cn = 0; $prodItems = @(); $candItems = @(); $products = @()
+                foreach ($pp in $chunk) {
+                    $pn++
+                    $img = Join-Path $dir ('images/' + [string]$pp.row.product_image)
+                    if (Test-Path -LiteralPath $img) { $prodItems += [pscustomobject]@{ number = $pn; name = [string]$pp.row.title; path = $img } }
+                    $cl = @()
+                    foreach ($cd in $pp.cands) { $cn++; $candItems += [pscustomobject]@{ number = $cn; name = [string]$cd.item.photo.name; path = $cd.file }; $cl += [ordered]@{ n = $cn; name = [string]$cd.item.photo.name } }
+                    $products += [ordered]@{ n = $pn; url = [string]$pp.row.product_url; title = [string]$pp.row.title; group = $pp.group; candidates = $cl }
+                }
+                $psheet = if ($prodItems.Count) { (New-ContactSheet $prodItems (Join-Path $outDir "batch$bi-products.png") 4 300).sheet } else { '' }
+                $csheets = @(New-ContactSheets $candItems (Join-Path $outDir "batch$bi-photos.png") 5 20)
+                $batches += [ordered]@{ batch = $bi; product_sheet = $psheet; photo_sheets = $csheets; products = $products }
+            }
+            $timing.sheets = $sw.ElapsedMilliseconds
+            Write-ScanJson ([ordered]@{ project = $ProjectId; scenes = $S; candidates_per_product = $per; products = $ready.Count; skipped = $left.Count; reasons = $left; batches = $batches; timing_ms = [ordered]@{ sample = $timing.sample; sheets = $timing.sheets; thumbs_cached = $script:ThumbStats.cached; thumbs_built = $script:ThumbStats.built } })
+        }
         'contact-sheet' {
             # One sheet (or several of 20) of library photos (-Group g -Names a,b,c; -SceneNames works too) or of any files (-Files p1,p2), numbered in the
             # given order, with the legend number -> name (also saved as <png>.json). -Cols (default 4), -Out <png>.
@@ -970,7 +1031,7 @@ switch ($Command) {
             $sheets = @(New-ContactSheets $list $(if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'sheet' }) $Cols 20)
             Write-ScanJson ([ordered]@{ count = $list.Count; sheets = $sheets; legend = @($list | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
         }
-        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-todo | scenes | scene-get | queue-add | scene-candidates | scene-apply | scene-auto | queue-add-many | contact-sheet" 'BAD_COMMAND' }
+        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-todo | scenes | scene-get | queue-add | scene-candidates | scene-batches | scene-apply | scene-auto | queue-add-many | contact-sheet" 'BAD_COMMAND' }
     }
 } catch {
     Fail-Scan $_.Exception.Message 'TOOL_ERROR'
