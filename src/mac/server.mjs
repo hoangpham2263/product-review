@@ -557,9 +557,7 @@ const allowedFile = (p) => {
 const body = async (req) => { const chunks = []; for await (const c of req) chunks.push(c); return Buffer.concat(chunks); };
 const send = (res, status, data) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(data)); };
 
-// ----- Thêm vào hàng chờ order (ONE per session): the products still missing after the prepared stock are never dropped. While a prep run is
-// active the order pulls the new prepared rows (each time prepared.csv changes, at least every 15 s); when the light runner is free it starts the
-// Claude queue run for exactly the remaining count. Dừng cancels it.
+// ----- Run order (ONE per session), only for Scene picking = AI picks: the queue run of the AI picks the photos of exactly the N products on the light runner. Stop cancels it.
 let queueOrder = null, queueOrderTimer = null;
 const urlKey = (u) => { try { const x = new URL(String(u).trim()); return x.protocol + "//" + x.host.toLowerCase() + x.pathname.replace(/\/+$/, "") + x.search; } catch { return String(u).trim(); } };
 // links of project id in THIS session's queue (urls.txt)
@@ -581,13 +579,13 @@ const queueAiName = () => { try { return readAgentSettings(workspace, sharedWs, 
 function orderStatus() {
   if (!queueOrder) return { active: false };
   const added = orderAdded(), o2 = queueOrder;
-  return { active: o2.active, project: o2.project, total: o2.total, added, from_prepared: o2.fromPrepared, claude_choosing: o2.active && o2.state === "claude" ? Math.max(0, o2.total - added) : 0,
-    waiting: o2.active && o2.state === "waiting", state: o2.state, message: o2.message, line: orderLine() };
+  return { active: o2.active, project: o2.project, total: o2.total, added, claude_choosing: o2.active && o2.state === "claude" ? Math.max(0, o2.total - added) : 0,
+    state: o2.state, message: o2.message, line: orderLine() };
 }
 function orderLine() {
   if (!queueOrder) return "";
   const added = orderAdded(), o2 = queueOrder, rest = Math.max(0, o2.total - added);
-  return "Queue: added " + added + "/" + o2.total + " (" + o2.fromPrepared + " from the prepared store" + (o2.state === "claude" ? ", " + rest + " " + queueAiName() + " still being picked" : o2.state === "waiting" ? ", " + rest + " waiting for Prepare ahead to add to the store" : "") + ")";
+  return "Queue: added " + added + "/" + o2.total + (o2.state === "claude" ? " (" + rest + " " + queueAiName() + " still being picked)" : "");
 }
 function finishOrder(state, message = "") {
   if (!queueOrder) return;
@@ -616,24 +614,7 @@ async function orderTick() {
   o2.busy = true;
   try {
     if (orderAdded() >= o2.total) return finishOrder("done");
-    if (o2.state === "waiting") {
-      // a prep run is adding rows: take them as they come
-      let mtime = 0; try { mtime = statSync(join(sharedWs, "projects", o2.project, "prepared.csv")).mtimeMs; } catch {}
-      if (mtime !== o2.lastMtime || Date.now() - o2.lastPull > 15000) {
-        o2.lastMtime = mtime; o2.lastPull = Date.now();
-        const rest = o2.total - orderAdded();
-        const r = await runScan(["queue-from-prepared", "-Project", o2.project, "-Limit", String(rest), "-SceneCount", String(o2.scenes), ...o2.filters]);
-        if (r.ok) o2.fromPrepared += Number(r.queued) || 0;
-      }
-      if (orderAdded() >= o2.total) return finishOrder("done");
-      if (!light.isActive()) {
-        // the prep run ended: whatever is still missing goes to Claude now (or the order ends when nothing is left to queue)
-        const rest = o2.total - orderAdded();
-        if (!(await productsLeft(o2.project, o2.scenes, o2.filters))) return finishOrder("done", "No products left to add: added " + orderAdded() + "/" + o2.total + ".");
-        const r = await startOrderClaude(rest);
-        if (!r.ok) return finishOrder("stopped", r.error || "Could not run " + queueAiName() + ".");
-      }
-    } else if (o2.state === "claude" && !light.isActive()) {
+    if (o2.state === "claude" && !light.isActive()) {
       return finishOrder(orderAdded() >= o2.total ? "done" : "stopped", orderAdded() >= o2.total ? "" : "Run " + queueAiName() + " ended with " + (o2.total - orderAdded()) + " products still missing.");
     }
   } finally { o2.busy = false; }
@@ -644,7 +625,7 @@ const clock = (sec) => String(Math.floor(sec / 60)).padStart(2, "0") + ":" + Str
 const rj = (f) => { try { return readJsonFile(f); } catch { return {}; } };
 const stampMs = (t) => { const x = Date.parse(String(t || "")); return Number.isFinite(x) ? x : 0; };
 const eta = (st, done, total) => { const el = st.elapsed_s || 0; if (done < 3 || total <= done || el < 30) return ""; const min = Math.max(1, Math.round(((total - done) * (el / done)) / 60)); return " · about " + min + " min left"; };
-let prepMeta = null, indexMeta = null, shardFiles = [];
+let shardFiles = [];
 function productRows(id) {
   const out = [];
   try {
@@ -687,16 +668,6 @@ function progressOf(st) {
     if (st.mode === "queue" && queueOrder && queueOrder.project === st.project) {
       const done = orderAdded();
       return { nums: { done, total: queueOrder.total }, done, total: queueOrder.total, label: "Queue: added " + done + "/" + queueOrder.total + shards + " · " + t + eta(st, done, queueOrder.total) };
-    }
-    if (st.mode === "prep" && prepMeta && prepMeta.project === st.project) {
-      let done = 0;
-      try { const lines = readFileSync(join(sharedWs, "projects", st.project, "prepared.csv"), "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim()); const head = csvCells(lines[0]), at = head.indexOf("prepared_at"); for (const l of lines.slice(1)) if (at >= 0 && stampMs(csvCells(l)[at]) >= prepMeta.startedMs - 1000) done++; } catch {}
-      return { nums: { done, total: prepMeta.total }, done, total: prepMeta.total, label: "Prepare ahead: " + done + (prepMeta.total ? "/" + prepMeta.total : " products") + shards + " · " + t + (prepMeta.total ? eta(st, done, prepMeta.total) : "") };
-    }
-    if (st.mode === "index" && indexMeta) {
-      let n = 0; try { n = Object.keys(rj(join(sharedWs, "source-photos", "scene-index.json"))).length; } catch {}
-      const done = Math.max(0, n - indexMeta.base);
-      return { nums: { done }, done, total: 0, label: "Tag image library: +" + done + " images" + shards + " · " + t };
     }
   } catch {}
   return null;
@@ -760,8 +731,6 @@ function resultOf(st) {
     case "scan": body = nm.total !== undefined ? (level === "ok" ? "Scan: " + nm.found + " products / " + nm.done + " collections" : "Scan " + nm.done + "/" + nm.total + " collections") : ""; break;
     case "reviews": body = nm.total !== undefined ? (level === "ok" ? "Review: " + nm.done + " links checked" : "Review " + nm.done + "/" + nm.total) : ""; break;
     case "queue": body = nm.total !== undefined ? "Add to queue " + nm.done + "/" + nm.total : "Add to queue"; if (level === "ok" && nm.total && nm.done < nm.total) level = "warn"; break;
-    case "prep": body = nm.done !== undefined ? "Prepare " + nm.done + (nm.total && level !== "ok" ? "/" + nm.total : "") + " products" : "Prepare ahead"; break;
-    case "index": body = nm.done !== undefined ? "Tagging +" + nm.done + " images" : "Tag image library"; break;
     default: body = "";
   }
   if (st.status === "done" && /not uploaded to the results repo/.test(String(st.error || ""))) return { level: "warn", text: humanError(st.error), where: runWhere(st), name: FEATURE[st.mode] || st.mode, key: st.run_id + "|" + (st.updated || st.started || "") };
@@ -987,7 +956,7 @@ async function handle(req, res) {
         if (typeof given.flowAccount === "string") { const v = given.flowAccount.trim(); if (!v) delete cur.flowAccount; else if (v.length <= 120 && /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(v)) cur.flowAccount = v; }
         // the two separate pairs of the Dự án popup: Thêm vào hàng chờ (count 1-200, scenes 1-4) and Chuẩn bị trước (count 0-500, 0 = all; scenes 1-4)
         const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
-        for (const [k, lo, hi] of [["queueCount", 1, 1000000], ["queueScenes", 1, 4], ["prepCount", 0, 500], ["prepScenes", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
+        for (const [k, lo, hi] of [["queueCount", 1, 1000000], ["queueScenes", 1, 4], ["scanMax", 1, 200]]) { const v = int(given[k], lo, hi); if (v !== undefined) cur[k] = v; }
         // what the person picked in the Dự án / Quét web popups, per window: the project, its category, the scan link / max / project
         if (typeof given.lastProject === "string" && (given.lastProject === "" || /^[a-z0-9][a-z0-9-]{1,60}$/.test(given.lastProject))) cur.lastProject = given.lastProject;
         if (typeof given.lastCategory === "string" && given.lastCategory.length <= 120) cur.lastCategory = given.lastCategory.replace(/[\r\n]+/g, " ");
@@ -1095,10 +1064,8 @@ async function handle(req, res) {
     if (agent.status().mode !== "reviews") return send(res, 409, { error: "No review update is running." });
     const r = agent.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
-  // Dự án: put products of a project into the run queue (urls.txt + references.json) with 2 library scenes each chosen by Claude
-  // (docs/queue-prompt.md). Prepares only: no image creation, no review text. One agent run at a time, like the other modes.
-  // "Add to queue": first the READY rows of prepared.csv go into the queue instantly (src/scan.ps1 queue-from-prepared, no agent); only for the
-  // shortfall a Claude queue run starts on the light runner (no browser, so it may run while Bắt đầu runs).
+  // Run N products: the N products with the fewest reviews go into the run queue (urls.txt + references.json) with S library photos each: a random draw by code
+  // (default, seconds) or, with Scene picking = AI picks, a queue run of the AI on the light runner (docs/queue-prompt.md). The page starts the run afterwards.
   if (path === "/api/project/queue/run" && req.method === "POST") {
     const given = JSON.parse((await body(req)).toString("utf8") || "{}");
     const id = String(given.project || "").trim();
@@ -1110,87 +1077,26 @@ async function handle(req, res) {
     const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
     const filters = projectArgs({ ...given, category });
     const base = queuedCountOf(id);
-    // 1. the prepared stock first, instantly
-    const fast = await runScan(["queue-from-prepared", "-Project", id, "-Limit", String(count), "-SceneCount", String(scenes), ...filters]);
-    if (!fast.ok) return send(res, 500, { error: fast.error || "Could not take from the prepared store." });
-    const got = Number(fast.queued) || 0, need = count - got, dropped = fast.dropped || [];
-    if (need <= 0) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true });
-    // "Bốc ngẫu nhiên, không AI": the rest is drawn by code from the library group of each product, in seconds
+    // Random draw by code from the library group of each product, in seconds
     if (given.random) {
-      const ra = await runScan(["scene-auto", "-Mode", "queue", "-Project", id, "-Limit", String(need), "-SceneCount", String(scenes), ...filters], 900000);
-      if (!ra.ok) return send(res, 500, { error: ra.error || "Could not pick at random.", from_prepared: got });
+      const ra = await runScan(["scene-auto", "-Mode", "queue", "-Project", id, "-Limit", String(count), "-SceneCount", String(scenes), ...filters], 900000);
+      if (!ra.ok) return send(res, 500, { error: ra.error || "Could not pick at random." });
       const n = Number(ra.done) || 0, left = Number(ra.left_out) || 0;
       const skipped = (Array.isArray(ra.reasons) ? ra.reasons : []).map((x) => "No scene photo left in the library for " + String(x.url || "").replace(/^.*[/]/, "") + (x.reason ? " (" + x.reason + ")" : "")).slice(0, 8);
-      return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: "Picked photos for " + n + " products" + (left ? "; skipped " + left + ":\n" + skipped.join("\n") : "") + ".", added: n });
+      return send(res, 200, { ok: true, finished: true, message: "Picked photos for " + n + " products" + (left ? "; skipped " + left + ":\n" + skipped.join("\n") : "") + ".", added: n });
     }
-    // 2. nothing left that Claude could queue: say so instead of starting it
-    if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, from_prepared: got, needs_claude: 0, dropped, finished: true, message: got ? "Only " + got + " products left to add: all added (the other products are already used or already in the queue)." : "No products left to add to the queue (already used or already in the queue)." });
-    // 3. the shortfall is NEVER dropped: an order of this session fills it (from the stock while a prep run adds rows, then Claude for the rest)
-    queueOrder = { active: true, project: id, threads: savedThreads(), total: count, scenes, category, filters, base, fromPrepared: got, state: "", message: "", lastMtime: 0, lastPull: 0, claudeNeed: 0, dropped };
-    if (light.isActive()) queueOrder.state = "waiting";
-    else { const r = await startOrderClaude(need); if (!r.ok) { queueOrder.active = false; return send(res, r.status || 500, { error: r.error, from_prepared: got, needs_claude: need }); } }
+    // AI picks: nothing to do when no product is left; otherwise an order of this session runs the AI on the light runner
+    if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, finished: true, message: "No products left to run: all are already queued or used." });
+    if (light.isActive()) return send(res, 409, { error: lightBusyText("Another light run is in progress in this window. Wait for it to finish or click Stop.") });
+    queueOrder = { active: true, project: id, threads: savedThreads(), total: count, scenes, category, filters, base, state: "", message: "", claudeNeed: 0 };
+    const r = await startOrderClaude(count);
+    if (!r.ok) { queueOrder.active = false; return send(res, r.status || 500, { error: r.error }); }
     queueOrderTimer = queueOrderTimer || setInterval(() => { orderTick().catch(() => {}); }, 3000);
-    return send(res, 200, { ok: true, from_prepared: got, needs_claude: need, started: queueOrder.state === "claude", waiting: queueOrder.state === "waiting", order: orderStatus(), dropped });
+    return send(res, 200, { ok: true, needs_claude: count, started: true, order: orderStatus() });
   }
   // The live state of this session's Thêm vào hàng chờ order (the popup shows it).
   if (path === "/api/project/queue/order" && req.method === "GET") return send(res, 200, orderStatus());
-  // "Prepare ahead": Claude picks the scenes of every not-yet-prepared product and stores them in prepared.csv (docs/prep-prompt.md); no queue write.
-  if (path === "/api/project/prep/run" && req.method === "POST") {
-    const given = JSON.parse((await body(req)).toString("utf8") || "{}");
-    const id = String(given.project || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
-    { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
-    const scenes = Math.min(4, Math.max(1, Math.round(Number(given.scenes)) || 2));
-    const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
-    const limit = Math.min(500, Math.max(0, Math.round(Number(given.limit)) || 0));
-    if (given.random) {
-      const rp = await runScan(["scene-auto", "-Mode", "prep", "-Project", id, "-SceneCount", String(scenes), ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category })], 900000);
-      if (!rp.ok) return send(res, 500, { error: rp.error || "Could not pick at random." });
-      const n = Number(rp.done) || 0, left = Number(rp.left_out) || 0;
-      return send(res, 200, { ok: true, finished: true, message: "Prepared " + n + " randomly picked products" + (left ? ", " + left + " without a fitting image" : "") + "." });
-    }
-    if (light.isActive()) return send(res, 409, { error: lightBusyText("A prepare / add-to-queue run is already in progress. Wait for it to finish or click Stop.") });
-    const options = `category: ${category ? `"${category}"` : "(all categories)"}; products to prepare: ${limit || "all"}; scenes per product: ${scenes}`;
-    let urls = null;
-    const threads = savedThreads();
-    {
-      const todo = await runScan(["prep-todo", "-Project", id, ...(limit ? ["-Limit", String(limit)] : []), ...projectArgs({ ...given, category })], 120000);
-      if (todo.ok) urls = (todo.products || []).map((x) => x.url);
-    }
-    prepMeta = { project: id, startedMs: Date.now(), total: urls ? urls.length : 0 };
-    const r = startLightShards({ mode: "prep", project: id, options, threads, urls });
-    return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
-  }
-  // "Tag image library": the scene library tag index (workspace/source-photos/scene-index.json, shared by every project and session).
-  // GET = the counts the Dự án popup shows; run = Claude tags the untagged photos on the light runner (docs/index-prompt.md); stop = only an index run.
-  if (path === "/api/library/index" && req.method === "GET") {
-    const r = await runScan(["scene-index-status"], 90000);
-    return send(res, r.ok ? 200 : 500, r.ok ? r : { error: r.error });
-  }
-  if (path === "/api/library/index/run" && req.method === "POST") {
-    const given = JSON.parse((await body(req)).toString("utf8") || "{}");
-    const group = String(given.group || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 80);
-    const limit = Math.min(5000, Math.max(0, Math.round(Number(given.limit)) || 0));
-    if (light.isActive()) return send(res, 409, { error: lightBusyText("A prepare / add-to-queue / tagging run is already in progress in this window. Wait for it to finish or click Stop.") });
-    const options = `library group: ${group ? `"${group}"` : "(every group)"}; photos to tag: ${limit || "all"}`;
-    { let n = 0; try { n = Object.keys(rj(join(sharedWs, "source-photos", "scene-index.json"))).length; } catch {} indexMeta = { base: n }; }
-    const r = startLightShards({ mode: "index", project: "", options, threads: savedThreads() });
-    return send(res, r.status, r.ok ? { ok: true, run: r.run_id, started: r.started } : { error: r.error });
-  }
-  if (path === "/api/library/index/stop" && req.method === "POST") {
-    if (!light.isActive() || light.status().mode !== "index") return send(res, 409, { error: "No image library tagging run is in progress." });
-    const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
-  }
-  // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for a project (and the category filter of the popup).
-  if (path === "/api/project/prepared" && req.method === "GET") {
-    const id = String(url.searchParams.get("project") || "").trim();
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
-    { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
-    const sc = Math.min(4, Math.max(0, Number(url.searchParams.get("scenes")) || 0));
-    const r = await runScan(["prep-status", "-Project", id, ...(sc ? ["-SceneCount", String(sc)] : []), ...projectArgs({ category: url.searchParams.get("category") })], 60000);
-    return send(res, r.ok ? 200 : 500, r.ok ? r : { error: r.error });
-  }
-  // Status of the light runner (queue and prep runs): its own file runs/prep-run.json.
+  // Status of the light runner (the queue run of AI picks): its own file runs/prep-run.json.
   // ONE status for the run line of every view: what runs now (main runner, light runner, the Codex Bắt đầu run) and the last finished run.
   // Duyệt: a readable label for every run folder (newest first is the caller's job)
   // Per queue link: how far the newest agent run of this window got (images, reviews, finished), for the link list on the main screen.
@@ -1213,10 +1119,10 @@ async function handle(req, res) {
     return send(res, 200, { running, last: done[0] || null });
   }
   if (path === "/api/light/status" && req.method === "GET") return send(res, 200, { ...withProgress(light.status()), light: true });
-  if ((path === "/api/project/queue/stop" || path === "/api/project/prep/stop") && req.method === "POST") {
+  if (path === "/api/project/queue/stop" && req.method === "POST") {
     const hadOrder = !!(queueOrder && queueOrder.active);
     if (hadOrder) finishOrder("cancelled", "Add to queue command stopped.");
-    if (!light.isActive()) return send(res, hadOrder ? 200 : 409, hadOrder ? { ok: true } : { error: "No prepare / add-to-queue run is in progress." });
+    if (!light.isActive()) return send(res, hadOrder ? 200 : 409, hadOrder ? { ok: true } : { error: "No run order is in progress." });
     const r = light.stop(); return send(res, r.status, r.ok ? { ok: true } : { error: r.error });
   }
   if (path === "/api/project/queue/status" && req.method === "GET") return send(res, 200, { ...withProgress(light.status()), light: true });

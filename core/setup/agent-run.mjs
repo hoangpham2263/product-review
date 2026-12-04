@@ -18,12 +18,12 @@ export const PLAYWRIGHT_TOOLS = ["browser_tabs", "browser_navigate", "browser_sn
 export const ALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", ...PLAYWRIGHT_TOOLS];
 // Browser engine "devtools" (Cấu hình, run-settings.json browserEngine): the same file tools + the Chrome DevTools MCP tools (core/setup/browser-engine.mjs).
 export const allowedToolsFor = (engine = "playwright") => (engine === "devtools" ? ["Bash", "Read", "Write", "Edit", "Glob", "Grep", ...engineTools("devtools")] : ALLOWED_TOOLS);
-// queue / prep / index runs only look at photos and call src/scan.ps1: no browser, no Playwright MCP, no Chrome profile.
+// queue runs only look at photos and call src/scan.ps1: no browser, no Playwright MCP, no Chrome profile.
 export const LIGHT_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"];
 // ctx / rev = the no-browser PHASE workers of an image run with Luồng above 1 (context + sign wording, review writing); they work on a slice of its items.
-export const LIGHT_MODES = ["queue", "prep", "index", "ctx", "rev"];
+export const LIGHT_MODES = ["queue", "ctx", "rev"];
 // The name of each feature as the person knows it: every log line of a run starts with [feature · project].
-export const FEATURE = { flow: "Images & reviews (Start)", scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library", ctx: "Image context", rev: "Review writing" };
+export const FEATURE = { flow: "Images & reviews (Start)", scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", ctx: "Image context", rev: "Review writing" };
 
 const SCRUBS = [
   [/\bBearer\s+\S+/gi, "Bearer [hidden]"],
@@ -77,13 +77,8 @@ export function friendlyTool(name, input = {}, mode = "flow", ai = "") {
     if (/scan\.ps1/i.test(cmd)) {
       if (/scene-index-todo/i.test(cmd)) return "Get a batch of untagged library images (one contact sheet)";
       if (/scene-index-add/i.test(cmd)) return "Save the tags of the library images just viewed";
-      if (/scene-index-status/i.test(cmd)) return "View how many library images are tagged";
       if (/scene-candidates/i.test(cmd)) return "Pick random context image samples (contact sheet)";
       if (/contact-sheet/i.test(cmd)) return "Combine images into one sheet to view";
-      if (/prep-todo/i.test(cmd)) return "Get the list of products to prepare";
-      if (/prep-add/i.test(cmd)) return "Save the chosen context images to the prepared store";
-      if (/prep-status/i.test(cmd)) return "View how many are prepared";
-      if (/queue-from-prepared/i.test(cmd)) return "Move products from the prepared store to the queue";
       if (/queue-todo/i.test(cmd)) return "Get the list of products to add to the queue";
       if (/queue-add/i.test(cmd)) return "Add products to the queue (link, original image, context images)";
       if (/scene-get/i.test(cmd)) return "Get a context image from the image library to view";
@@ -219,8 +214,8 @@ export const AGY_EFFORTS = ["low", "medium", "high", "xhigh"];
 export const agyEffortOf = (v) => (AGY_EFFORTS.includes(v) ? v : v === "max" || v === "ultra" ? "xhigh" : "");
 // "" = no --model flag: agy uses its own default and the run reports the model agy says it runs (init event).
 export const AGY_DEFAULT_MODEL = "";
-// Light observational work (queue / prep / index / ctx) uses this fast model when the user chose none; a saved choice always wins, reviews keep the default.
-export const AGY_FAST_MODEL = "gemini-3.8-flash-medium", AGY_FAST_MODES = ["queue", "prep", "index", "ctx"];
+// Light observational work (queue / ctx) uses this fast model when the user chose none; a saved choice always wins, reviews keep the default.
+export const AGY_FAST_MODEL = "gemini-3.8-flash-medium", AGY_FAST_MODES = ["queue", "ctx"];
 // The plugin + server name of the per-run Playwright MCP; agy exposes its tools as call_mcp_tool(ServerName "<plugin>_<server>", ToolName "browser_*").
 export const AGY_PLUGIN = "prreview", AGY_SERVER = "flow", AGY_MCP_SERVER = AGY_PLUGIN + "_" + AGY_SERVER;
 // Checked with `agy models` on agy 1.5.16; used only when the live list cannot be read.
@@ -266,7 +261,7 @@ export const isAgyModel = (v) => typeof v === "string" && AGY_MODEL_RE.test(v);
 // Which AI runs which task (Cấu hình, Cách chạy): the image run follows Tạo ảnh (agentBackend); Quét web, Cập nhật số review and the no-browser
 // queue / prep / index runs have their own key. A window saved before these keys existed keeps working: a missing key falls back to the old agentBackend.
 // Codex cannot run these: the runner only starts the Claude or the Antigravity CLI.
-export const AGENT_TASK_KEY = { flow: "agentBackend", scan: "scanAgent", reviews: "reviewsAgent", queue: "queueAgent", prep: "queueAgent", index: "queueAgent" };
+export const AGENT_TASK_KEY = { flow: "agentBackend", scan: "scanAgent", reviews: "reviewsAgent", queue: "queueAgent" };
 // Luồng (run-settings.json threads, 1 or more, default 1 here): how many pictures an Antigravity image run makes at once (Claude (Flow) ignores it: Flow pacing).
 export function readThreads(workspaceDir, seedDir = "") {
   try {
@@ -348,7 +343,7 @@ export function checkExtensionProfile(profile, { profiles = localChromeProfiles(
 export const newRunId = (d = new Date()) => "agent-" + d.toISOString().replace(/\D/g, "").slice(0, 14) + "-" + Math.random().toString(16).slice(2, 6);
 
 // The text block of docs/agent-prompt.md (mode "flow") or docs/scan-prompt.md (mode "scan"), placeholders filled.
-export const PROMPT_FILES = { flow: "agent-prompt.md", scan: "scan-prompt.md", reviews: "reviews-count-prompt.md", queue: "queue-prompt.md", prep: "prep-prompt.md", index: "index-prompt.md", ctx: "agent-ctx-prompt.md", rev: "agent-review-prompt.md" };
+export const PROMPT_FILES = { flow: "agent-prompt.md", scan: "scan-prompt.md", reviews: "reviews-count-prompt.md", queue: "queue-prompt.md", ctx: "agent-ctx-prompt.md", rev: "agent-review-prompt.md" };
 export function buildPrompt({ toolRoot, run, options = "defaults", mode = "flow", site = "", max = 20, project = "", workspace = "", agentName = "Claude Code", threads = 1, tabs = 1, selfImages = true }) {
   const agyImg = mode === "flow" && agentName === "Antigravity" && selfImages; // Antigravity makes the images itself: its own prompt file, no Flow, no Google account
   const file = agyImg ? "agent-prompt-agy-image.md" : PROMPT_FILES[mode];
@@ -447,7 +442,7 @@ export function findClaude(plat = osPlatform()) {
 const lightRuns = new Map(); // active light runs per tool root + session (shared by every shard)
 export function createAgentRunner({ toolRoot, workspace, profileDir = join(workspace, "chrome-profile"), headless = process.env.PR_FLOW_HEADLESS === "1", getBrowser = () => ({ mode: "extension", profile: "Profile 1" }), session = "", kind = "main", slot = 0, checkProfile = checkExtensionProfile, findCli = findClaude, findAgyCli = findAgy, plat = osPlatform(), spawnFn = spawn, killTree = (c) => defaultKill(c, plat), npxOk = () => defaultNpx(plat), now = () => Date.now(), graceMs = 4000, minutes = DEFAULT_MINUTES, maxTurns = 0 }) {
   const runsDir = join(workspace, "runs"), tmpDir = join(workspace, "tmp");
-  // Two runner instances per server: "main" (Flow images + reviews, scan, review count) and "light" (queue, prep: no browser). Own state and log files,
+  // Two runner instances per server: "main" (Flow images + reviews, scan, review count) and "light" (queue: no browser). Own state and log files,
   // so a prep / queue run goes on while Bắt đầu runs; two light runs at once stay forbidden (each runner is one run at a time).
   // slot 0 = the one light run of old; slots 1-3 = the other shards of a Luồng N run (own state / log files, own lock tag).
   const stateName = kind === "light" ? (slot ? "prep-run-" + slot : "prep-run") : "agent-run", lockTag = kind;
@@ -741,11 +736,6 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
       const c = claimLock(toolRoot, "project", projectId, session, process.pid, lockTag);
       if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "Project " + projectId + " is in use by " + holderText(c.holder) + ". Pick another project or wait for that session to finish so you do not overwrite each other's data." }; }
     }
-    // Gắn nhãn kho ảnh: the library index is shared by every session, so one index run at a time on this machine (no two windows tagging the same photos).
-    if (mode === "index") {
-      const c = claimLock(toolRoot, "library", "scene-index", session, process.pid, lockTag);
-      if (!c.ok) { releaseOwn(false); return { ok: false, status: 409, error: "The image library is being tagged by " + holderText(c.holder) + ". Wait for that run to finish." }; }
-    }
     const group = ext ? takeGroup(workspace, session) : null;
     const engOpts = { engine: eng.engine, connect: eng.connect, roots: devtools ? devtoolsRoots(toolRoot, workspace) : [] };
     if (!noBrowser) writeFileSync(cfg, JSON.stringify(mcpConfig({ plat, profile: profileDir, headless, extension: ext ? { profile: bc.profile, name: group.name, color: group.color, background: mode !== "flow" } : null, ...engOpts })));
@@ -757,10 +747,6 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     const extToken = ext ? extensionToken(join(toolRoot, "workspace"), bc.profile) : "";
     const note = mode === "ctx" || mode === "rev"
       ? "RUN-NOW NOTE: this is one WORKER of an image run split between several workers (no browser, no Flow, open no page): it handles ONLY the items listed in the items file named in OPTIONS, with the CLI commands of the steps below; other workers do the other items at the same time, so run CLI commands one at a time and never touch an item that is not in your list.\n\n"
-      : mode === "index"
-      ? "RUN-NOW NOTE: this run only TAGS the scene photo library (no browser needed, do not open any page): look at the numbered contact sheets with the Read tool and use the scan.ps1 scene-index commands. It never touches a project, the queue or image creation.\n\n"
-      : mode === "prep"
-      ? "RUN-NOW NOTE: this run only PREPARES scene picks in advance (no browser needed, do not open any page): look at photos with the Read tool and use the scan.ps1 prep commands. It never touches the queue, never starts image creation and never writes review text.\n\n"
       : mode === "queue"
       ? "RUN-NOW NOTE: this run only PREPARES the queue (no browser needed, do not open any page): look at photos with the Read tool and use the scan.ps1 queue commands. It never starts image creation and never writes review text.\n\n"
       : mode === "reviews"
@@ -818,8 +804,7 @@ export function createAgentRunner({ toolRoot, workspace, profileDir = join(works
     cur = run; if (kind === "light") lightRuns.set(lightKey, (lightRuns.get(lightKey) || 0) + 1);
     if (!_retry) { try { writeFileSync(logFile, ""); } catch {} }
     setModelLine(run, modelLineText(asked.model, asked.effort, true, backend));
-    addLine(run, mode === "ctx" ? "Started: " + who + " is building the context of the assigned items (run ID " + runId + ")" : mode === "rev" ? "Started: " + who + " is writing reviews for the assigned items (run ID " + runId + ")" : mode === "index" ? "Started: " + who + " is tagging the context image library (run ID " + runId + ")"
-      : mode === "prep" ? "Started: " + who + " is preparing context images ahead for the products of project " + project + " (run ID " + runId + ")"
+    addLine(run, mode === "ctx" ? "Started: " + who + " is building the context of the assigned items (run ID " + runId + ")" : mode === "rev" ? "Started: " + who + " is writing reviews for the assigned items (run ID " + runId + ")"
       : mode === "scan" ? "Started: " + who + " is scanning " + site + " (run ID " + runId + ")"
       : mode === "queue" ? "Started: " + who + " is adding products of project " + project + " to the queue (run ID " + runId + ")"
       : mode === "reviews" ? "Started: " + who + " is reading review counts on the product pages of project " + project + " (run ID " + runId + ")"

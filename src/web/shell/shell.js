@@ -158,7 +158,7 @@ function add(t) {
   update(entry, t);
 }
 // ----- run indicator (fixed top bar): what runs, on what, progress, time, per session; read from each session's own status endpoints (every ~4 s) -----
-const IND_KIND = { flow: "Images & reviews", scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library" };
+const IND_KIND = { flow: "Images & reviews", scan: "Scan website", reviews: "Update review counts", queue: "Add to queue" };
 async function probe(e) {
   if (e.probing || Date.now() - (e.probeAt || 0) < 3500) return;
   e.probing = true; e.probeAt = Date.now();
@@ -184,7 +184,7 @@ function phaseOf(j) {
   const first = j.label.split(" · ").filter((x) => !/^\d+:\d\d(:\d\d)?$/.test(x) && !/min left$/.test(x))[0] || "";
   return first || j.text.slice(0, 80) || j.kind;
 }
-const STOP_URL = { flow: "api/agent/stop", scan: "api/scan/stop", reviews: "api/project/reviews/stop", queue: "api/project/queue/stop", prep: "api/project/prep/stop", index: "api/library/index/stop" };
+const STOP_URL = { flow: "api/agent/stop", scan: "api/scan/stop", reviews: "api/project/reviews/stop", queue: "api/project/queue/stop" };
 const pct = (j) => (j.total > 0 ? Math.max(0, Math.min(100, Math.round((100 * j.done) / j.total))) : 0);
 const setT = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 // Sidebar: a running session shows a thin bar and n/m under its name; an idle one shows nothing extra.

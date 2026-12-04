@@ -14,4 +14,4 @@
 ## Nhiều cửa sổ (phiên)
 Mặc định `start-app.cmd` chỉ mở khung ngoài (chưa có phiên nào), bạn chọn dự án bằng "Mở dự án" thì phiên của dự án đó mới được tạo. Mở thêm cửa sổ chạy dự án khác: menu "Mở dự án" ở thanh bên của app, hoặc `start-app.cmd <tên-phiên>`. Mỗi phiên có hàng chờ, log và cổng riêng (`workspace-sessions/<tên>/`); cấu hình, danh sách dự án và ảnh nguồn dùng chung.
 
-Mở một dự án: menu "Mở dự án" ở thanh bên (cách duy nhất). "Chuẩn bị trước" (thẻ Dự án trong trang của phiên) cho Claude chọn sẵn ảnh bối cảnh theo từng sản phẩm; "Thêm vào hàng chờ" sau đó lấy ngay từ kho đã chuẩn bị, chỉ phần thiếu mới cần Claude.
+Mở một dự án: menu "Mở dự án" ở thanh bên (cách duy nhất). Nút "Run" (đầu trang): nhập số sản phẩm và số ảnh, bấm Run là tự lấy sản phẩm ít review nhất + ảnh rồi chạy; không có bước chuẩn bị.
