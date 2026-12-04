@@ -254,7 +254,8 @@ function buildMain() {
 
   // Link sản phẩm & ảnh (full width). Every setting lives in Cấu hình; this window only holds what is needed to RUN.
   const cardList = el("div", "card");
-  const listHead = el("header"); listHead.append(el("h2", "", { text: "Products in this run" }));
+  ui.listTitle = el("h2", "", { text: "Products in this run" });
+  const listHead = el("header"); listHead.append(ui.listTitle);
   ui.flow = el("div", "qlist");
   const listBody = el("section", "flush"); listBody.append(ui.flow);
   cardList.append(listHead, listBody);
@@ -442,7 +443,12 @@ async function refreshRunLinks() {
   renderRows();
 }
 setInterval(() => { if (run.active && !document.hidden) refreshRunLinks(); }, 3000);
+// "Products in this run (n of N)": the list IS the run (a Run of N products holds exactly N); N is the number asked at the last Run click.
+function paintListTitle() {
+  if (ui.listTitle) ui.listTitle.textContent = ui.runTarget ? `Products in this run (${state.rows.filter((r) => r.url.trim()).length} of ${ui.runTarget})` : "Products in this run";
+}
 function renderRows() {
+  paintListTitle();
   statusOf = new WeakMap();
   if (!state.rows.length) { ui.flow.innerHTML = window.PRKit.empty("layers", "No products to run yet. Choose a number of products and click Run."); return; }
   ui.flow.replaceChildren(...state.rows.map((row, i) => {
@@ -865,6 +871,11 @@ function buildProjectCard() {
   const startNow = () => { if (state.rows.some((r) => r.url.trim())) startBatch(); else say("No product could be queued: nothing was added.", "var(--amber-700)"); };
   ui.cancelPick = async () => { autoStart = false; say("Stopping photo choosing…", "var(--primary)"); await fetch("/api/project/queue/stop", { method: "POST" }).catch(() => {}); };
   ui.runProducts = async () => {
+    if (ui.picking || ui.runStarting || run.active) return; // a double click must never queue twice
+    ui.runStarting = true; ui.runTarget = ui.runCount.value; paintListTitle(); updateActionAvailability();
+    try { await runProductsOnce(); } finally { ui.runStarting = false; updateActionAvailability(); }
+  };
+  const runProductsOnce = async () => {
     if (!data) return messageBox("Open a project first (Open project), then click Run.", "Run");
     if (!data.rows.length) return messageBox("This project has no products yet. Use Scan website to collect them.", "Run");
     ui.btnRun.disabled = true; say("Picking products and photos…", "var(--primary)");
@@ -906,7 +917,7 @@ function updateActionAvailability() {
   const runBusy = run.active, modal = actionLocks.size > 0 || stack.length > 0, busy = runBusy || modal;
   const RUN_WHY = "Running — each window runs one run: wait for it to finish or click Stop.", MODAL_WHY = "Another window is open: close it first.";
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
-  setBtn(ui.btnRun, busy, runBusy ? RUN_WHY : MODAL_WHY);
+  setBtn(ui.btnRun, busy || !!ui.picking || !!ui.runStarting, runBusy ? RUN_WHY : ui.picking || ui.runStarting ? "Choosing photos: wait for it to finish or click Stop." : MODAL_WHY);
   // One run look (pr.css "Run standard"): the Chạy card gets the sliding bar, Bắt đầu spins and says what is going on.
   ui.cardRun.classList.toggle("is-running", runBusy);
   if (ui.btnRun._idle === undefined) ui.btnRun._idle = ui.btnRun.textContent;

@@ -1076,7 +1076,13 @@ async function handle(req, res) {
     if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(id) || !existsSync(join(sharedWs, "projects", id, "project.json"))) return send(res, 400, { error: "Pick an existing project." });
     { const fp = focusMismatch(id); if (fp) return send(res, 409, { error: fp }); }
     if (queueOrder && queueOrder.active) return send(res, 409, { error: "An Add to queue command is still running (" + orderLine() + "). Wait for it to finish or click Stop." });
-    const count = Math.max(1, Math.round(Number(given.count)) || 40);
+    const target = Math.max(1, Math.round(Number(given.count)) || 40);
+    // A Run of N products is EXACTLY N: the unfinished links of an earlier (stopped) run are kept (Resume semantics, finished ones already left the list),
+    // the list is cut to N when it is longer, and only the missing ones are picked (N minus what is kept). Never more than N in total.
+    const kept = textLines(join(workspace, "urls.txt")).filter((l) => /^https?:[/][/]/i.test(l));
+    if (kept.length > target) await rpc("queueSave", { urls: kept.slice(0, target), base: null });
+    const count = target - Math.min(kept.length, target);
+    if (count <= 0) return send(res, 200, { ok: true, finished: true, message: "The list already holds " + target + " unfinished products: running exactly those.", kept: target, target });
     const scenes = Math.min(4, Math.max(1, Math.round(Number(given.scenes)) || 2));
     const category = String(given.category || "").replace(/[\r\n"]+/g, " ").trim().slice(0, 120);
     const filters = projectArgs({ ...given, category });
@@ -1087,7 +1093,7 @@ async function handle(req, res) {
       if (!ra.ok) return send(res, 500, { error: ra.error || "Could not pick at random." });
       const n = Number(ra.done) || 0, left = Number(ra.left_out) || 0;
       const skipped = (Array.isArray(ra.reasons) ? ra.reasons : []).map((x) => "No scene photo left in the library for " + String(x.url || "").replace(/^.*[/]/, "") + (x.reason ? " (" + x.reason + ")" : "")).slice(0, 8);
-      return send(res, 200, { ok: true, finished: true, message: "Picked photos for " + n + " products" + (left ? "; skipped " + left + ":\n" + skipped.join("\n") : "") + ".", added: n });
+      return send(res, 200, { ok: true, kept: target - count, target, finished: true, message: "Picked photos for " + n + " products (" + (target - count) + " unfinished kept, " + target + " in total)" + (left ? "; skipped " + left + ":\n" + skipped.join("\n") : "") + ".", added: n });
     }
     // AI picks: nothing to do when no product is left; otherwise an order of this session runs the AI on the light runner
     if (!(await productsLeft(id, scenes, filters))) return send(res, 200, { ok: true, finished: true, message: "No products left to run: all are already queued or used." });
