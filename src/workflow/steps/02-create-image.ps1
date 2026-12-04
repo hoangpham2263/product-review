@@ -106,6 +106,11 @@ function Complete-ProductImage($Request, $Context, [string]$ItemId) {
             continue
         }
         Assert-GeneratedImage $output
+        # Sign products: the reply ends with 'SIGN SHOWS: <wording> | <emblem>' (sign-lit module); kept per item for the review text (03-write-review.ps1). No line = no file.
+        $shows = [regex]::Match([string]$reply, '(?im)^\s*SIGN SHOWS:\s*(.+?)\s*$')
+        $showsFile = Join-Path $script:Batch.Logs "$ItemId-sign-shows.txt"
+        Remove-Item -LiteralPath $showsFile -Force -ErrorAction SilentlyContinue
+        if ($shows.Success) { [IO.File]::WriteAllText($showsFile, $shows.Groups[1].Value.Trim(), [Text.UTF8Encoding]::new($false)) }
         # Only verified PNG delivery permits deleting this attempt's console trace.
         $logName=if($attempt -eq 1){"$ItemId-image.txt"}else{"$ItemId-image-retry-$attempt.txt"}
         Remove-Item -LiteralPath (Join-Path $script:Batch.Logs "$logName.console.log") -Force -ErrorAction SilentlyContinue

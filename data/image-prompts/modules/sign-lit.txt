@@ -3,4 +3,5 @@ The product is a lit (neon or LED) sign, mounted or placed as image {{PRODUCT_IM
 ## PLACE
 Replace only the old item occupying the placement area, if any, with the actual sign. Mount or place it as image {{PRODUCT_IMAGE}} shows, at true relative scale, with the perspective and contact of image 1's camera. The glow is ON: it casts a soft colored light on the nearby wall and surfaces and a faint reflection, strong enough to look real but not blowing out image 1's own lighting.
 {{SIGN_FIDELITY}}
+FINAL REPLY: after saving the image, end your text reply with exactly one line: SIGN SHOWS: <the exact wording on the sign, ' / ' between lines> | <the emblem in at most 3 words, or none>
 LIMITS FOR THE LETTERING AND EMBLEM: every word is spelled correctly and clearly legible; no real brand, trademark, celebrity or copyrighted character, no famous logo; no extra captions, watermarks or labels beside the sign.
