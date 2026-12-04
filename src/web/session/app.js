@@ -196,7 +196,7 @@ const run = { active: false, since: 0, total: 0, done: 0, index: 0, stages: new 
 // What the next run uses, read from the server (run-settings.json + flow-browser); edited in Cấu hình.
 const TEXT_NAMES = { auto: "Auto", codex: "Codex", antigravity: "Antigravity CLI", claude: "Claude", muse: "Muse" };
 const IMAGE_NAMES = { codex: "Codex", agent: "Claude (Flow)", "agent-agy": "Antigravity", "agent-agy-flow": "Antigravity (Flow)", muse: "Muse (experimental)" };
-const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "", queueCount: 40, queueScenes: 2 };
+const cfg = { reviewAi: "auto", text: "codex", image: "codex", threads: 1, account: "" };
 async function loadCfg() {
   try {
     const saved = await (await fetch("/api/run-settings")).json();
@@ -208,9 +208,7 @@ async function loadCfg() {
     // the server answers the effective Luồng (saved, else 1); the Codex run keeps its old default 2 until a value is saved (codexThreads)
     cfg.threads = Number.isInteger(Number(saved.threads)) && saved.threads >= 1 ? Number(saved.threads) : 1;
     if (cfg.image === "codex" && Number.isInteger(Number(saved.codexThreads))) cfg.threads = Number(saved.codexThreads);
-    cfg.queueCount = Number.isInteger(Number(saved.queueCount)) && saved.queueCount >= 1 ? Number(saved.queueCount) : 40;
-    cfg.queueScenes = Number.isInteger(Number(saved.queueScenes)) && saved.queueScenes >= 1 && saved.queueScenes <= 4 ? Number(saved.queueScenes) : 2;
-    if (ui.nextRun) ui.nextRun.textContent = `Next run: ${cfg.queueCount} products · ${cfg.queueScenes} photos each (change in Settings)`;
+    if (ui.runCount) { ui.runCount.value = Number(saved.queueCount) || 40; ui.runScenes.value = Number(saved.queueScenes) || 2; }
     cfg.account = String(saved.flowAccount || "").toLowerCase();
   } catch {}
   try {
@@ -266,6 +264,11 @@ function buildMain() {
   const cardRun = el("div", "card"); ui.cardRun = cardRun;
   const runHead = el("header"); runHead.append(el("h2", "", { text: "Run" }));
   const runBody = el("section", "pad");
+  ui.runCount = numeric(1, undefined, 40); ui.runCount.title = "Products to run: the products of the project with the fewest reviews come first (1 or more)";
+  ui.runScenes = numeric(1, 4, 2); ui.runScenes.title = "Photos per product (review photos drawn from the project's library), 1-4";
+  // remembered per session / project (run-settings.json queueCount, queueScenes)
+  const saveRun = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ queueCount: ui.runCount.value, queueScenes: ui.runScenes.value }) }).catch(() => {});
+  ui.runCount.onchange = saveRun; ui.runScenes.onchange = saveRun;
   ui.btnRun = button("Run", true);
   // Chạy tiếp: continues the last stopped / unfinished Flow run (Claude or Antigravity) with its own items, context and sign wording.
   ui.btnResume = button("Resume");
@@ -274,8 +277,7 @@ function buildMain() {
   ui.btnStop.disabled = true;
   ui.lblStatus = label("", "muted grow-10");
   // Bắt đầu / Chạy tiếp / Dừng sit in the sticky page header, always within reach; the status line stays in the Chạy card.
-  const runKeys = el("div", "runkeys"); ui.nextRun = label("", "muted small nextrun");
-  runKeys.append(ui.btnRun, ui.btnResume, ui.btnStop, ui.nextRun); actions.prepend(runKeys);
+  const runKeys = el("div", "runkeys"); runKeys.append(label("Products", "muted"), ui.runCount, label("Photos", "muted"), ui.runScenes, ui.btnRun, ui.btnResume, ui.btnStop); actions.prepend(runKeys);
   const row1 = rowOf(ui.lblStatus);
   // In the order they are used: review the results, open them, then support. Cấu hình is in the header.
   ui.btnReview = button("Review & export"); ui.btnClearLog = button("Clear messages");
@@ -656,34 +658,17 @@ function buildProjectCard() {
   // A product only has a number of reviews and ONE average (not a count per star), so a "N stars" count is products whose rounded average is N. Click = filter the list.
   let reviewFilter = "";
   const reviewLine = el("div", "statline revstats");
-  const prepLine = label("", "muted small"); // inside the Chuẩn bị trước card: "X sẵn sàng · Y chưa chuẩn bị"
-  // Two SEPARATE groups, each with its own numbers (remembered per session) and its own button; labels above the boxes.
-  // retry the products skipped earlier because no scene fitted (their skipped row is replaced); off by default, remembered per session
-  const prepCount = numeric(0, 500, 50);
-  prepCount.title = "Products the AI prepares this time, 0 = all remaining products (by collection, fewest reviews first)";
-  const prepScenes = numeric(1, 4, 4);
-  prepScenes.title = "Context images prepared per product, 1-4. Best left at 4: Add to queue can use any number from 1 to 4 from the same row.";
-  const prepBtn = button("Prepare ahead");
-  prepBtn.title = "Picks context images ahead for the project's unprepared products (by collection) and saves them to the prepared store, fewest reviews first; the queue is not touched. Next time Add to queue takes them straight from this store.";
   const scanBtn = button("Scan for updates");
   const reviewsBtn = button("Update review counts");
   const stop = button("Stop");
   for (const b of [scanBtn, reviewsBtn, stop]) small(b);
   const stopMain = small(button("Stop")); stopMain.hidden = true;
-  // the scene library tag index (shared by every project): state line + its own button on the last row
-  const indexLine = label("", "muted small nowrap"); indexLine.hidden = true;
-  const indexBtn = button("Tag image library"); indexBtn.hidden = true; // dormant: no tagging step in the flow
-  indexBtn.title = "The AI looks at each library image ONCE (on a contact sheet) and tags it: place, people, light, empty wall space, which product types it suits. Prepare ahead and Add to queue use these tags to look at only the best-fitting images. Only untagged images are tagged; works while Start is running.";
   const toolbar = rowOf(catLabel, catBox, countLabel);
-  // two equal cards: fields in ONE row, the option switch, the action at the card footer
-  // Compact action card: title and its button on one line, the fields and the option below; no footer band.
-  const subCard = (name, fields, option, action) => { const c = el("div", "card subcard"), h = el("header", "subhead"), b = el("section", "pad"); h.append(el("h2", "", { text: name }), action); const fr = rowOf(...fields); fr.classList.add("fields"); b.append(...[fr, option].filter(Boolean)); c.append(h, b); return c; };
-  const prepCard = subCard("Prepare ahead", [field("Products (0 = all)", prepCount), field("Context images / product", prepScenes)], prepLine, prepBtn);
   tools.append(scanBtn, reviewsBtn, stop, stopMain);
   cardHead.append(title, tools);
   // Two columns on a wide screen (7 : 5): the product list on the left, Luồng and the two actions on the right; stacked on a narrow one.
-  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox), gridOf("projcol", gridOf("cardgrid", prepCard))));
-  foot.append(status, rowOf(indexLine, indexBtn));
+  content.append(tiles, reviewLine, gridOf("projsplit", gridOf("projcol", toolbar, tableBox)));
+  foot.append(status);
   body.append(projectLine, content); card.append(cardHead, body, foot);
   // each pair is remembered separately (this session's run-settings); the buttons read only their own boxes
   // the window's saved picks: project, its category come back when the card loads; choose waits for them
@@ -692,20 +677,18 @@ function buildProjectCard() {
     savedPick = { category: s.lastCategory || "" };
     if (ui.statThreads) ui.statThreads.firstChild.nodeValue = String(s.threadsSaved ? s.threads : cfg.threads || 1);
     scenePick = s.scenePick === "ai" ? "ai" : "random";
-    if (s.prepCount !== undefined) prepCount.value = s.prepCount; if (s.prepScenes) prepScenes.value = s.prepScenes;
-    refreshPrepared();
+    refreshQueued();
   }).catch(() => {});
-  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ prepCount: prepCount.value, prepScenes: prepScenes.value, lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
-  prepCount.onchange = remember; prepScenes.onchange = remember;
+  const remember = () => fetch("/api/run-settings", { method: "POST", body: JSON.stringify({ lastProject: current, lastCategory: catBox.value }) }).catch(() => {});
 
-  // Two kinds of run can go at once: the main runner (scan / review count / the Flow run of Bắt đầu) and the LIGHT runner (queue, prep: no browser).
-  let current = "", data = null, timer = null, runningMain = "", runningLight = "", startedAt = 0, lightStarted = 0, ticks = 0, otherActive = false, otherLight = false, prepText = "", fastNote = "", orderActive = false, orderWasActive = false;
-  const syncFoot = () => { foot.hidden = !data || (status.hidden && !indexLine.textContent.trim()); };
+  // Two kinds of run can go at once: the main runner (scan / review count / the Flow run of Bắt đầu) and the LIGHT runner (AI picks of the queue: no browser).
+  let current = "", data = null, timer = null, runningMain = "", runningLight = "", startedAt = 0, lightStarted = 0, ticks = 0, otherActive = false, otherLight = false, orderActive = false, orderWasActive = false;
+  const syncFoot = () => { foot.hidden = !data || status.hidden; };
   const say = (text, color = "") => { tone(status, color); status.textContent = text; status.hidden = !text; syncFoot(); };
-  const KIND = { scan: "Scanning for updates", reviews: "Reading review counts on the product pages", queue: "Adding products to the queue (picking context images for each product)", prep: "Preparing context images ahead for the products", index: "Tagging the image library (the AI looks at contact sheets, once per image)" };
+  const KIND = { scan: "Scanning for updates", reviews: "Reading review counts on the product pages", queue: "Adding products to the queue (picking context images for each product)" };
   const refreshButtons = () => {
     const has = !!data, mainBusy = !!runningMain, lightBusy = !!runningLight;
-    const WHY_MAIN = "Another run is using the main runner (one run at a time, same browser): wait for it to finish or click Stop.", WHY_LIGHT = "Another light run is in progress (queue / prepare / tagging / image-run workers): wait for it to finish or click Stop.";
+    const WHY_MAIN = "Another run is using the main runner (one run at a time, same browser): wait for it to finish or click Stop.", WHY_LIGHT = "Another light run is in progress (AI photo picking / image-run workers): wait for it to finish or click Stop.";
     const tip = (b, why, extra = "") => { if (b._t0 === undefined) b._t0 = b.title || ""; b.title = b.disabled ? why : b._t0 + extra; };
     const sharing = " (running together with another run: sharing the AI quota)";
     // run.active: the main window's Bắt đầu (Codex too) holds the main runner; the server refuses scan / review count meanwhile
@@ -714,18 +697,13 @@ function buildProjectCard() {
     tip(scanBtn, WHY_MAIN); tip(reviewsBtn, WHY_MAIN);
     // One run look: the card gets the sliding bar, the button of the running action spins and says "Đang …"
     card.classList.toggle("is-running", mainBusy || lightBusy || orderActive);
-    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Scanning for updates…"], [reviewsBtn, runningMain === "reviews", "Updating review counts…"], [prepBtn, runningLight === "prep", "Preparing ahead…"], [indexBtn, runningLight === "index", "Tagging…"]]) {
+    for (const [b, on, busyText] of [[scanBtn, runningMain === "scan", "Scanning for updates…"], [reviewsBtn, runningMain === "reviews", "Updating review counts…"]]) {
       if (b._idle === undefined) b._idle = b.textContent;
       b.classList.toggle("is-running", on); b.textContent = on ? busyText : b._idle;
     }
-    // queue / prep need no browser: only another LIGHT run blocks them, never the main Bắt đầu run
-    prepBtn.disabled = lightBusy || otherLight || !has || !data.rows.length;
-    indexBtn.disabled = lightBusy || otherLight || orderActive;
-    tip(prepBtn, WHY_LIGHT, run.active || otherActive ? sharing : ""); tip(indexBtn, WHY_LIGHT, run.active || otherActive ? sharing : "");
-    prepCount.enabled = !lightBusy; prepScenes.enabled = !lightBusy;
     stop.disabled = !(mainBusy || lightBusy || orderActive); stop.hidden = stop.disabled;
     // each Dừng says what it stops; with two runs at once (main + light) there are two buttons
-    const FEAT = { scan: "Scan website", reviews: "Update review counts", queue: "Add to queue", prep: "Prepare ahead", index: "Tag image library" };
+    const FEAT = { scan: "Scan website", reviews: "Update review counts", queue: "Add to queue" };
     stop.textContent = "Stop" + (runningLight ? " " + FEAT[runningLight] : orderActive ? " Add to queue" : mainBusy ? " " + FEAT[runningMain] : "");
     stopMain.hidden = !(mainBusy && (lightBusy || orderActive));
     stopMain.textContent = mainBusy ? "Stop " + FEAT[runningMain] : "Stop";
@@ -752,23 +730,11 @@ function buildProjectCard() {
     paintReviewStats();
     stats.products.textContent = data ? data.project.products : 0;
     stats.reviewed.textContent = data ? data.project.with_reviews : 0; stats.queued.textContent = inQueue;
-    prepLine.textContent = prepText; prepLine.hidden = !prepText;
   };
-  // "Đã chuẩn bị: X sẵn sàng / Y sản phẩm" for the selected project and the category filter.
-  const refreshPrepared = async () => {
-    if (!current) { prepText = ""; return; }
-    const q = new URLSearchParams({ project: current, category: catBox.value, scenes: String(cfg.queueScenes) });
-    const r = await fetch("/api/project/prepared?" + q).then((x) => x.json()).catch(() => null);
-    prepText = r && !r.error ? `${r.ready_usable} ready · ${r.to_prepare} not prepared` : "";
-    inQueue = r && !r.error ? r.in_queue : 0; paintStats();
+  // "In queue": the products of this project that are in this window's run list.
+  const refreshQueued = async () => {
+    inQueue = data ? data.rows.filter((r) => state.rows.some((q) => normLink(q.url) === normLink(r.product_url))).length : 0; paintStats();
     if (!runningMain && !runningLight && !otherActive && !otherLight && data) say(idleText(), "");
-  };
-  // "Kho ảnh: N ảnh · M đã gắn nhãn" (src/scan.ps1 scene-index-status through /api/library/index)
-  const refreshIndex = async () => {
-    const r = await fetch("/api/library/index").then((x) => x.json()).catch(() => null);
-    if (!r || r.error) { indexLine.textContent = "Image library: could not read the image count" + (r && r.error ? " (" + r.error + ")" : ""); return; }
-    const left = Math.max(0, (r.photos || 0) - (r.indexed || 0));
-    indexLine.textContent = r.offline ? `Image library: ${r.indexed} images tagged (could not reach the library to count the total)` : `Image library: ${r.photos} images · ${r.indexed} tagged` + (left ? ` · ${left} untagged` : " · all tagged");
   };
 
 
@@ -813,16 +779,16 @@ function buildProjectCard() {
     projectLine.textContent = data ? "" : id ? "Could not read the project." : "This session has no project: open one with Open project.";
     projectLine.hidden = !!data; content.hidden = !data; tools.hidden = !data; syncFoot(); paintStats();
     fillCategories(); renderTable(); refreshButtons();
-    if (data) { if (!quiet && !runningMain && !runningLight) say(idleText(), ""); refreshPrepared(); }
+    if (data) { if (!quiet && !runningMain && !runningLight) say(idleText(), ""); refreshQueued(); }
   };
 
-  // One poll for the two runners: /api/agent/status (scan, review count, the Flow run) and /api/light/status (queue, prep).
+  // One poll for the two runners: /api/agent/status (scan, review count, the Flow run) and /api/light/status (queue).
   const poll = async () => {
     const [st, lt, od] = await Promise.all([fetch("/api/agent/status").then((x) => x.json()).catch(() => null), fetch("/api/light/status").then((x) => x.json()).catch(() => null), fetch("/api/project/queue/order").then((x) => x.json()).catch(() => null)]);
     if (!st || !lt) return;
     orderActive = !!(od && od.active);
     await refreshRunLine();
-    const lightNow = lt.active && (lt.mode === "queue" || lt.mode === "prep" || lt.mode === "index");
+    const lightNow = lt.active && lt.mode === "queue";
     const mainNow = st.active && (st.mode === "scan" || st.mode === "reviews");
     const jobWorkers = !!lt.active && (lt.mode === "ctx" || lt.mode === "rev"); // the workers of the image run use the light slots too
     otherLight = (!!lightNow && !runningLight) || jobWorkers; otherActive = !!st.active && !mainNow && !runningMain;
@@ -833,19 +799,17 @@ function buildProjectCard() {
       const kind = runningLight; runningLight = "";
       let ok = lt.status === "done";
       let text = ok ? "Done." : `Run stopped${lt.error ? ": " + lt.error : ""}.`;
-      const tag = "[" + (kind === "queue" ? "Add to queue" : kind === "index" ? "Tag image library" : "Prepare ahead") + (data && kind !== "index" ? " · " + data.project.name : "") + "] ";
-      if (kind === "queue") {
+      const tag = "[Run" + (data ? " · " + data.project.name : "") + "] ";
+      {
         // the session's own numbers: the order (links of this project in THIS window's urls.txt) and the run's own last text
         await reloadQueueRows().catch(() => {});
         const od2 = await fetch("/api/project/queue/order").then((x) => x.json()).catch(() => null);
         if (od2 && od2.line) { text = od2.line + (od2.message ? "\n" + od2.message : ""); ok = od2.state === "done" || (!od2.active && lt.status === "done" && od2.added >= od2.total); }
         else text = (lt.status === "done" ? "Add to queue finished." : "Add to queue stopped" + (lt.error ? ": " + lt.error : ".")) + (lt.last_text ? "\n" + lt.last_text : "");
-      } else if (kind === "index") { await refreshIndex(); text = (ok ? "Tagging finished. " : `Tagging stopped${lt.error ? ": " + lt.error : ""}. Images already tagged are kept. `) + indexLine.textContent;
-      } else { text = (ok ? "Prepare finished." : `Prepare stopped${lt.error ? ": " + lt.error : ""}. What was already prepared stays in the store.`); }
+      }
       text = tag + text;
-      fastNote = "";
-      await refreshPrepared();
-      say((kind === "prep" ? text + (prepText ? "\n" + prepText : "") : text), ok ? "var(--emerald-700)" : "var(--destructive)");
+      await refreshQueued();
+      say(text, ok ? "var(--emerald-700)" : "var(--destructive)");
       refreshButtons();
     }
     // --- the main runner (scan / review count); a Flow run only blocks scan and review count
@@ -865,26 +829,26 @@ function buildProjectCard() {
     }
     // --- what the status area shows while something runs
     if (runningLight) {
-      say(`${KIND[runningLight]}… ${since(lightStarted)}\n${(runningLight === "prep" ? prepText : lt.last_text) || ""}`.trim(), "var(--primary)");
-      if (++ticks % 3 === 0) { if (runningLight === "prep") refreshPrepared(); else if (runningLight === "index") refreshIndex(); else choose(current, true); }
+      say(`${KIND[runningLight]}… ${since(lightStarted)}\n${lt.last_text || ""}`.trim(), "var(--primary)");
+      if (++ticks % 3 === 0) choose(current, true);
     } else if (runningMain) {
       say(`${KIND[runningMain]}… ${since(startedAt)}\n${st.last_text || ""}`.trim(), "var(--primary)");
       if (++ticks % 4 === 0) choose(current, true);
-    } else if (st.active && !mainNow) say("Another AI run (image generation) is in progress. Scan and Update review counts wait for it; Prepare ahead and Add to queue still work.", "var(--amber-700)");
+    } else if (st.active && !mainNow) say("Another AI run (image generation) is in progress. Scan and Update review counts wait for it; Run still works.", "var(--amber-700)");
     // Thêm vào hàng chờ order: its live line wins over the run text; when it ends, the main list is reloaded and the result shown once
     if (od && od.active) { say(od.line + (runningLight ? "\n" + (lt.last_text || "") : ""), "var(--primary)"); orderWasActive = true; }
-    else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshPrepared(); if (autoStart) { autoStart = false; if (od.state === "done" || od.added > 0) startNow(); } say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
+    else if (orderWasActive && od) { orderWasActive = false; await reloadQueueRows().catch(() => {}); refreshQueued(); if (autoStart) { autoStart = false; if (od.state === "done" || od.added > 0) startNow(); } say((od.line || "") + (od.message ? "\n" + od.message : ""), od.state === "done" ? "var(--emerald-700)" : "var(--amber-700)"); }
     refreshButtons();
     if (!st.active && !lt.active && !runningMain && !runningLight && !orderActive && timer) { clearInterval(timer); timer = null; }
   };
   const watch = () => { if (!timer) timer = setInterval(poll, 2000); poll(); };
   const begin = async (url, body, kind, failText) => {
-    const isLight = kind === "queue" || kind === "prep" || kind === "index";
+    const isLight = kind === "queue";
     if (!isLight && run.active) return say("A run is in progress in the main window. Wait for it to finish, then run.", "var(--amber-700)");
     const r = await fetch(url, { method: "POST", body: JSON.stringify(body) });
     const answer = await r.json().catch(() => ({}));
     if (!r.ok) return say(answer.error || failText, "var(--destructive)");
-    if (answer.finished) { await reloadQueueRows().catch(() => {}); refreshPrepared(); refreshButtons(); return say(answer.message || "Done.", "var(--emerald-700)"); }
+    if (answer.finished) { await reloadQueueRows().catch(() => {}); refreshQueued(); refreshButtons(); return say(answer.message || "Done.", "var(--emerald-700)"); }
     ticks = 0;
     if (isLight) { runningLight = kind; lightStarted = Date.now(); } else { runningMain = kind; startedAt = Date.now(); }
     refreshButtons(); say("Starting…", "var(--primary)"); watch();
@@ -893,36 +857,31 @@ function buildProjectCard() {
   scanBtn.onclick = () => { if (data) begin("/api/scan/run", { site: data.project.site }, "scan", "Could not start the scan."); };
   reviewsBtn.onclick = () => { if (data) begin("/api/project/reviews/run", { project: current }, "reviews", "Could not start updating review counts."); };
   // Run N products: the N products with the fewest reviews get their photos (random draw by default, or the AI picks: Settings > Run), then the run starts at once.
-  // The prepared store is used first, instantly; the rest is picked by code (random) or by an order of this window (AI), and the run starts when the list is ready.
+  // The photos are picked by code (random) or by an order of this window (AI picks), and the run starts when the list is ready.
   let autoStart = false, scenePick = "random";
   const startNow = () => { if (state.rows.some((r) => r.url.trim())) startBatch(); else say("No product could be queued: nothing was added.", "var(--amber-700)"); };
   ui.runProducts = async () => {
     if (!data) return messageBox("Open a project first (Open project), then click Run.", "Run");
     if (!data.rows.length) return messageBox("This project has no products yet. Use Scan website to collect them.", "Run");
-    ui.btnRun.disabled = prepBtn.disabled = true; say("Picking products and photos…", "var(--primary)");
-    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: cfg.queueCount, scenes: cfg.queueScenes, random: scenePick !== "ai" }) });
+    ui.btnRun.disabled = true; say("Picking products and photos…", "var(--primary)");
+    const r = await fetch("/api/project/queue/run", { method: "POST", body: JSON.stringify({ project: current, category: catBox.value, count: ui.runCount.value, scenes: ui.runScenes.value, random: scenePick !== "ai" }) });
     const a = await r.json().catch(() => ({}));
     refreshButtons(); updateActionAvailability();
     if (!r.ok) return say(a.error || "Could not pick the products.", "var(--destructive)");
     await reloadQueueRows().catch(() => {});
-    refreshPrepared();
+    refreshQueued();
     if (a.finished || (a.needs_claude || 0) <= 0) { if (a.message) say(a.message, "var(--emerald-700)"); return startNow(); }
     autoStart = true; orderActive = true; orderWasActive = true; ticks = 0; refreshButtons(); say((a.order && a.order.line) || "The AI is picking photos…", "var(--primary)"); watch();
   };
-  // Chuẩn bị trước: Claude picks the scenes of the not-yet-prepared products and stores them (prepared.csv); the queue is not touched.
-  prepBtn.onclick = () => { if (data) begin("/api/project/prep/run", { project: current, category: catBox.value, limit: prepCount.value, scenes: prepScenes.value }, "prep", "Could not start preparing."); };
   const stopMainRun = () => fetch(runningMain === "reviews" ? "/api/project/reviews/stop" : "/api/scan/stop", { method: "POST" }).catch(() => {});
-  // Dừng stops the light run (index / prep / queue) or the queue order when there is one, else the main run; the second button stops the main run when both run
+  // Dừng stops the queue order when there is one, else the queue order when there is one, else the main run; the second button stops the main run when both run
   stop.onclick = async () => {
     stop.disabled = true; say("Stopping " + stop.textContent.replace(/^Stop ?/, "") + "…", "var(--primary)");
-    if (runningLight === "index") await fetch("/api/library/index/stop", { method: "POST" }).catch(() => {});
-    else if (runningLight || orderActive) await fetch("/api/project/queue/stop", { method: "POST" }).catch(() => {});
+    if (runningLight || orderActive) await fetch("/api/project/queue/stop", { method: "POST" }).catch(() => {});
     else if (runningMain) await stopMainRun();
   };
   stopMain.onclick = async () => { stopMain.disabled = true; say("Stopping " + stopMain.textContent.replace(/^Stop ?/, "") + "…", "var(--primary)"); await stopMainRun(); stopMain.disabled = false; };
-  // Gắn nhãn kho ảnh: Claude tags the untagged library photos once (light runner, no browser; Bắt đầu keeps running). The index is shared by every project.
-  indexBtn.onclick = () => begin("/api/library/index/run", {}, "index", "Could not start tagging the image library.");
-  catBox.onchange = () => { savedPick.category = catBox.value; remember(); renderTable(); refreshPrepared(); };
+  catBox.onchange = () => { savedPick.category = catBox.value; remember(); renderTable(); refreshQueued(); };
   refreshButtons();
   ui.refreshProjectButtons = refreshButtons; // a run that starts or ends elsewhere in the page changes what these buttons may do
   // read once the session is known (loadState); a scan or review update already running is picked up by watch()

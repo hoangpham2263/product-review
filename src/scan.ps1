@@ -10,13 +10,13 @@
 # Projects: projects, project. Review numbers: reviews-todo (links to read), set-reviews (stores the number Claude read on a
 # page; nothing here reads or parses a page). Files: src/application/scan-store.ps1.
 # Thêm vào hàng chờ (docs/queue-prompt.md): queue-todo (products to queue), scenes (the photo library), scene-get (a library photo on disk),
-# queue-add (link into urls.txt + product photo + 2 scene photos into references.json). Chuẩn bị trước (docs/prep-prompt.md): prep-todo, prep-add, prep-status store the scene
-# picks of each product in workspace/projects/<id>/prepared.csv in advance (no queue write); queue-from-prepared takes ready rows into the queue instantly, no agent. Nothing here picks a scene: Claude does. The CLI only CHECKS and
+# queue-add (link into urls.txt + product photo + scene photos into references.json).
+# Nothing here picks a scene by itself except scene-auto (random draw by code): Claude does. The CLI only CHECKS and
 # INFORMS with a perceptual hash (src/infrastructure/image-phash.ps1): scenes shows used_count / dup_of, queue-add rejects SCENE_DUPLICATE (two scenes of
 # one product look the same) and SCENE_REUSED (a scene already used by another product in the queue or the last 5 runs; -AllowReuse overrides).
-# Speed (few images per decision): scene-index-status | scene-index-todo | scene-index-add keep a tag index of the library (workspace/source-photos/scene-index.json,
-# tags written by Claude once per photo from a contact sheet); scene-candidates lists unused, non-duplicate indexed scenes for a product type with
-# numbered contact sheets; contact-sheet tiles any photos; prep-todo / queue-todo -Grouped [-Sheet] list products by kind with one product sheet per group.
+# Speed (few images per decision):
+# scene-candidates lists unused, non-duplicate scenes of a library group with
+# numbered contact sheets; contact-sheet tiles any photos; queue-todo -Grouped [-Sheet] list products by kind with one product sheet per group.
 param(
     [Parameter(Position = 0)][string]$Command = '',
     [string]$Site = '', [int]$Max = 20, [string]$Run = '', [string]$Scan = '', [string]$Project = '', [string]$Id = '',
@@ -206,14 +206,14 @@ $QueueUrlsPath = Join-Path (Get-SessionWorkspaceDir $ProjectRoot) 'urls.txt'
 $LibraryDir = if ($env:PR_LIBRARY_DIR) { [IO.Path]::GetFullPath($env:PR_LIBRARY_DIR) } else { Join-Path $ProjectRoot 'workspace/source-photos' }
 # Dot-sourcing inside a function defines the functions only in that function's scope (they vanish when it returns), so the libraries are
 # loaded here, at script level, for the queue commands. Import-QueueLibs stays as a no-op for the existing callers.
-if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-todo', 'prep-todo', 'prep-add', 'prep-status', 'queue-from-prepared', 'scene-index-status', 'scene-index-todo', 'scene-index-add', 'scene-candidates', 'scene-apply', 'scene-auto', 'prep-add-many', 'queue-add-many', 'contact-sheet')) {
+if ($Command -in @('scenes', 'scene-get', 'queue-add', 'queue-todo', 'scene-candidates', 'scene-apply', 'scene-auto', 'queue-add-many', 'contact-sheet')) {
     . (Join-Path $PSScriptRoot 'application/image-feedback.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/source-catalog.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/source-sync.ps1')
     . (Join-Path $PSScriptRoot 'application/manual-references.ps1')
     . (Join-Path $PSScriptRoot 'infrastructure/image-phash.ps1')
 }
-if ($Command -in @('queue-todo', 'prep-todo', 'scene-index-todo', 'scene-candidates', 'contact-sheet')) { . (Join-Path $PSScriptRoot 'infrastructure/contact-sheet.ps1') }
+if ($Command -in @('queue-todo', 'scene-candidates', 'contact-sheet')) { . (Join-Path $PSScriptRoot 'infrastructure/contact-sheet.ps1') }
 function Import-QueueLibs { }
 # The links really waiting in the queue (urls.txt), as url keys.
 function Get-QueuedKeys {
@@ -407,45 +407,6 @@ function Sort-FewestReviews($Rows) {
         } | Sort-Object c, i | ForEach-Object { $_.row })
 }
 
-# ---- Scene index: workspace/source-photos/scene-index.json (shared by every project and session, written under scene-index.json.lock) ----
-# One entry per library photo, keyed "<group>/<name>": category, md5, sha256, phash (computed here) and the tags CLAUDE wrote after looking at the
-# photo once on a contact sheet: setting, people, light, wall_space, fits (product types it suits), note, usable. An entry whose md5 no longer matches
-# the library manifest counts as not indexed (the photo changed). A photo visually identical to an indexed one is recorded as dup_of (no tags).
-# The index only NARROWS what Claude looks at (scene-candidates); Claude still looks at every candidate sheet and picks the scenes itself.
-$SceneIndexPath = Join-Path $LibraryDir 'scene-index.json'
-$SceneLights = @('day', 'night', 'warm')
-function Get-SceneIndexKey([string]$LibraryGroup, [string]$Name) { return ($LibraryGroup.Normalize([Text.NormalizationForm]::FormC) + '/' + $Name) }
-function Read-SceneIndex {
-    $map = @{}
-    if (-not (Test-Path -LiteralPath $SceneIndexPath)) { return $map }
-    $saved = (Read-TextRetry $SceneIndexPath).TrimStart([char]0xFEFF) | ConvertFrom-Json
-    if ($saved -and $saved.photos) { foreach ($p in $saved.photos.PSObject.Properties) { $map[$p.Name] = $p.Value } }
-    return $map
-}
-# Merges $Entries (key -> entry) into the index under its lock (a fresh read: another session may have added photos meanwhile) and writes it atomically.
-function Save-SceneIndexEntries([hashtable]$Entries) {
-    return (Use-FileLock ($SceneIndexPath + '.lock') {
-            $map = Read-SceneIndex
-            foreach ($k in @($Entries.Keys)) { $map[$k] = $Entries[$k] }
-            $photos = [ordered]@{}
-            foreach ($k in @($map.Keys | Sort-Object)) { $photos[$k] = $map[$k] }
-            Write-FileAtomic $SceneIndexPath (ConvertTo-Json -InputObject ([ordered]@{ schema = 1; updated = (Get-Stamp); photos = $photos }) -Depth 6) ([Text.UTF8Encoding]::new($false))
-            $map.Count
-        })
-}
-# The index entry of a library photo when it is still current (same md5), else $null.
-function Get-SceneIndexEntry([hashtable]$Index, [string]$LibraryGroup, $Photo) {
-    $entry = $Index[(Get-SceneIndexKey $LibraryGroup $Photo.name)]
-    if ($entry -and [string]$entry.md5 -eq [string]$Photo.md5) { return $entry }
-    return $null
-}
-function ConvertTo-SceneBool($Value, [string]$Field) {
-    if ($Value -is [bool]) { return $Value }
-    $t = ([string]$Value).Trim().ToLowerInvariant()
-    if ($t -in @('yes', 'y', 'true', '1', 't')) { return $true }
-    if ($t -in @('no', 'n', 'false', '0', 'f')) { return $false }
-    throw "$Field must be yes or no."
-}
 # Library photos per group, read once per command (the manifest listing + local paths).
 $script:LibraryByGroup = @{}
 function Get-LibraryPhotosCached([string]$LibraryGroup) {
@@ -467,7 +428,7 @@ function Get-LibraryPhotoByName([string]$LibraryGroup, [string]$Name) {
 }
 
 # ---- Several light runs at once (Luồng in the Dự án popup): each run gets a DISJOINT slice of the work ----
-# -OnlyFile <json array of product links>: keep only those products (queue-todo / prep-todo; the app makes the exact split, so no two runs share a product).
+# -OnlyFile <json array of product links>: keep only those products (queue-todo; the app makes the exact split, so no two runs share a product).
 # -Shard k/n: keep the items whose stable hash (Test-InShard) falls in slice k of n (scene-index-todo, library photos).
 function Select-OnlyFile($Rows, [scriptblock]$KeyOf) {
     if (-not $OnlyFile) { return @($Rows) }
@@ -586,7 +547,7 @@ function Save-PreparedRecords([string]$WriteMode, [string]$Dir, $Records) {
     [void](Use-PreparedLock $Dir {
         $rows = @(Read-PreparedRows $Dir)
         $mine = @{}; foreach ($r in @($Records)) { $mine[(Get-ScanUrlKey $r.product_url)] = $r }
-        $keep = @($rows | Where-Object { $k = Get-ScanUrlKey $_.product_url; -not $mine.ContainsKey($k) -or ($WriteMode -eq 'prep' -and $_.status -in @('ready', 'consumed')) })
+        $keep = @($rows | Where-Object { $k = Get-ScanUrlKey $_.product_url; -not $mine.ContainsKey($k) })
         $keptKeys = @{}; foreach ($r in $keep) { $keptKeys[(Get-ScanUrlKey $r.product_url)] = $true }
         Write-PreparedRows $Dir ($keep + @($Records | Where-Object { -not $keptKeys.ContainsKey((Get-ScanUrlKey $_.product_url)) }))
         $true
@@ -596,7 +557,7 @@ function New-SkipRecord($Row, [string]$Why) {
     return [pscustomobject]@{ product_url = $Row.product_url; group = ('no-fit: ' + $Why); scenes = ''; scene_sha256 = ''; scene_count = ''; prepared_at = (Get-Stamp); status = 'skipped:no-fit'; consumed_at = ''; consumed_by = '' }
 }
 
-# ---- Grouped product lists (prep-todo / queue-todo -Grouped): products of one kind together, so Claude decides the type once per group ----
+# ---- Grouped product lists (queue-todo -Grouped): products of one kind together, so Claude decides the type once per group ----
 # The key is the product's collection (category of the shop); rows without one fall back to a type word of the title. Big groups are split in
 # chunks of 20 (one product sheet each). This only GROUPS products: it never chooses a scene.
 function Get-ProductTypeWord([string]$Title) {
@@ -632,7 +593,7 @@ function Get-ProductGroups([object[]]$Rows, [string]$Dir, [bool]$MakeSheets, [in
 }
 
 try {
-    if ($Command -eq 'prep-add-many') { $Mode = 'prep'; $Command = 'scene-apply' } elseif ($Command -eq 'queue-add-many') { $Mode = 'queue'; $Command = 'scene-apply' }
+    if ($Command -eq 'queue-add-many') { $Mode = 'queue'; $Command = 'scene-apply' }
 switch ($Command) {
         'start' {
             if (-not (Get-SiteHost $Site)) { Fail-Scan '-Site must be the shop home page link (http or https).' 'BAD_SITE' }
@@ -831,223 +792,6 @@ switch ($Command) {
             })
             Write-ScanJson ([ordered]@{ project = $ProjectId; url = $row[0].product_url; product_file = $productFile; scenes = @($picked | ForEach-Object { $_.file }) })
         }
-        'prep-todo' {
-            # The products still to prepare: the project's rows (same filters as queue-todo), not queued, with no row in prepared.csv yet; -Limit caps it.
-            # A product whose row is skipped:no-fit is listed again (prep-add then replaces that row); ready / consumed rows are never listed. Order: fewest reviews first.
-            $dir = Get-ScanDir $ProjectId
-            $queued = Get-QueuedKeys
-            $have = New-Object System.Collections.Generic.HashSet[string]
-            foreach ($pr in @(Read-PreparedRows $dir)) { if (([string]$pr.status).StartsWith('skipped')) { continue }; [void]$have.Add((Get-ScanUrlKey $pr.product_url)) }
-            $todo = @(Get-ProjectCandidates $dir | Where-Object { -not $queued.Contains((Get-ScanUrlKey $_.product_url)) -and -not $have.Contains((Get-ScanUrlKey $_.product_url)) })
-            $todo = @(Select-OnlyFile $todo { param($r) $r.product_url })
-            if ($Limit -gt 0) { $todo = @($todo | Select-Object -First $Limit) }
-            # -Grouped: products by kind (collection, else a type word of the title), chunks of 20, each with a product contact sheet when -Sheet.
-            if ($Grouped) { Write-ScanJson ([ordered]@{ project = $ProjectId; count = $todo.Count; groups = @(Get-ProductGroups $todo $dir ([bool]$Sheet)) }) }
-            else { Write-ScanJson ([ordered]@{ project = $ProjectId; count = $todo.Count; products = @($todo | ForEach-Object { [ordered]@{ url = $_.product_url; title = $_.title; collection = $_.collection; image = (Join-Path (Join-Path $dir 'images') $_.product_image) } }) }) }
-        }
-        'prep-add' {
-            # Stores the scene picks of ONE product in prepared.csv the moment they are made (-Group, -SceneNames a.jpg,b.jpg, -SceneCount S), or notes it as
-            # skipped:no-fit with -Skip [-Reason text]. Same checks as queue-add; nothing is copied and urls.txt / references.json are not touched.
-            Import-QueueLibs
-            $dir = Get-ScanDir $ProjectId
-            if (-not $Url) { Fail-Scan '-Url is required.' 'BAD_URL' }
-            $key = Get-ScanUrlKey $Url
-            $row = @(Read-ScanRows (Join-Path $dir 'products.csv') | Where-Object { (Get-ScanUrlKey $_.product_url) -eq $key })
-            if (-not $row.Count) { Fail-Scan "The link is not in project $ProjectId." 'UNKNOWN_URL' }
-            if ((Get-QueuedKeys).Contains($key)) { Fail-Scan 'This link is already in the queue; nothing to prepare.' 'ALREADY_QUEUED' }
-            $record = [pscustomobject]@{ product_url = $row[0].product_url; group = ''; scenes = ''; scene_sha256 = ''; scene_count = ''; prepared_at = (Get-Stamp); status = ''; consumed_at = ''; consumed_by = '' }
-            if ($Skip) {
-                $record.status = 'skipped:no-fit'; if ($Reason) { $record.group = ($Reason -replace '\s+', ' ').Trim() }
-            } else {
-                if (-not $Group) { Fail-Scan '-Group is required (the library group the scenes come from).' 'BAD_GROUP' }
-                $wanted = @($SceneNames -split '[,|]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-                if ($wanted.Count -lt 1 -or $wanted.Count -gt 4 -or @($wanted | Sort-Object -Unique).Count -ne $wanted.Count) { Fail-Scan 'Pass 1 to 4 different photos: -SceneNames a.jpg,b.jpg.' 'BAD_SCENES' }
-                if ($SceneCount -gt 0 -and $SceneCount -ne $wanted.Count) { Fail-Scan "Pass exactly $SceneCount photos in -SceneNames (got $($wanted.Count))." 'BAD_SCENES' }
-                $check = Test-SceneSet $Url $Group $wanted @() ([bool]$AllowReuse)
-                Save-PHashCache
-                if (-not $check.ok) { Fail-Scan $check.error $check.cause }
-                $record.group = $Group; $record.scenes = (@($check.photos | ForEach-Object { $_.name }) -join '|'); $record.scene_sha256 = (@($check.photos | ForEach-Object { $_.sha256 }) -join '|')
-                $record.scene_count = [string]$check.photos.Count; $record.status = 'ready'
-            }
-            $result = Use-PreparedLock $dir {
-                $rows = @(Read-PreparedRows $dir)
-                $existing = @($rows | Where-Object { (Get-ScanUrlKey $_.product_url) -eq $key })
-                if (@($existing | Where-Object { $_.status -in @('ready', 'consumed') }).Count) { return [pscustomobject]@{ ok = $false; error = 'This product is already prepared (ready or consumed); it was left as it is.'; cause = 'ALREADY_PREPARED' } }
-                $rows = @($rows | Where-Object { (Get-ScanUrlKey $_.product_url) -ne $key }) + @($record)
-                Write-PreparedRows $dir $rows
-                return [pscustomobject]@{ ok = $true }
-            }
-            if (-not $result.ok) { Fail-Scan $result.error $result.cause }
-            Write-ScanJson ([ordered]@{ project = $ProjectId; url = $record.product_url; status = $record.status; group = $record.group; scenes = $record.scenes })
-        }
-        'prep-status' {
-            # Counts for the project (narrowed by -Collection): products, ready, skipped, consumed, still to prepare.
-            $dir = Get-ScanDir $ProjectId
-            $queued = Get-QueuedKeys
-            $inFilter = @(Get-ProjectCandidates $dir)
-            $candidates = @($inFilter | Where-Object { -not $queued.Contains((Get-ScanUrlKey $_.product_url)) })
-            $prepared = @(Read-PreparedRows $dir)
-            $byKey = @{}; foreach ($pr in $prepared) { $byKey[(Get-ScanUrlKey $pr.product_url)] = $pr }
-            $ready = @($candidates | Where-Object { $byKey.ContainsKey((Get-ScanUrlKey $_.product_url)) -and $byKey[(Get-ScanUrlKey $_.product_url)].status -eq 'ready' }).Count
-            $skipped = @($candidates | Where-Object { $byKey.ContainsKey((Get-ScanUrlKey $_.product_url)) -and ([string]$byKey[(Get-ScanUrlKey $_.product_url)].status).StartsWith('skipped') }).Count
-            # ready_usable = ready rows with at least -SceneCount scenes (the rows Thêm vào hàng chờ can take with that number of scenes)
-            $readyUsable = @($candidates | Where-Object { $k = Get-ScanUrlKey $_.product_url; $byKey.ContainsKey($k) -and $byKey[$k].status -eq 'ready' -and ($SceneCount -le 0 -or [int]$byKey[$k].scene_count -ge $SceneCount) }).Count
-            # products = rows of the filter NOT in this window's queue; in_queue = rows of the filter already queued; in_filter = all rows of the filter (with a photo)
-            Write-ScanJson ([ordered]@{ project = $ProjectId; in_filter = $inFilter.Count; in_queue = ($inFilter.Count - $candidates.Count); products = $candidates.Count; ready = $ready; ready_usable = $readyUsable; skipped = $skipped; to_prepare = ($candidates.Count - $ready - $skipped)
-                    consumed_total = @($prepared | Where-Object { $_.status -eq 'consumed' }).Count; ready_total = @($prepared | Where-Object { $_.status -eq 'ready' }).Count })
-        }
-        'queue-from-prepared' {
-            # Puts up to -Limit READY rows of prepared.csv into the queue instantly (no agent): the project's products, fewest reviews first (same filters as queue-todo),
-            # not queued yet. Every row is re-validated first (scene files exist, sha256 matches, scene not used by another product); a row that no longer
-            # validates is dropped back to "not prepared"; a queued row becomes consumed. -SceneCount S takes only rows with at least S scenes and queues the first S.
-            Import-QueueLibs
-            $dir = Get-ScanDir $ProjectId
-            if ($Limit -lt 1) { Fail-Scan '-Limit must be 1 or more.' 'BAD_LIMIT' }
-            $session = if ($env:PR_SESSION) { $env:PR_SESSION } else { 'default' }
-            $sceneDir = Join-Path (Get-SessionWorkspaceDir $ProjectRoot) "reference-inputs/$ProjectId-scenes"
-            # PR_SCAN_TRACE=1 prints where the time goes (stderr); -DryRun validates and reports but writes nothing.
-            $trace = $env:PR_SCAN_TRACE -eq '1'; $watch = [Diagnostics.Stopwatch]::StartNew()
-            $mark = { param($what) if ($trace) { [Console]::Error.WriteLine(('[trace] {0,7:N1}s {1}' -f $watch.Elapsed.TotalSeconds, $what)) } }
-            $answer = Use-PreparedLock $dir {
-                & $mark 'lock taken'
-                $rows = @(Read-PreparedRows $dir)
-                & $mark ('prepared rows read: ' + $rows.Count)
-                $queued = Get-QueuedKeys
-                & $mark ('queued keys: ' + $queued.Count)
-                $byKey = @{}; foreach ($pr in $rows) { $byKey[(Get-ScanUrlKey $pr.product_url)] = $pr }
-                $queuedUrls = @(); $dropped = @(); $drop = @{}
-                $candidatesAll = @(Get-ProjectCandidates $dir)
-                & $mark ('candidates: ' + $candidatesAll.Count)
-                foreach ($candidate in $candidatesAll) {
-                    if ($queuedUrls.Count -ge $Limit) { break }
-                    $k = Get-ScanUrlKey $candidate.product_url
-                    if ($queued.Contains($k) -or -not $byKey.ContainsKey($k)) { continue }
-                    $pr = $byKey[$k]
-                    if ($pr.status -ne 'ready') { continue }
-                    $names = @(([string]$pr.scenes) -split '\|' | Where-Object { $_ }); $shas = @(([string]$pr.scene_sha256) -split '\|' | Where-Object { $_ })
-                    if ($SceneCount -gt 0 -and $names.Count -lt $SceneCount) { continue }
-                    if ($SceneCount -gt 0) { $names = @($names | Select-Object -First $SceneCount); $shas = @($shas | Select-Object -First $SceneCount) }
-                    $check = $null
-                    try { $check = Test-SceneSet $candidate.product_url ([string]$pr.group) $names $shas $false } catch { $check = [pscustomobject]@{ ok = $false; error = $_.Exception.Message; cause = 'TOOL_ERROR' } }
-                    & $mark ('validated ' + $candidate.product_url + ' ok=' + $check.ok)
-                    if (-not $check.ok) { $drop[$k] = $true; $dropped += [ordered]@{ url = $candidate.product_url; cause = $check.cause; reason = ($check.error -replace '^\[CAUSE:[A-Z_]+\]\s*', '') }; continue }
-                    if ($DryRun) { $queuedUrls += $candidate.product_url; continue }
-                    $handle = Get-Slug (([Uri]$candidate.product_url).Segments[-1].Trim('/')) 80
-                    New-Item -ItemType Directory -Force -Path $sceneDir | Out-Null
-                    $picked = @(); $n = 0; $copyFailed = ''
-                    foreach ($photo in $check.photos) {
-                        $n++
-                        $target = Join-Path $sceneDir ("$handle-scene$n" + [IO.Path]::GetExtension($photo.file).ToLowerInvariant())
-                        Copy-Item -LiteralPath $photo.file -Destination $target -Force
-                        if ((Get-FileHashText $target 'SHA256') -ne $photo.sha256) { $copyFailed = "Copy of $($photo.name) is damaged." }
-                        $picked += [pscustomobject]@{ file = $target; sha256 = $photo.sha256 }
-                    }
-                    if ($copyFailed) { $dropped += [ordered]@{ url = $candidate.product_url; cause = 'SCENE_COPY'; reason = $copyFailed }; continue }
-                    [void](Add-QueueEntry $dir $candidate $picked)
-                    $pr.status = 'consumed'; $pr.consumed_at = (Get-Stamp); $pr.consumed_by = $session
-                    $queuedUrls += $candidate.product_url
-                }
-                if (-not $DryRun) { Write-PreparedRows $dir @($rows | Where-Object { -not $drop.ContainsKey((Get-ScanUrlKey $_.product_url)) }) }
-                & $mark 'done'
-                return [ordered]@{ queued = $queuedUrls; dropped = $dropped }
-            }
-            Save-PHashCache
-            $remainingReady = @(Read-PreparedRows $dir | Where-Object { $_.status -eq 'ready' }).Count
-            Write-ScanJson ([ordered]@{ project = $ProjectId; requested = $Limit; queued = @($answer.queued).Count; shortfall = ($Limit - @($answer.queued).Count); urls = @($answer.queued); dropped = @($answer.dropped); ready_left = $remainingReady })
-        }
-        'scene-index-status' {
-            # Counts for the Dự án popup: photos of every enabled library group and how many have a current index entry (same md5).
-            $index = Read-SceneIndex
-            $groups = @()
-            try {
-                foreach ($g in @(@((Get-SourceManifest).groups) | Where-Object { $_.enabled -ne $false })) {
-                    $name = ([string]$g.name).Normalize([Text.NormalizationForm]::FormC)
-                    $groupFiles = @($g.files)
-                    $done = @($groupFiles | Where-Object { $e = $index[(Get-SceneIndexKey $name ([string]$_.name))]; $e -and [string]$e.md5 -eq [string]$_.md5 }).Count
-                    $groups += [ordered]@{ group = $name; photos = $groupFiles.Count; indexed = $done }
-                }
-                $offline = $false
-            } catch { $offline = $true }
-            $photos = 0; $indexed = 0; foreach ($g in $groups) { $photos += $g.photos; $indexed += $g.indexed }
-            if ($offline) { $indexed = $index.Count }
-            Write-ScanJson ([ordered]@{ photos = $photos; indexed = $indexed; entries = $index.Count; offline = $offline; groups = $groups; file = $SceneIndexPath })
-        }
-        'scene-index-todo' {
-            # The next photos of a group that have no current index entry (-Category narrows, -Limit 1-24, default 20), downloaded and hashed, and ONE
-            # contact sheet of them (-Out <png>, default this session's tmp/contact-sheets). A photo visually identical to an indexed photo (or to an earlier
-            # photo of this batch) is recorded at once as dup_of (no tags) and not listed. Claude Reads the sheet once and writes the tags with scene-index-add.
-            if (-not $Group) { Fail-Scan 'Pass -Group <library group> (scenes lists the groups).' 'BAD_GROUP' }
-            $take = if ($Limit -gt 0) { [Math]::Min(24, $Limit) } else { 20 }
-            $index = Read-SceneIndex
-            $all = @(Get-LibraryPhotosCached $Group | Where-Object { -not $Category -or $_.category -eq $Category })
-            if (-not $all.Count) { Fail-Scan "No photos in group $Group." 'UNKNOWN_GROUP' }
-            $todo = @($all | Where-Object { -not (Get-SceneIndexEntry $index $Group $_) } | Sort-Object @{ Expression = { [string]$_.md5 } })
-            if ($Shard) { $todo = @($todo | Where-Object { Test-InShard ([string]$_.name) }) }
-            $known = @($index.Values | Where-Object { $_.phash -and -not $_.dup_of })
-            $picked = @(); $dups = @{}; $failed = @()
-            foreach ($photo in $todo) {
-                if ($picked.Count -ge $take) { break }
-                try { $local = Get-LibraryPhotoFile $Group $photo } catch { $failed += [ordered]@{ name = $photo.name; error = ($_.Exception.Message -replace '^\[CAUSE:[A-Z_]+\]\s*', '') }; continue }
-                $hash = Get-PHash $local ("lib:$Group/$($photo.name):$($photo.md5)")
-                $same = @($known | Where-Object { (Get-PHashDistance $hash $_.phash) -le $SceneSameDistance } | Select-Object -First 1)
-                if (-not $same.Count) { $same = @($picked | Where-Object { (Get-PHashDistance $hash $_.phash) -le $SceneSameDistance } | Select-Object -First 1) }
-                if ($same.Count) {
-                    $dups[(Get-SceneIndexKey $Group $photo.name)] = [ordered]@{ group = $Group; name = $photo.name; category = $photo.category; md5 = $photo.md5; sha256 = (Get-FileHashText $local 'SHA256'); phash = $hash; dup_of = ([string]$same[0].group + '/' + [string]$same[0].name); usable = $false; indexed_at = (Get-Stamp) }
-                    continue
-                }
-                $picked += [pscustomobject]@{ number = $picked.Count + 1; name = $photo.name; category = $photo.category; path = $local; phash = $hash; group = $Group }
-            }
-            Save-PHashCache
-            if ($dups.Count) { [void](Save-SceneIndexEntries $dups) }
-            $answer = [ordered]@{ group = $Group; left = [Math]::Max(0, $todo.Count - $picked.Count - $dups.Count); count = $picked.Count; dup_recorded = $dups.Count; failed = $failed }
-            if ($picked.Count) {
-                $outPath = if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'index' }
-                $made = New-ContactSheet $picked $outPath $Cols
-                $answer['sheet'] = $made.sheet
-            }
-            $answer['photos'] = @($picked | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name; category = $_.category } })
-            Write-ScanJson $answer
-        }
-        'scene-index-add' {
-            # Stores the tags Claude wrote after looking at the photos (one sheet = one call). -File: a JSON array of
-            # { group, name, setting, people yes|no, light day|night|warm, wall_space yes|no, fits ["neon wall sign", ...], note, usable (default yes) }.
-            # Each item is checked (photo in the library and on disk, fields valid); valid items are written at once under the index lock, the others are
-            # listed in `errors` (fix and send only those again). sha256 and phash are computed here, never typed by Claude.
-            if (-not $File -or -not (Test-Path -LiteralPath $File)) { Fail-Scan '-File must be the JSON file of tags.' 'BAD_FILE' }
-            $data = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
-            $items = @(foreach ($entry in $data) { $entry })
-            if (-not $items.Count) { Fail-Scan 'The tag file has no items.' 'BAD_FILE' }
-            $entries = @{}; $errors = @()
-            $by = if ($env:PR_SESSION) { $env:PR_SESSION } else { 'default' }
-            foreach ($it in $items) {
-                $get = { param($n) $p = $it.PSObject.Properties[$n]; if ($p) { $p.Value } else { $null } }
-                $g = [string](& $get 'group'); $n = [string](& $get 'name')
-                try {
-                    if (-not $g -or -not $n) { throw 'group and name are required.' }
-                    $photo = @(Get-LibraryPhotosCached $g | Where-Object { $_.name -eq $n })
-                    if (-not $photo.Count) { throw "No photo '$n' in group $g." }
-                    $usable = if ($null -eq (& $get 'usable')) { $true } else { ConvertTo-SceneBool (& $get 'usable') 'usable' }
-                    $setting = ([string](& $get 'setting')).Trim().ToLowerInvariant() -replace '\s+', ' '
-                    if ($setting -notmatch '^[a-z][a-z /-]{1,39}$') { throw 'setting must be a short English place (bedroom, kids room, bar counter, cafe window, wedding backdrop, living room, dining room, office, outdoor, studio ...).' }
-                    $light = ([string](& $get 'light')).Trim().ToLowerInvariant()
-                    if ($SceneLights -notcontains $light) { throw 'light must be day, night or warm.' }
-                    $people = ConvertTo-SceneBool (& $get 'people') 'people'
-                    $wall = ConvertTo-SceneBool (& $get 'wall_space') 'wall_space'
-                    $rawFits = & $get 'fits'
-                    $fitsList = @(@(if ($rawFits -is [array]) { $rawFits } else { ([string]$rawFits) -split '[,;]' }) | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() -replace '\s+', ' ' } | Where-Object { $_ } | Sort-Object -Unique)
-                    if ($usable -and -not $fitsList.Count) { throw 'fits must list at least one product type (or set usable: no).' }
-                    if ($fitsList.Count -gt 12 -or @($fitsList | Where-Object { $_.Length -gt 60 }).Count) { throw 'fits: at most 12 types of 60 characters each.' }
-                    $note = ([string](& $get 'note')).Trim() -replace '\s+', ' '
-                    if ($note.Length -gt 160) { $note = $note.Substring(0, 160) }
-                    $local = Get-LibraryPhotoFile $g $photo[0]
-                    $entries[(Get-SceneIndexKey $g $n)] = [ordered]@{ group = $g.Normalize([Text.NormalizationForm]::FormC); name = $n; category = $photo[0].category; md5 = $photo[0].md5; sha256 = (Get-FileHashText $local 'SHA256')
-                        phash = (Get-PHash $local ("lib:$g/$($n):$($photo[0].md5)")); setting = $setting; people = $people; light = $light; wall_space = $wall; fits = @($fitsList); note = $note; usable = $usable; dup_of = ''; indexed_at = (Get-Stamp); by = $by }
-                } catch { $errors += [ordered]@{ group = $g; name = $n; error = ($_.Exception.Message -replace '^\[CAUSE:[A-Z_]+\]\s*', '') } }
-            }
-            Save-PHashCache
-            $total = if ($entries.Count) { Save-SceneIndexEntries $entries } else { (Read-SceneIndex).Count }
-            Write-ScanJson ([ordered]@{ added = $entries.Count; errors = $errors; index_entries = $total })
-        }
         'scene-candidates' {
             # The SAMPLE for one product: -Group's photos in a random order (-Seed, default project + window; -Draw 1..3 = another sample), minus the photos the
             # used-scene ledger holds and the ones that fail the file filters (on disk, size, shape, used by another product, copy of a chosen one). -Limit = K (default 16,
@@ -1077,12 +821,12 @@ switch ($Command) {
             Write-ScanJson ([ordered]@{ group = $g; draw = $drawNo; max_draws = 3; photos_in_group = $pool.photos; free = $pool.free; count = $items.Count; sheets = $sheets; candidates = @($items | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
         }
         'scene-apply' {
-            # Batch: -File picks.json = [ {"url": "...", "group": "Áo", "scenes": ["a.jpg","b.jpg"]}, {"url": "...", "skip": true, "reason": "..."} ]; -Mode prep | queue
-            # (prep-add-many / queue-add-many). Every product goes through the same checks as prep-add / queue-add (sha256, not a copy, not used by another product);
+            # Batch: -File picks.json = [ {"url": "...", "group": "Áo", "scenes": ["a.jpg","b.jpg"]}, {"url": "...", "skip": true, "reason": "..."} ]; -Mode queue
+            # (queue-add-many). Every product goes through the same checks as prep-add / queue-add (sha256, not a copy, not used by another product);
             # one that fails is reported with its cause, the others are still written. One lock for prepared.csv.
             Import-QueueLibs
             $dir = Get-ScanDir $ProjectId
-            if ($Mode -notin @('prep', 'queue')) { Fail-Scan '-Mode must be prep or queue.' 'BAD_MODE' }
+            if ($Mode -ne 'queue') { Fail-Scan '-Mode must be queue.' 'BAD_MODE' }
             if (-not $File -or -not (Test-Path -LiteralPath $File)) { Fail-Scan 'Pass -File <picks.json>.' 'BAD_FILE' }
             $picks = (Get-Content -LiteralPath $File -Raw -Encoding UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json
             $queued = Get-QueuedKeys
@@ -1111,12 +855,12 @@ switch ($Command) {
             Write-ScanJson ([ordered]@{ project = $ProjectId; mode = $Mode; dry_run = [bool]$DryRun; written = $okList.Count; failed = $failed.Count; ok_items = $okList; errors = $failed })
         }
         'scene-auto' {
-            # No agent ("Bốc ngẫu nhiên, không AI"): -Mode prep | queue. Products = the filters of queue-todo / prep-todo (-Limit caps them). Each takes the next
+            # No agent ("Bốc ngẫu nhiên, không AI"): -Mode queue. Products = the filters of queue-todo (-Limit caps them). Each takes the next
             # photos of the library group that fits its title / collection (-Group forces one) from the filtered pool of that group (Get-ScenePool, seeded by -Seed,
             # default the project id), one cursor per group so two products never share a photo. Same checks and writers as scene-apply.
             Import-QueueLibs
             $dir = Get-ScanDir $ProjectId
-            if ($Mode -notin @('prep', 'queue')) { Fail-Scan '-Mode must be prep or queue.' 'BAD_MODE' }
+            if ($Mode -ne 'queue') { Fail-Scan '-Mode must be queue.' 'BAD_MODE' }
             $S = [Math]::Min(4, [Math]::Max(1, $(if ($SceneCount -gt 0) { $SceneCount } else { 2 })))
             $trace = $env:PR_SCAN_TRACE -eq '1'; $watch = [Diagnostics.Stopwatch]::StartNew()
             $mark = { param($what) if ($trace) { [Console]::Error.WriteLine(('[trace] {0,7:N1}s {1}' -f $watch.Elapsed.TotalSeconds, $what)) } }
@@ -1150,7 +894,7 @@ switch ($Command) {
             $haveRow = @{}; foreach ($pr in @(Read-PreparedRows $dir)) { $haveRow[(Get-ScanUrlKey $pr.product_url)] = $pr }
             $todo = @(Get-ProjectCandidates $dir | Where-Object {
                     $k = Get-ScanUrlKey $_.product_url
-                    -not $queued.Contains($k) -and $(if ($Mode -eq 'prep') { -not $haveRow.ContainsKey($k) -or ([string]$haveRow[$k].status).StartsWith('skipped') } else { -not $haveRow.ContainsKey($k) -or $haveRow[$k].status -ne 'ready' })
+                    -not $queued.Contains($k) -and (-not $haveRow.ContainsKey($k) -or $haveRow[$k].status -ne 'ready')
                 })
             $todo = @(Select-OnlyFile $todo { param($r) $r.product_url })
             if ($Limit -gt 0) { $todo = @($todo | Select-Object -First $Limit) }
@@ -1160,7 +904,7 @@ switch ($Command) {
             $records = @(); $done = @(); $left = @()
             foreach ($row in $todo) {
                 $g = & $resolve $row
-                if (-not $g -or -not (@($groupNames) -contains $g)) { $left += [ordered]@{ url = $row.product_url; reason = 'no library group fits this product (pass -Group)' }; if ($Mode -eq 'prep') { $records += (New-SkipRecord $row 'no library group') }; continue }
+                if (-not $g -or -not (@($groupNames) -contains $g)) { $left += [ordered]@{ url = $row.product_url; reason = 'no library group fits this product (pass -Group)' }; continue }
                 if (-not $pools.ContainsKey($g)) { $pools[$g] = Get-ScenePool $g '' $seedText ''; $cursor[$g] = 0; & $mark ("pool $g : " + $pools[$g].photos + ' photos, ') }
                 $items = $pools[$g].items
                 $chosenItems = @(); $hashes = @()
@@ -1170,7 +914,7 @@ switch ($Command) {
                     if (-not $c) { continue }
                     $hashes += $c.hash; $chosenItems += $item
                 }
-                if ($chosenItems.Count -lt $S) { $left += [ordered]@{ url = $row.product_url; reason = "not enough unused photos in $g" }; if ($Mode -eq 'prep') { $records += (New-SkipRecord $row "not enough photos in $g") }; continue }
+                if ($chosenItems.Count -lt $S) { $left += [ordered]@{ url = $row.product_url; reason = "not enough unused photos in $g" }; continue }
                 $pNames = @($chosenItems | ForEach-Object { [string]$_.photo.name })
                 $check = Test-SceneSet $row.product_url $g $pNames @() $false
                 if (-not $check.ok) { $left += [ordered]@{ url = $row.product_url; reason = ($check.error -replace '^\[CAUSE:[A-Z_]+\]\s*', '') }; continue }
@@ -1205,7 +949,7 @@ switch ($Command) {
             $sheets = @(New-ContactSheets $list $(if ($Out) { $Out } else { Get-ContactSheetPath (Get-SessionWorkspaceDir $ProjectRoot) 'sheet' }) $Cols 20)
             Write-ScanJson ([ordered]@{ count = $list.Count; sheets = $sheets; legend = @($list | ForEach-Object { [ordered]@{ n = $_.number; name = $_.name } }) })
         }
-        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-todo | scenes | scene-get | queue-add | prep-todo | prep-add | prep-status | queue-from-prepared | scene-index-status | scene-index-todo | scene-index-add | scene-candidates | contact-sheet" 'BAD_COMMAND' }
+        default { Fail-Scan "Unknown command '$Command'. Use: start | known | add | add-many | set-menu | status | finish | projects | project | reviews-todo | set-reviews | set-reviews-many | queue-todo | scenes | scene-get | queue-add | scene-candidates | scene-apply | scene-auto | queue-add-many | contact-sheet" 'BAD_COMMAND' }
     }
 } catch {
     Fail-Scan $_.Exception.Message 'TOOL_ERROR'

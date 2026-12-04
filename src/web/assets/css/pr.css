@@ -313,11 +313,6 @@ table.table .warn { color: var(--amber-700); }
 
 .projsplit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: stretch; }
 .projcol { display: grid; gap: 0.75rem; min-width: 0; align-content: start; }
-.subcard > .subhead { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0.875rem; }
-.subcard > .subhead h2 { margin: 0; font-size: var(--fs); }
-.subcard > .pad { padding: 0.625rem 0.875rem 0.875rem; display: grid; gap: 0.5rem; }
-/* wide screen: 7 : 5, and the list is as tall as the right column (it adds no height of its own, the right column sets the row) */
-@media (min-width: 64rem) { .projsplit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .projsplit > .projcol:first-child { grid-template-rows: auto minmax(0, 1fr); } .projsplit .tablewrap.box { max-height: none; contain: size; min-height: 14rem; } }
 
 .projcol > .row:first-child { min-height: 2.5rem; align-items: center; flex-wrap: nowrap; }
 
@@ -428,7 +423,6 @@ table.table .warn { color: var(--amber-700); }
 /* No spare space under content: a row whose children are all hidden and an empty grid take no gap; cards in a grid keep their own height instead of stretching to the tallest neighbour */
 .pad > .row:not(:has(> :not([hidden], [style*="display: none"]))) { display: none; }
 .rv-grid:empty { display: none; }
-.projcol > .cardgrid { align-items: start; grid-auto-rows: auto; }
 /* An empty status line inside a dialog body, a preview column or a card body takes no row (no 12px gap above empty space) */
 .dlg-body > :is(.label, .status-text, .prm-text, p):empty, .pp-content > :is(.label, .status-text, p):empty, .pad > :is(.label, .status-text, p):empty { display: none; }
 
@@ -451,5 +445,3 @@ table.table .warn { color: var(--amber-700); }
 }
 .rv-hint.rv-link { cursor: pointer; text-decoration: underline; }
 .rv-export .btn { height: 2.25rem; }
-.nextrun { flex-basis: 100%; }
-@media (min-width: 64rem) { .nextrun { flex-basis: auto; margin-left: 0.5rem; } }
