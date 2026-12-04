@@ -1,5 +1,5 @@
 // A session server of Product Review: the API (and the tool's PowerShell code behind it) one session uses, on macOS and Windows alike. The pages come from the entry (core/tabs/shell-web.mjs, src/web).
-// Application calls go to one long-lived PowerShell (rpc.ps1); a run is run-images.ps1.
+// Application calls go to one long-lived PowerShell (backend.ps1); a run is run-images.ps1.
 import "../../core/setup/session-env.mjs"; // FIRST: fixes PR_SESSION / PR_WORKSPACE before core/platform.mjs copies the environment
 import { createServer } from "node:http";
 import { spawn, execFile } from "node:child_process";
@@ -436,7 +436,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
 let rpcProc = null;
 const waiting = new Map();
 function startRpc() {
-  rpcProc = spawn(PWSH, psFile(join(here, "rpc.ps1")), { cwd: root, env: toolEnv, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  rpcProc = spawn(PWSH, psFile(join(here, "backend.ps1")), { cwd: root, env: toolEnv, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   createInterface({ input: rpcProc.stdout }).on("line", (line) => {
     if (!line.startsWith("@@RPC ")) return;
     const answer = JSON.parse(line.slice(6));
