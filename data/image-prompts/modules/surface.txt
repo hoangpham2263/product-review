@@ -1,0 +1,5 @@
+## BASE
+Safe default for any item placed on a surface (guest books, cards, mugs, small decor) and for any unclassified product.
+## PLACE
+Replace only the old item occupying the placement area, if any, with the actual linked product. Place it on a surface that already exists in image 1 (table, shelf, desk, lap, floor), at true relative scale to the objects around it, with contact shadows and the perspective and local lighting of the existing camera.
+Do not copy the product photo's table, chairs or props as the product, and do not change image 1 to fit a different product. The product need not match the color palette of other items; do not bleach, desaturate or restain it to blend with the room.

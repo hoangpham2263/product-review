@@ -22,6 +22,7 @@ $script:WorkflowModuleFiles = @(
     'infrastructure/image-output.ps1'
     'domain/product-context.ps1'
     'domain/writing-style.ps1'
+    'domain/image-prompt.ps1'
     'domain/sign-wording.ps1'
     'workflow/steps/01-load-inputs.ps1'
     'workflow/steps/02-create-image.ps1'

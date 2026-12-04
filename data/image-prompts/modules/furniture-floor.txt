@@ -1,0 +1,7 @@
+## BASE
+The product stands on the floor of image 1's room.
+## PLACE
+Replace only the old piece of furniture occupying the placement area, if any, with the actual linked product. Adapt only its placement, perspective and local lighting to the existing camera and scene.
+Use one consistent floor plane, camera perspective, human scale and contact shadows for the product and everything around it: all visible feet or bases meet the floor naturally (sinking slightly into a rug), with no floating gaps. Any horizontal top is a LEVEL plane under correct camera foreshortening (judge it with the room's vanishing directions), never pitched or rolled toward the viewer; do not rotate the camera, room or photograph to hide tilt. Keep supports meeting the underside coherently; preserve the product's proportions, top thickness, material and support construction from image {{PRODUCT_IMAGE}}; do not lower, flatten, stretch or thicken the product or change its legs to fit old furniture.
+Use verified dimensions when supplied; otherwise infer only plausible relative fit from the references and never invent or label exact measurements. Do not add seats, people, mannequins or measurement overlays. Apply these constraints during the single generation; no separate quality-scoring or regeneration pass.
+The product need not match the color palette of other furniture. Do not bleach, desaturate or restain the wood just to blend with the room.

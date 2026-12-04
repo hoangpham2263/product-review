@@ -120,7 +120,7 @@ function Get-AgentItem([string]$Id) {
 }
 # Run flags (agent-run.json), written by prepare when it creates the run's item list. sign_wording = 'exact': the agent chooses
 # every lettered item's wording itself (set-sign-text) before flow-brief, and register-image checks what the sign reads.
-# A run without the file (created before 2026-11-23) keeps the old behaviour: Flow picks the wording (prompts/sign-wording-auto.txt).
+# A run without the file (created before 2026-11-23) keeps the old behaviour: Flow picks the wording (data/image-prompts/snippets/sign-free.txt).
 function Get-AgentRunFlagsPath { Join-Path $script:Batch.Dir 'agent-run.json' }
 function Test-ExactSignRun {
     $path = Get-AgentRunFlagsPath
@@ -488,7 +488,8 @@ function Invoke-AgentFlowBrief {
     # This item's OWN review photo (a link with 2 scenes = 2 items): with $null Get-ReviewPhoto falls back to the link's FIRST scene and both items get the same room.
     $script:Config.ActiveScene = if ($entry.review_photo) { [pscustomobject]@{ file = [string]$entry.review_photo; sha256 = [string]$entry.review_sha256 } } else { $null }
     $signText = Get-AgentItemSignText $entry
-    $needsSign = (Test-ContextLettered $context) -and -not $signText -and (Test-ExactSignRun)
+    # 2026-12-04: without a typed sign_text the image AI chooses varied wording / font / emblem itself (sign module); no wording is demanded up front.
+    $needsSign = $false
     # The full prompt (prompt_file, same builder as Codex) carries the same exact wording.
     if ($signText -and $script:Config.ActiveScene) { $script:Config.ActiveScene | Add-Member sign_text $signText -Force }
     $folder = Join-Path $script:Batch.Refs $entry.id
@@ -523,7 +524,7 @@ function Invoke-AgentFlowBrief {
         Stop-AgentWith $out
     }
     $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File src/agent.ps1 register-image -Run $($script:Batch.Id) -Item $($entry.id) -From <downloaded file>"
-    if ($signText) { $cmd += ' -SignRead "<what the sign in the image reads, '' | '' between lines>"' }
+    if ($signText -or (Test-ContextLettered $context)) { $cmd += ' -SignRead "<what the sign in the image reads, '' | '' between lines>"' }
     $out = [ordered]@{ ok = $true; run = $script:Batch.Id; item = $entry.id; prompt_file = $promptFile; condensed_prompt = (Get-CondensedFlowPrompt $context $signText ([bool]$Safe) "$($script:Batch.Id)-$($entry.id)"); safe = [bool]$Safe; logo_mode = $(if ($context.PSObject.Properties['custom_logo'] -and $context.custom_logo -eq $true) { if ($Safe) { 'neutral (after a refusal)' } else { 'replace with a fictional symbol' } } else { 'none' })
         aspect = $(if (-not $context.presentation -or $context.presentation -eq 'worn') { (Get-WornVariation "$($script:Batch.Id)-$($entry.id)").aspect } else { Get-FlowAspect $request.Images[0] }); uploads = $uploads; register_command = $cmd }
     if ($signText) { $out.sign_text = $signText }
@@ -667,7 +668,8 @@ function Test-AgentSignRead($Entry) {
     $expected = Get-AgentItemSignText $Entry
     $exact = Test-ExactSignRun
     if (-not $expected) {
-        if ($exact -and (Test-ContextLettered (Get-AgentContextOrNull $id))) { throw "[CAUSE:NEEDS_SIGN_TEXT] Item $id is lettered but has no sign_text: choose it with set-sign-text, then flow-brief again (the image must come from that prompt)." }
+        # No fixed wording: the sign may read anything legible and correctly spelled. -SignRead is only recorded (what the sign shows), never compared.
+        if ($SignRead -and (Test-ContextLettered (Get-AgentContextOrNull $id))) { return [ordered]@{ expected = $null; read = $SignRead; ok = $true; misses = 0; free_wording = $true } }
         return $null
     }
     if (-not $SignRead) {

@@ -38,5 +38,5 @@ function Test-ObjectEdit {
 }
 Test-ObjectEdit
 $request = New-ProductImageRequest 'actual.png' 'one-source' $context @('attached-person.png')
-Assert ($request.Prompt -match 'Image 1 also supplies the real setting' -and $request.Prompt -match 'do not invent a different location') 'A worn product invented a new location.'
+Assert ($request.Prompt -match 'IMMUTABLE BASE PHOTO' -and $request.Prompt -match 'do not invent a different location') 'A worn product invented a new location.'
 Write-Host 'PASS: object and worn prompts keep the attached review photo and its setting.'
