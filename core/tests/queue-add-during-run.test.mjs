@@ -1,5 +1,5 @@
 // Thêm vào hàng chờ during a run: a link added to urls.txt after the run started (queue-add) is never taken by the run (a second prepare = Chạy tiếp keeps the run's own links),
-// and the app's queueSave (rpc.ps1) keeps the added link and does not write back a link the run finished. Scratch workspace via PR_WORKSPACE, no AI, no real data.
+// and the app's queueSave (backend.ps1) keeps the added link and does not write back a link the run finished. Scratch workspace via PR_WORKSPACE, no AI, no real data.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, appendFileSync, rmSync } from "node:fs";
@@ -17,7 +17,7 @@ const prepare = (ws, run) => {
   return JSON.parse(String(r.stdout).trim().split("\n").pop());
 };
 const rpc = (ws, cmd, args) => {
-  const r = spawnSync(pwsh, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "src", "mac", "rpc.ps1")], { input: JSON.stringify({ id: 1, cmd, args }) + "\n", env: { ...process.env, PR_WORKSPACE: ws }, encoding: "utf8", windowsHide: true });
+  const r = spawnSync(pwsh, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "src", "mac", "backend.ps1")], { input: JSON.stringify({ id: 1, cmd, args }) + "\n", env: { ...process.env, PR_WORKSPACE: ws }, encoding: "utf8", windowsHide: true });
   const line = String(r.stdout).split(/\r?\n/).find((l) => l.startsWith("@@RPC "));
   return JSON.parse(line.slice(6));
 };

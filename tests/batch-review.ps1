@@ -76,10 +76,10 @@ try{
     Assert ($filled.Count -eq 2 -and @($filled|Where-Object{$_.rating -in '4','5' -and $_.author -and $_.created_at -and $_.verified_purchase -eq 'TRUE'}).Count -eq 2) 'Accepted rows of a stopped run get rating, author and date at export.'
     $saved=@(Get-BatchReview $stopped)
     Assert ($saved[0].Row.rating -and $saved[0].Row.author -and -not $saved[2].Row.rating) 'The filled values are kept in results.json; the rejected row is left alone.'
-    # The app's backend (rpc.ps1) loads its own list of scripts: the export functions it calls must be among them.
-    $rpc=Get-Content -LiteralPath (Join-Path $root 'src/mac/rpc.ps1') -Raw -Encoding UTF8
-    Assert ($rpc -match "workflow/steps/04-complete-metadata.ps1") 'rpc.ps1 must load step 4: the export fills rating, author and date of a stopped run.'
-    Assert ($rpc -match "application/loox-export.ps1") 'rpc.ps1 must load loox-export.ps1, or Export Loox file fails with a missing command.'
+    # The app's backend (backend.ps1) loads its own list of scripts: the export functions it calls must be among them.
+    $rpc=Get-Content -LiteralPath (Join-Path $root 'src/mac/backend.ps1') -Raw -Encoding UTF8
+    Assert ($rpc -match "workflow/steps/04-complete-metadata.ps1") 'backend.ps1 must load step 4: the export fills rating, author and date of a stopped run.'
+    Assert ($rpc -match "application/loox-export.ps1") 'backend.ps1 must load loox-export.ps1, or Export Loox file fails with a missing command.'
 }finally{
     Get-ChildItem -LiteralPath (Join-Path (Split-Path (Split-Path ([IO.Path]::GetFullPath($temp)) -Parent) -Parent) 'rejected') -Directory -Filter ((Split-Path $temp -Leaf)+'__*') -ErrorAction SilentlyContinue|Remove-Item -Recurse -Force
     $resolved=[IO.Path]::GetFullPath($temp);$allowed=[IO.Path]::GetFullPath($TestWorkspaceRoot).TrimEnd('\')+'\'
