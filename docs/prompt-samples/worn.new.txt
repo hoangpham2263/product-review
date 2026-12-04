@@ -34,6 +34,7 @@ PHOTO STYLE: a quick casual snapshot taken with a phone camera, an everyday angl
 STEP 4 - KEEP (one block, applies to everything above)
 Keep image 1's exact canvas size, crop, camera position, perspective, framing, moment and camera character, its surfaces, walls, floor, background, lighting, colors, people, poses, held objects and all unrelated objects unchanged. Do not relight, recolor, sharpen, blur or restyle the scene. Adapt only the product's placement, perspective, scale and local lighting/shadows to it.
 NO INVENTED PROPS: absence in the original base photo must remain absence. Add only the actual target product and explicitly user-requested components. Do not introduce plates, bowls, food, drinks, cups, cutlery, books, vases, plants, people, pets, rugs, lights, artwork or any other decoration absent from that photo. Empty areas and bare surfaces must stay empty. Preserve existing room objects in place.
+
 If image 1 has no obvious spot for this product, still keep image 1's setting and place the product where it plausibly fits inside that frame, at true relative scale; never switch to the product photo's setting.
 
 STEP 5 - OUTPUT

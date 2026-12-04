@@ -99,6 +99,7 @@ function Build-ImageEditPrompt($Context, [int]$ProductIndex, [string]$CoreRules,
     $vars.BRAND = $Brand
     if (-not $vars.ContainsKey('AUTHORITY')) { $vars.AUTHORITY = "IMAGE $ProductIndex IS THE ONLY AUTHORITY FOR THE PRODUCT; follow the CORE PRODUCT RULES below." }
     $vars.PROPS_EXTRA = if ($Module -eq 'worn') { '' } else { ' ' + (Read-ImagePromptFile 'snippets/props-extra.txt') }
+    $vars.SCALE = if ($Module -eq 'worn') { '' } else { Read-ImagePromptFile 'snippets/scale.txt' }
     $vars.SNIPPETS = if ($snippets.Count) { ($snippets -join "`n") + "`n" } else { '' }
     $text = Expand-ImagePromptText (Read-ImagePromptFile 'core.txt') $vars
     return ($text -replace '\n{3,}', "`n`n")
