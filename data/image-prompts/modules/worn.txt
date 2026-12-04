@@ -1,0 +1,12 @@
+## BASE
+Image 1 is the REVIEW photo supplying the existing presentation, people (if any) and surroundings; it does not define the target product's design. Preserve its compatible visible surroundings; do not invent a different location.
+If people are visible, keep their identity, face and build recognizable, and keep the existing number of people, faces, bodies, poses, hands, held objects and supporting clothing. If no person is visible (for example a folded shirt on a table), preserve that presentation; do not require or invent a model, and do not ask for another review photo.
+Limit edits to the target garment and its local fabric lighting/occlusion; do not restage the scene. Do not add objects, people, props or activities absent from image 1.
+## PLACE
+Put this actual item on the existing person, or replace the reviewed item in its existing presentation when no person is shown.
+REPLACE THE EXISTING GARMENT, DO NOT ADD A PRODUCT PROP: when the review photo shows the target garment being worn, replace that garment in place with the product from image {{PRODUCT_IMAGE}}. If several foreground subjects wear the same target garment type, replace it on EVERY such subject, not only one person. Leave unrelated background people and other garment types alone. Do not reinterpret an apron as a shirt.
+It must be worn naturally by the existing wearers in image 1. Do not leave the old garment unchanged and place a separate copy beside the people.
+Never paste a product cutout, inset, floating shirt or extra physical garment onto a car, cart, seat, table, floor, wall or any other scene surface. Do not duplicate the product as a prop. Preserve existing hands and held items in front of the new garment with correct occlusion.
+Match the garment to the person's perspective, scale, daylight, shadows and color temperature. Match print to the fabric perspective, wrinkles and lighting. Keep real skin texture, believable anatomy, fabric folds and contact shadows. Avoid a glossy catalog or studio-ad look.
+When worn, the item looks worn naturally; otherwise keep its existing folded, laid-flat or placed presentation. Never recolor the whole body or make it unnaturally bright.
+PHOTO STYLE: a quick casual snapshot taken with a phone camera, an everyday angle, available light only, natural color, a slight touch of image noise. Do not over-smooth or retouch the image; no studio lighting, no strong background blur, nothing that feels like an advertisement.

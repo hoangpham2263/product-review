@@ -1,0 +1,1 @@
+Preserve every visible product logo, emblem, artwork, print and pattern exactly as image {{PRODUCT_IMAGE}} shows it; do not remove, rename or replace it, and do not invent a new brand or logo when image {{PRODUCT_IMAGE}} has none. Add no labels, watermarks or unrelated text.

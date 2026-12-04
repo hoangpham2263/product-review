@@ -24,8 +24,8 @@ function Invoke-AI($PromptText, $Images, $ResultFile, $Sandbox) {
         return 'The black bib keeps the simple front pockets easy to see.'
     }
     $script:ImageCalls++
-    if ($PromptText -notmatch 'Keep image 1.s framing, moment and camera character' -or $PromptText -match 'Scene guidance|natural portrait composition') { throw 'Garment edits must keep the review photo framing without restaging guidance.' }
-    if ($Images.Count -ne 2 -or $PromptText -notmatch 'Image 1 also supplies the real setting' -or $PromptText -notmatch 'Image 2 is the PRODUCT reference') { throw 'Scene fallback changed reference roles incorrectly.' }
+    if ($PromptText -notmatch 'framing, moment and camera character' -or $PromptText -match 'Scene guidance|natural portrait composition') { throw 'Garment edits must keep the review photo framing without restaging guidance.' }
+    if ($Images.Count -ne 2 -or $PromptText -notmatch 'IMMUTABLE BASE PHOTO' -or $PromptText -notmatch 'ACTUAL PRODUCT reference') { throw 'Scene fallback changed reference roles incorrectly.' }
     if ($PromptText -notmatch 'Preserve every visible product logo' -or $PromptText -match 'cafe service counter|Product use context|Reject these context') { throw 'Codex product-marking rule missing, or old scene-picking context leaked into the prompt.' }
     if ($PromptText -match 'SINGLE-PASS DELIVERY|exact path') { throw 'Codex-only delivery lines reached the shared request.' }
     New-TestPng (Join-Path $script:Batch.Images (((Split-Path $ResultFile -Leaf) -replace '-image(-retry-\d+)?\.txt$','') + '.png'))

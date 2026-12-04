@@ -27,7 +27,7 @@ try{
     Assert ($scene.Count -eq 1 -and $scene[0] -eq $script:Config.ManualReferences.entries[0].file) 'Product and scene roles were confused.'
     $request=New-ProductImageRequest $product.Reference '001-draft' $product.Context $scene
     Assert ($request.Images.Count -eq 2 -and $request.Images[0] -eq $scene[0] -and $request.Images[1] -eq $product.Reference) 'Review, product and style inputs were mixed.'
-    Assert ($request.Prompt -match 'If no person is visible' -and $request.Prompt -match 'Image 2 is the PRODUCT reference') 'Flat review photos must not require another person reference.'
+    Assert ($request.Prompt -match 'If no person is visible' -and $request.Prompt -match 'ACTUAL PRODUCT reference') 'Flat review photos must not require another person reference.'
     Assert ($request.Prompt -match 'REPLACE THE EXISTING GARMENT' -and $request.Prompt -match 'EVERY such subject' -and $request.Prompt -match 'Never paste a product cutout' -and $request.Prompt -notmatch 'background may change') 'Garment editing can still leave the old shirts and add a separate product prop.'
     $script:Config.AgentInstructionsPath=Join-Path $root 'AGENTS.md'
     $lesson=Get-ImageFeedbackGuidance ([pscustomobject]@{source_categories=@('polo-shirts')}) $url

@@ -1,0 +1,6 @@
+## BASE
+The product hangs on or attaches to a wall of image 1.
+## PLACE
+Replace only the old wall item occupying the placement area, if any, with the actual linked product. Attach it to the wall that already exists in image 1 exactly as image {{PRODUCT_IMAGE}} shows it is mounted (brackets, hooks, frame edge, or a floating shelf side), flat to the wall plane with the wall's perspective, at true relative scale to doors, switches and furniture.
+Give it believable contact: a soft cast shadow on the wall from the same light direction as image 1, no floating gap, nothing leaning against it that was not in image 1. Items it carries in its source photo (coats, books, plants) are not part of the product and must not be added.
+Do not change image 1's wall color or texture to fit the product.

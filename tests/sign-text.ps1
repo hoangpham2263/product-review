@@ -37,7 +37,7 @@ try {
     $parsed = ConvertFrom-ProductBatch "product_url,product_image,review_images,sign_text`nhttps://shop.test/x,p.png,r.png,Emma & Liam" "$temp/csv"
     Assert (-not @($parsed.Errors).Count -and $parsed.Rows[0].SignText -eq 'Emma & Liam') 'The import table must read the sign_text column.'
     Assert (-not @((ConvertFrom-ProductBatch 'https://shop.test/a').Errors).Count) 'Plain links must still parse.'
-    # The shared prompt template (prompts/sign-wording.txt) used by the Codex and Claude (Flow) paths.
+    # The shared prompt template (data/image-prompts/snippets/sign-exact.txt) used by the Codex and Claude (Flow) paths.
     $rule = Get-SignWordingRule 'Bar | The Copper Lounge' 2 'the product text and rule 6'
     Assert ($rule -match 'exactly these 2 line\(s\)' -and $rule -match '"Bar", "The Copper Lounge"' -and $rule -match 'rule 6' -and $rule -notmatch '\{\{') 'The sign wording rule must fill every placeholder of the template.'
     Assert ((Get-SignWordingRule '') -eq '') 'No sign_text must give no sign wording rule.'

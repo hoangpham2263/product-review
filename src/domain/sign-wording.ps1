@@ -1,7 +1,7 @@
-﻿# Sign wording of a made-to-order lettered product (neon name/logo sign): ONE template, prompts/sign-wording.txt, used by every
+﻿# Sign wording of a made-to-order lettered product (neon name/logo sign): texts in data/image-prompts/snippets (sign-exact.txt / sign-free.txt), used by every
 # image path (Codex: workflow/steps/02-create-image.ps1; Claude (Flow): agent.ps1). The wording comes from references.json
 # scene.sign_text or, in the Claude (Flow) path, from the agent (src/agent.ps1 set-sign-text), " | " = line break.
-# Rules live in the templates (prompts/sign-wording*.txt, prompts/sign-choice.txt); the code only fills the placeholders and checks.
+# Rules live in the text files (data/image-prompts/snippets/sign-*.txt, prompts/sign-choice.txt); the code only fills the placeholders and checks.
 function Get-SignWordingLines([string]$SignText) {
     return @(([string]$SignText) -split ' *[|] *' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
@@ -11,24 +11,25 @@ function Get-SignWordingLines([string]$SignText) {
 function Get-SignWordingRule([string]$SignText, [int]$ProductImage = 2, [string]$Overrides = 'the product text and the no-text rule') {
     $lines = @(Get-SignWordingLines $SignText)
     if (-not $lines.Count) { return '' }
-    $template = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../prompts/sign-wording.txt') -Raw -Encoding UTF8
+    $template = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../data/image-prompts/snippets/sign-exact.txt') -Raw -Encoding UTF8
     $quoted = (@($lines | ForEach-Object { '"' + $_ + '"' })) -join ', '
     $text = $template.Replace('{{OVERRIDES}}', $Overrides).Replace('{{PRODUCT_IMAGE}}', [string]$ProductImage).Replace('{{LINE_COUNT}}', [string]$lines.Count).Replace('{{LINES}}', $quoted)
     return (($text -split '\r?\n' | Where-Object { $_.Trim() }) -join ' ')
 }
 
-# Lettered product without a chosen wording: the image AI reads the scene of image 1 and picks wording itself.
-# Only the paths that cannot look at the images use it (Codex, Claude (Flow) runs created before exact wording).
-function Get-AutoSignWordingRule([int]$ProductImage = 2, [string]$Overrides = 'the product text and the no-text rule') {
-    $template = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../prompts/sign-wording-auto.txt') -Raw -Encoding UTF8
-    $text = $template.Replace('{{OVERRIDES}}', $Overrides).Replace('{{PRODUCT_IMAGE}}', [string]$ProductImage)
-    return (($text -split '\r?\n' | Where-Object { $_.Trim() }) -join ' ')
+# Lettered product without a typed wording: free content (the image AI picks varied wording, font style and an original emblem that fit the
+# review photo). One text for every path; the sign module (data/image-prompts/modules/sign-lit.txt) adds the hard limits.
+function Get-FreeSignWordingRule([int]$ProductImage = 2) {
+    $template = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../data/image-prompts/snippets/sign-free.txt') -Raw -Encoding UTF8
+    $text = $template.Replace('{{PRODUCT_IMAGE}}', [string]$ProductImage)
+    return (($text -split '?
+' | Where-Object { $_.Trim() }) -join ' ')
 }
 
-# The rule for one item: typed sign_text wins, else automatic wording when the context says the product is lettered, else ''.
+# The rule for one item: typed sign_text wins, else free content when the context says the product is lettered, else ''.
 function Get-ItemSignRule([string]$SignText, $Context, [int]$ProductImage = 2, [string]$Overrides = 'the product text and the no-text rule') {
     if ($SignText) { return Get-SignWordingRule $SignText $ProductImage $Overrides }
-    if ($Context -and $Context.PSObject.Properties['lettered'] -and $Context.lettered -eq $true) { return Get-AutoSignWordingRule $ProductImage $Overrides }
+    if ($Context -and $Context.PSObject.Properties['lettered'] -and $Context.lettered -eq $true) { return Get-FreeSignWordingRule $ProductImage }
     return ''
 }
 

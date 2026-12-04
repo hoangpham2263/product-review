@@ -1,0 +1,1 @@
+Add no labels or watermarks beside the sign. The only text in the image is the sign's own lettering (see the sign module). Keep the product's own shapes and colors.
