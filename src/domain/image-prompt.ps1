@@ -18,7 +18,19 @@ function Expand-ImagePromptText([string]$Text, [hashtable]$Values) {
 
 # Presentation module of one product context: only from the classification the context step already made
 # (presentation, category keys, product name, lettered flag). Anything unclear = surface, the safe fallback.
+# The one getter of the session's Prompt type (Settings > Run, run-settings.json promptModule of THIS session's workspace): 'auto' or a module id.
+function Get-PromptTypeSetting {
+    $ws = if ($env:PR_WORKSPACE) { $env:PR_WORKSPACE } else { Join-Path $PSScriptRoot '../../workspace' }
+    try {
+        $v = [string](Get-Content -LiteralPath (Join-Path $ws 'config/run-settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json).promptModule
+        if ($v -in @('worn', 'surface', 'furniture-floor', 'wall-mounted', 'sign-lit')) { return $v }
+    } catch { }
+    return 'auto'
+}
+
 function Get-ImagePromptModule($Context) {
+    $forced = Get-PromptTypeSetting
+    if ($forced -ne 'auto') { return $forced }
     $presentation = if ($Context -and $Context.PSObject.Properties['presentation']) { [string]$Context.presentation } else { '' }
     if (-not $presentation -or $presentation -eq 'worn') { return 'worn' }
     $words = @([string]$Context.product, [string]$Context.category_key, [string]$Context.existing_profile) + @($Context.source_categories | ForEach-Object { [string]$_ })
@@ -49,6 +61,7 @@ function Read-ImagePromptModule([string]$Module) {
 # $SignRule: ready sign text from Get-ItemSignRule ('' when the product is not lettered); $Brand: the brand line slot.
 function Build-ImageEditPrompt($Context, [int]$ProductIndex, [string]$CoreRules, [string]$TextNote, [string]$Brand, [string]$SignRule = '', [string]$Module = 'auto') {
     if ($Module -eq 'auto') { $Module = Get-ImagePromptModule $Context }
+    Write-Host "  [PROMPT] Prompt: $Module"
     $part = Read-ImagePromptModule $Module
     $vars = @{ PRODUCT_IMAGE = [string]$ProductIndex }
     $place = $part.Place
