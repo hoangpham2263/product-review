@@ -883,7 +883,7 @@ function buildProjectCard() {
     const a = await r.json().catch(() => ({}));
     refreshButtons(); updateActionAvailability();
     if (!r.ok) return say(a.error || "Could not pick the products.", "var(--destructive)");
-    await reloadQueueRows().catch(() => {});
+    await loadState().catch(() => {}); // the list is exactly this session's run, straight from the server
     refreshQueued();
     if (a.finished || (a.needs_claude || 0) <= 0) { if (a.message) say(a.message, "var(--emerald-700)"); return startNow(); }
     autoStart = true; orderActive = true; orderWasActive = true; ui.picking = true; updateActionAvailability(); ticks = 0; refreshButtons(); say((a.order && a.order.line) || "The AI is picking photos…", "var(--primary)"); watch();
@@ -915,9 +915,12 @@ function updateActionAvailability() {
   // Duyệt & xuất file (the other runs), Mở kết quả, Xóa thông báo and Cấu hình stay usable; the server refuses only the part that touches the run.
   // An open popup or a running action still closes everything, as before. Each closed control says why.
   const runBusy = run.active, modal = actionLocks.size > 0 || stack.length > 0, busy = runBusy || modal;
-  const RUN_WHY = "Running — each window runs one run: wait for it to finish or click Stop.", MODAL_WHY = "Another window is open: close it first.";
+  const RUN_WHY = "Running: wait for it to finish or click Stop.", MODAL_WHY = "Another window is open: close it first.";
   const setBtn = (b, off, why) => { if (b._t0 === undefined) b._t0 = b.title || ""; b.disabled = off; b.title = off && why ? why : b._t0; };
-  setBtn(ui.btnRun, busy || !!ui.picking || !!ui.runStarting, runBusy ? RUN_WHY : ui.picking || ui.runStarting ? "Choosing photos: wait for it to finish or click Stop." : MODAL_WHY);
+  // Run (and its Products / Photos boxes) stay disabled for the whole life of the run: picking + generating, and until the session's state is known on load (no flash of an enabled Run).
+  const runLocked = runBusy || !!ui.picking || !!ui.runStarting || !ui.stateReady;
+  ui.runCount.enabled = ui.runScenes.enabled = !runLocked;
+  setBtn(ui.btnRun, busy || !!ui.picking || !!ui.runStarting || !ui.stateReady, runBusy ? RUN_WHY : ui.picking || ui.runStarting ? "Choosing photos: wait for it to finish or click Stop." : MODAL_WHY);
   // One run look (pr.css "Run standard"): the Chạy card gets the sliding bar, Bắt đầu spins and says what is going on.
   ui.cardRun.classList.toggle("is-running", runBusy);
   if (ui.btnRun._idle === undefined) ui.btnRun._idle = ui.btnRun.textContent;
@@ -1336,7 +1339,15 @@ async function pollSync() {
 
 buildMain();
 wire();
-loadState().catch((e) => appendLog(e.message)).then(() => ui.loadProject());
+updateActionAvailability(); // Run starts disabled until the session's state is known
+// The session's own state first (its list, and whether ITS run is going), then the controls unlock: a run in progress reloads with Run disabled.
+loadState().catch((e) => appendLog(e.message))
+  .then(() => fetch("/api/run").then((x) => x.json()).catch(() => null))
+  .then((r) => {
+    if (r && r.running && !run.active) { Object.assign(run, { since: 0, total: countUrls(), done: 0, index: 0, stages: new Map(), jobRows: [], stopped: false, failure: false, started: Date.now(), resultFolder: r.resultFolder || "" }); ui.runTarget = countUrls(); paintListTitle(); setRunning(true); setStatus("Running", "var(--primary)"); setBar(0, 1, true); poll(); }
+  })
+  .finally(() => { ui.stateReady = true; updateActionAvailability(); })
+  .then(() => ui.loadProject());
 fetch("/api/sync").then((r) => r.json()).then((r) => { if (r.running) { ui.syncLabel.hidden = false; pollSync(); } }).catch(() => {});
 updateUsage();
 setTimeout(refreshQuota, 2000);
