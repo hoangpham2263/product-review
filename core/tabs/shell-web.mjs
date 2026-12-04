@@ -332,6 +332,12 @@ server.once("error", async (e) => {
   }
   throw e;
 });
+// A blank session (no name, no project) left in the registry by an older start is dropped when its server is not running, so it never shows as #1.
+try {
+  const f = join(workspace, "config", "sessions.json"), list = JSON.parse(readFileSync(f, "utf8"));
+  const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === "EPERM"; } };
+  if (Array.isArray(list)) { const keep = list.filter((e) => e && !(!e.session && !e.project && !alive(e.pid))); if (keep.length !== list.length) writeFileSync(f, JSON.stringify(keep, null, 2)); }
+} catch { /* no registry yet */ }
 server.listen(PORT, auth.host, async () => {
   const a = await addressSet();
   try {

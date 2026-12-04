@@ -51,7 +51,7 @@ $("#root").innerHTML = `
     </div>
     <div class="runpanel" id="runpanel" role="dialog" aria-label="Sessions" hidden><div class="runpanel-list" id="runlist"></div></div>
     <main class="stage" id="stage">
-      <div class="stage-empty" id="empty" hidden>${emptyState("layers", "No session is open. Click Open project to start.")}</div>
+      <div class="stage-empty" id="empty" hidden>${emptyState("layers", "No project open. Choose one:", `<button class="btn" type="button" id="emptyopen" data-variant="default">${icon("plus")}Open project</button>`)}</div>
       <div class="page stage-view" id="netview" hidden><div class="stack" id="netbody"></div></div>
     </main>
   </div>
@@ -471,6 +471,7 @@ async function openPicker() {
   choose(rows.findIndex((r) => !r.held));
 }
 $("#plus").onclick = () => { closeDrawer(); openPicker(); };
+$("#emptyopen").onclick = () => openPicker();
 
 // Cấu hình belongs to a session, so it is NOT in this menu: it opens from the "Cấu hình" button in the header of the session's own page.
 const openNet = async () => { closeDrawer(); view = "net"; paint(); try { await renderNetworkCards($("#netbody")); } catch (e) { toast(e.message, true); } };
