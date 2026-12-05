@@ -659,7 +659,7 @@ function buildProjectCard() {
   const stats = {};
   // The project numbers are one calm line (the big tiles above already show the run); same three numbers as before.
   const tiles = el("div", "statline");
-  for (const [key, text] of [["products", "Product"], ["reviewed", "Reviews checked"], ["queued", "In queue"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
+  for (const [key, text] of [["products", "Product"], ["reviewed", "Reviews checked"], ["queued", "In queue"], ["ran", "Already run"]]) { const n = el("strong", "", { text: "0" }), item = el("span", "statitem"); item.append(el("span", "muted", { text: text }), n); stats[key] = n; tiles.append(item); }
   // Review statistics next to the counters: products without a review, products by the star of their average rating, total reviews and the overall average.
   // A product only has a number of reviews and ONE average (not a count per star), so a "N stars" count is products whose rounded average is N. Click = filter the list.
   let reviewFilter = "";
@@ -735,7 +735,7 @@ function buildProjectCard() {
   const paintStats = () => {
     paintReviewStats();
     stats.products.textContent = data ? data.project.products : 0;
-    stats.reviewed.textContent = data ? data.project.with_reviews : 0; stats.queued.textContent = inQueue;
+    stats.reviewed.textContent = data ? data.project.with_reviews : 0; stats.queued.textContent = inQueue; stats.ran.textContent = data ? (data.project.already_run || 0) : 0;
   };
   // "In queue": the products of this project that are in this window's run list.
   const refreshQueued = async () => {

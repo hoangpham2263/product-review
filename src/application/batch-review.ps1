@@ -4,6 +4,7 @@ function Save-BatchResults($Rows, [string]$BatchDir) {
     if (-not $BatchDir) { return }
     $json = ConvertTo-Json -InputObject @($Rows) -Depth 5
     [IO.File]::WriteAllText((Join-Path $BatchDir 'results.json'), $json, [Text.UTF8Encoding]::new($false))
+    try { Register-RanFromResults $Rows $BatchDir } catch { } # every row is a finished item: ran.csv (the pickers skip it)
 }
 
 function Get-BatchReview([string]$BatchDir) {
