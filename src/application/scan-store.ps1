@@ -172,7 +172,6 @@ function Get-ProjectSummary([string]$Dir) {
         products = $rows.Count
         with_reviews = @($rows | Where-Object { [string]$_.reviews_checked_at }).Count
         review_stats = (Get-ReviewStats $rows (Get-ReviewRatings $Dir))
-        already_run = @((Read-RanKeys $Dir).Keys).Count
         # Chuẩn bị trước: rows of prepared.csv still "ready" (not yet taken by the queue)
         prepared = $(try { $pf = Join-Path $Dir 'prepared.csv'; if (Test-Path -LiteralPath $pf) { @(Import-Csv -LiteralPath $pf -Encoding UTF8 | Where-Object { [string]$_.status -eq 'ready' }).Count } else { 0 } } catch { 0 })
         collections = $per; created = [string]$info.created; last_scan = [string]$info.last_scan; last_reviews_check = [string]$info.last_reviews_check
@@ -193,7 +192,9 @@ function Set-ProjectReviewsCore([string]$Dir, [string]$Url, [int]$Count, [string
     $key = Get-ScanUrlKey $Url; $stamp = Get-Stamp; $hit = 0
     foreach ($row in $rows) {
         if ((Get-ScanUrlKey $row.product_url) -ne $key) { continue }
-        $row | Add-Member NoteProperty reviews_count ([string]$Count) -Force
+        # new = max(local, shop): reviews written here but not yet imported to the shop keep their local count; a higher shop number wins
+        $loc = 0; [void][int]::TryParse(([string]$row.reviews_count).Trim(), [ref]$loc)
+        $row | Add-Member NoteProperty reviews_count ([string][Math]::Max($loc, $Count)) -Force
         $row | Add-Member NoteProperty reviews_checked_at $stamp -Force
         $hit++
     }
@@ -226,7 +227,7 @@ function Set-ProjectReviewsManyCore([string]$Dir, $Items) {
         if (-not $it -or -not [int]::TryParse(([string]$it.count).Trim(), [ref]$n) -or $n -lt 0) { $bad += [string]$it.url; continue }
         $key = Get-ScanUrlKey ([string]$it.url)
         if (-not $byKey.ContainsKey($key)) { $bad += [string]$it.url; continue }
-        foreach ($row in $byKey[$key]) { $row | Add-Member NoteProperty reviews_count ([string]$n) -Force; $row | Add-Member NoteProperty reviews_checked_at $stamp -Force }
+        foreach ($row in $byKey[$key]) { $loc = 0; [void][int]::TryParse(([string]$row.reviews_count).Trim(), [ref]$loc); $row | Add-Member NoteProperty reviews_count ([string][Math]::Max($loc, $n)) -Force; $row | Add-Member NoteProperty reviews_checked_at $stamp -Force }
         $seen[$key] = [ordered]@{ count = $n; rating = [string]$it.rating; source = [string]$it.source; checked_at = $stamp }
         $saved++
     }
@@ -262,82 +263,52 @@ function Get-ReviewsTodo([string]$Dir, [int]$Limit = 0) {
     return @($list | ForEach-Object { [pscustomobject]@{ url = [string]$_.product_url; title = [string]$_.title; collection = [string]$_.collection; reviews_count = [string]$_.reviews_count; reviews_checked_at = [string]$_.reviews_checked_at } })
 }
 
-# ---- RAN ledger: workspace/projects/<id>/ran.csv (product_url, ran_at, run_id, session, status) ----
-# A product gets a row when its item COMPLETES in a run (image + review produced; written by Save-BatchResults, which every run type calls). The pickers
-# (queue-todo, scene-auto, scene-batches) skip products that ran within the last $script:RanDays days, so the next Run takes the NEXT fewest-review products
-# even before the shop's review counts are refreshed. Update review counts does not clear it. The first read of a project without ran.csv back-fills it
-# (read-only) from the existing run outputs (urls.completed.txt / results.json of every session).
-$script:RanDays = 30
-$script:RanColumns = @('product_url', 'ran_at', 'run_id', 'session', 'status')
+# ---- Local review counter: every finished review adds 1 to the product's reviews_count (products.csv) ----
+# Called by Save-BatchResults (every run type) with the rows of a run: each row is one finished review. reviews_count goes up at once, so the product moves down
+# the fewest-reviews-first order and the project stats follow; reviews_checked_at is NOT touched (it stays the date of the last real shop check).
+# Each row is counted ONCE: its id is written to counted.txt in the run folder under the project lock, so a second save of the same item (Resume, re-export) adds nothing.
+# 'Update review counts' (real shop numbers) never lowers it: new = max(local, shop), see Set-ProjectReviewsCore.
 function Get-ProductHandle([string]$Url) { try { return ([Uri]$Url).Segments[-1].Trim('/').ToLowerInvariant() } catch { return '' } }
-function Get-RanFile([string]$Dir) { return (Join-Path $Dir 'ran.csv') }
-function Write-RanRows([string]$Dir, $Rows) {
-    $out = New-Object System.Collections.Generic.List[string]
-    $out.Add($script:RanColumns -join ',')
-    foreach ($row in @($Rows)) { $out.Add((@($script:RanColumns | ForEach-Object { $p = $row.PSObject.Properties[$_]; ConvertTo-ScanCell $(if ($p) { [string]$p.Value } else { '' }) }) -join ',')) }
-    Write-FileAtomic (Get-RanFile $Dir) (($out -join "`r`n") + "`r`n") ([Text.UTF8Encoding]::new($true))
+function Add-LocalReviewCounts($Rows, [string]$BatchDir) {
+    if (-not $BatchDir -or -not (Test-Path -LiteralPath $BatchDir)) { return }
+    [void](Use-FileLock (Join-Path $BatchDir 'counted.lock') { Add-LocalReviewCountsCore $Rows $BatchDir; $true })
 }
-function Initialize-RanLedger([string]$Dir) {
-    $root = Split-Path (Split-Path (Split-Path $Dir -Parent) -Parent) -Parent
-    $mine = @{}; $byHandle = @{}
-    foreach ($r in @(Read-ScanRows (Join-Path $Dir 'products.csv'))) { $mine[(Get-ScanUrlKey $r.product_url)] = $true; $byHandle[(Get-ProductHandle $r.product_url)] = [string]$r.product_url }
-    $found = @{}
-    $outputs = @(Get-ChildItem -LiteralPath (Join-Path $root 'workspace/output') -Directory -ErrorAction SilentlyContinue) + @(Get-ChildItem -Path (Join-Path $root 'workspace-sessions/*/output') -Directory -ErrorAction SilentlyContinue)
-    foreach ($o in $outputs) {
-        $session = if ($o.FullName -match 'workspace-sessions[\\/]([^\\/]+)[\\/]output') { $Matches[1] } else { 'default' }
-        $urls = @()
-        $cf = Join-Path $o.FullName 'urls.completed.txt'
-        if (Test-Path -LiteralPath $cf) { $urls += @(Get-Content -LiteralPath $cf -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ }); $stamp = (Get-Item -LiteralPath $cf).LastWriteTime }
-        $rf = Join-Path $o.FullName 'results.json'
-        if (Test-Path -LiteralPath $rf) { try { $urls += @((Get-Content -LiteralPath $rf -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $h = ([string]$_.product_handle).ToLowerInvariant(); if ($byHandle.ContainsKey($h)) { $byHandle[$h] } }); $stamp = (Get-Item -LiteralPath $rf).LastWriteTime } catch { } }
-        foreach ($u in $urls) {
-            $k = Get-ScanUrlKey $u
-            if (-not $mine.ContainsKey($k)) { continue }
-            if (-not $found.ContainsKey($k) -or $found[$k].t -lt $stamp) { $found[$k] = [pscustomobject]@{ product_url = $u; t = $stamp; run_id = $o.Name; session = $session } }
-        }
-    }
-    $rows = @($found.Values | ForEach-Object { [pscustomobject]@{ product_url = $_.product_url; ran_at = $_.t.ToString('yyyy-MM-ddTHH:mm:ss'); run_id = $_.run_id; session = $_.session; status = 'backfill' } })
-    Use-FileLock ((Get-RanFile $Dir) + '.lock') { if (-not (Test-Path -LiteralPath (Get-RanFile $Dir))) { Write-RanRows $Dir $rows } } | Out-Null
-}
-# key -> ran_at of the products that ran within the last $RanDays days
-function Read-RanKeys([string]$Dir) {
-    $keys = @{}
-    if (-not (Test-Path -LiteralPath (Get-RanFile $Dir))) { try { Initialize-RanLedger $Dir } catch { } }
-    $limit = (Get-Date).AddDays(-$script:RanDays)
-    foreach ($r in @(Read-ScanRows (Get-RanFile $Dir))) {
-        $t = [datetime]::MinValue
-        if ([datetime]::TryParse([string]$r.ran_at, [ref]$t) -and $t -ge $limit) { $keys[(Get-ScanUrlKey $r.product_url)] = $r.ran_at }
-    }
-    return $keys
-}
-function Add-RanRows([string]$Dir, [string[]]$Urls, [string]$RunId, [string]$Session) {
-    if (-not (Test-Path -LiteralPath (Get-RanFile $Dir))) { try { Initialize-RanLedger $Dir } catch { } }
-    [void](Use-FileLock ((Get-RanFile $Dir) + '.lock') {
-        $rows = @(Read-ScanRows (Get-RanFile $Dir))
-        $have = @{}; foreach ($r in $rows) { $have[(Get-ScanUrlKey $r.product_url) + '|' + $r.run_id] = $true }
-        $add = @(foreach ($u in @($Urls | Select-Object -Unique)) { if ($have.ContainsKey((Get-ScanUrlKey $u) + '|' + $RunId)) { continue }; [pscustomobject]@{ product_url = $u; ran_at = (Get-Stamp); run_id = $RunId; session = $Session; status = 'completed' } })
-        if ($add.Count) { Write-RanRows $Dir (@($rows) + $add) }
-        $true
-    })
-}
-# Called by Save-BatchResults with the rows of a run: every row is a finished item (rows carry product_handle). The project is PR_PROJECT, else the project whose table holds the handle.
-function Register-RanFromResults($Rows, [string]$BatchDir) {
-    $handles = @(@($Rows) | ForEach-Object { ([string]$_.product_handle).ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
-    if (-not $handles.Count -or -not $BatchDir) { return }
+function Add-LocalReviewCountsCore($Rows, [string]$BatchDir) {
+    $rows = @($Rows | Where-Object { $_ -and [string]$_.product_handle })
+    if (-not $rows.Count -or -not $BatchDir) { return }
     $root = $null; $d = Get-Item -LiteralPath $BatchDir -ErrorAction SilentlyContinue
     for ($i = 0; $i -lt 4 -and $d; $i++) { $d = $d.Parent; if ($d -and (Test-Path -LiteralPath (Join-Path $d.FullName 'workspace/projects'))) { $root = $d.FullName; break } }
-    if (-not $root) { $root = Split-Path $PSScriptRoot -Parent | Split-Path -Parent }
+    if (-not $root) { $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
     $projects = Join-Path $root 'workspace/projects'
-    $runId = Split-Path $BatchDir -Leaf; $session = if ($env:PR_SESSION) { $env:PR_SESSION } else { 'default' }
-    $byProject = @{}
     $dirs = @(); if ($env:PR_PROJECT -and (Test-Path -LiteralPath (Join-Path $projects $env:PR_PROJECT))) { $dirs += (Join-Path $projects $env:PR_PROJECT) }
     $dirs += @(Get-ChildItem -LiteralPath $projects -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } | Where-Object { $dirs -notcontains $_ })
-    foreach ($h in $handles) {
+    $countedFile = Join-Path $BatchDir 'counted.txt'
+    $todo = @{}   # project dir -> handle -> number of new reviews
+    $newIds = New-Object Collections.Generic.List[string]
+    $counted = @{}; if (Test-Path -LiteralPath $countedFile) { foreach ($l in [IO.File]::ReadAllLines($countedFile)) { if ($l.Trim()) { $counted[$l.Trim()] = $true } } }
+    foreach ($r in $rows) {
+        $h = ([string]$r.product_handle).ToLowerInvariant()
+        $id = $h + '|' + $(if ([string]$r.photo_path) { [string]$r.photo_path } else { [string]$r.created_at + '|' + [string]$r.body })
+        if ($counted.ContainsKey($id)) { continue }
+        $counted[$id] = $true; $newIds.Add($id)
         foreach ($dir in $dirs) {
-            if (-not $script:RanMembers) { $script:RanMembers = @{} }
-            if (-not $script:RanMembers.ContainsKey($dir)) { $set = @{}; foreach ($r in @(Read-ScanRows (Join-Path $dir 'products.csv'))) { $set[(Get-ProductHandle $r.product_url)] = [string]$r.product_url }; $script:RanMembers[$dir] = $set }
-            if ($script:RanMembers[$dir].ContainsKey($h)) { if (-not $byProject.ContainsKey($dir)) { $byProject[$dir] = @() }; $byProject[$dir] += $script:RanMembers[$dir][$h]; break }
+            if (-not $script:CountMembers) { $script:CountMembers = @{} }
+            if (-not $script:CountMembers.ContainsKey($dir)) { $set = @{}; foreach ($pr in @(Read-ScanRows (Join-Path $dir 'products.csv'))) { $set[(Get-ProductHandle $pr.product_url)] = $true }; $script:CountMembers[$dir] = $set }
+            if ($script:CountMembers[$dir].ContainsKey($h)) { if (-not $todo.ContainsKey($dir)) { $todo[$dir] = @{} }; $todo[$dir][$h] = 1 + [int]$todo[$dir][$h]; break }
         }
     }
-    foreach ($dir in $byProject.Keys) { Add-RanRows $dir $byProject[$dir] $runId $session }
+    if (-not $newIds.Count) { return }
+    foreach ($dir in $todo.Keys) {
+        [void](Use-ProjectLock $dir {
+            $csv = Join-Path $dir 'products.csv'
+            $all = @(Read-ScanRows $csv)
+            foreach ($row in $all) {
+                $h = Get-ProductHandle $row.product_url
+                if ($todo[$dir].ContainsKey($h)) { $n = 0; [void][int]::TryParse(([string]$row.reviews_count).Trim(), [ref]$n); $row | Add-Member NoteProperty reviews_count ([string]($n + $todo[$dir][$h])) -Force }
+            }
+            Write-ScanRows $csv $all
+            $true
+        })
+    }
+    [IO.File]::AppendAllLines($countedFile, [string[]]$newIds.ToArray())
 }

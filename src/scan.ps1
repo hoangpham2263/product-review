@@ -409,10 +409,9 @@ function Test-SceneSet([string]$Url, [string]$LibraryGroup, [string[]]$Names, [s
 }
 # The rows of products.csv a queue / prep command works on: -Collection, with a project photo on disk, in table order.
 function Get-ProjectCandidates([string]$Dir) {
-    $ran = Read-RanKeys $Dir # products that ran within the last $script:RanDays days are not offered again (ran.csv)
     return @(Sort-FewestReviews @(Read-ScanRows (Join-Path $Dir 'products.csv') | Where-Object {
                 (-not $Collection -or $_.collection -eq $Collection) -and
-                $_.product_image -and (Test-Path -LiteralPath (Join-Path (Join-Path $Dir 'images') $_.product_image)) -and -not $ran.ContainsKey((Get-ScanUrlKey $_.product_url))
+                $_.product_image -and (Test-Path -LiteralPath (Join-Path (Join-Path $Dir 'images') $_.product_image))
             }))
 }
 # Products with the FEWEST reviews first (Thêm vào hàng chờ, Chuẩn bị trước, -Limit takes the N fewest): reviews_count ascending, a product never
